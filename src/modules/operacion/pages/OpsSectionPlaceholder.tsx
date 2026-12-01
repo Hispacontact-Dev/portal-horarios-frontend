@@ -4,8 +4,10 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Spinner } from "@/components/ui/Spinner";
 
+import { OpsMockSelfCheck } from "../components/OpsMockSelfCheck";
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
 import { useOpsSectionProbe } from "../hooks/useOpsSectionProbe";
+import { areOpsMocksEnabled } from "../utils/feature-flag";
 import { opsSectionByKey, type OpsSectionKey } from "../utils/sections";
 
 interface OpsSectionPlaceholderProps {
@@ -49,6 +51,11 @@ export function OpsSectionPlaceholder({ sectionKey }: OpsSectionPlaceholderProps
           />
         )}
       </section>
+
+      {/* Con los datos de ejemplo activos (T-006) el placeholder además rinde cuentas de qué
+          rutas del mock responden, que es lo único verificable mientras la sub-pestaña no
+          tenga su vista. */}
+      {areOpsMocksEnabled() && <OpsMockSelfCheck sectionKey={sectionKey} />}
     </div>
   );
 }
