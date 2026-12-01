@@ -14,7 +14,13 @@
 
 import { z } from "zod";
 
-import { isoDateSchema, slotMinutesSchema, slotSchema, timeOfDaySchema } from "./primitives";
+import {
+  isoDateSchema,
+  slotMinutesSchema,
+  slotSchema,
+  timeOfDaySchema,
+  timeRangeSchema,
+} from "./primitives";
 import { weekPublicationStateSchema } from "./publication";
 
 // Qué hay en una franja. Son los dos únicos contenidos posibles, y van discriminados por `kind`
@@ -59,6 +65,21 @@ export const dayProgramSchema = z.object({
   agent_id: z.string(),
   date: isoDateSchema,
   segments: z.array(programSegmentSchema),
+  /**
+   * La jornada del agente ese día: desde cuándo hasta cuándo hay turno. `null` cuando no tiene
+   * turno asignado (un día de descanso, por ejemplo).
+   *
+   * Sin este dato `ProgramCell.content = null` —"franja fuera del turno"— no se puede calcular, y
+   * la grilla no puede distinguir una franja sin jornada de una franja dentro del turno todavía sin
+   * programar. Son dos celdas distintas: en la primera no hay nada que cubrir.
+   *
+   * **Opcional a propósito, y es pendiente del backend.** El backend ya guarda el turno así, por
+   * agente-día con su propio `start`/`end` (`ops_shift_assignments`), pero `GET /programacion`
+   * todavía no lo devuelve. Con `.default(null)` la respuesta de hoy, que omite la clave, sigue
+   * validando: un campo requerido rompería la lectura de la grilla contra el backend real. Cuando
+   * el backend lo exponga, se le saca el `.default()`.
+   */
+  shift: timeRangeSchema.nullable().default(null),
   // `null` cuando el día todavía no tiene programación guardada: no hay versión que comparar. Se
   // reenvía tal cual en `expected_updated_at` (mismo criterio que `ScheduleDayEntry` en el portal
   // de Junta).
