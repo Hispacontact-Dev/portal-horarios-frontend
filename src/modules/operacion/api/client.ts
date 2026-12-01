@@ -18,6 +18,7 @@ import { z } from "zod";
 
 import { ApiError, apiFetch } from "@/lib/api/client";
 
+import { areOpsMocksEnabled } from "../utils/feature-flag";
 import { normalizeOpsPayload } from "./normalize";
 
 const CONTRACT_ERROR_MESSAGE = "La respuesta del servidor no tiene el formato esperado";
@@ -132,6 +133,24 @@ function withOpsCopy(err: unknown, errorCopy: OpsErrorCopy | undefined): unknown
   return new ApiError({ status: err.status, message, body: { ...err.body, message } });
 }
 
+type OpsMockResolver = typeof import("../mocks/resolve").resolveOpsMock;
+
+let mockResolver: Promise<OpsMockResolver> | null = null;
+
+/**
+ * Carga el resolvedor de mocks (T-006) la primera vez que se lo necesita.
+ *
+ * Es un import dinámico y no uno estático a propósito: con `NEXT_PUBLIC_OPS_MOCKS` apagado el chunk
+ * de las fixtures no se pide nunca, en vez de depender de que el tree-shaking logre sacarlas del
+ * bundle. La promesa se cachea para no volver a resolver el módulo en cada petición.
+ */
+function loadMockResolver(): Promise<OpsMockResolver> {
+  if (mockResolver === null) {
+    mockResolver = import("../mocks/resolve").then((mod) => mod.resolveOpsMock);
+  }
+  return mockResolver;
+}
+
 /**
  * Pide `path`, valida la respuesta con `schema` y devuelve el tipo que ese esquema deriva.
  *
@@ -145,11 +164,19 @@ export async function opsFetch<TSchema extends z.ZodType>(
   let payload: unknown;
 
   try {
-    payload = await apiFetch<unknown>(path, {
-      ...(method ? { method } : {}),
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      signal,
-    });
+    // El desvío al mock va DENTRO de este `try`: así el `errorCopy` del servicio y el `detail` del
+    // cuerpo se aplican igual que en el camino real, y un 409 mockeado se lee en pantalla con el
+    // mismo texto que el del backend.
+    if (areOpsMocksEnabled()) {
+      const resolveOpsMock = await loadMockResolver();
+      payload = await resolveOpsMock(path, method ?? "GET", body, signal);
+    } else {
+      payload = await apiFetch<unknown>(path, {
+        ...(method ? { method } : {}),
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        signal,
+      });
+    }
   } catch (err) {
     throw withOpsCopy(err, errorCopy);
   }

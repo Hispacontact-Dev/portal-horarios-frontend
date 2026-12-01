@@ -1,0 +1,147 @@
+// Mock de `/turnos` y `/asignaciones-turno`. Contrato: `backlog/ANEXO-A-T005-CONTRATO-API.md` §4.
+//
+// `/turnos` no es `/shift-templates` del portal de Junta: ese guarda `blocks: TimeRange[]` y este
+// `start` / `end` / `weekdays`. Son dos recursos con nombres parecidos (T-001 §2.2).
+
+import { datesInRange } from "@/lib/utils/week";
+
+import {
+  shiftAssignmentInputSchema,
+  shiftTemplateCreateSchema,
+  type ShiftAssignmentResult,
+  type ShiftAssignmentSkipped,
+  type ShiftTemplate,
+} from "../../types/shift";
+import { mockError, parseMockBody, route, type OpsMockRoute } from "../http";
+import type { MockShiftAssignment } from "../assignments";
+import { weekdayOfDate } from "../seed/shifts";
+import {
+  assertUniqueName,
+  auditOnCreate,
+  auditOnUpdate,
+  findOr404,
+  nextId,
+  replace,
+  store,
+} from "../store";
+
+const DUPLICATE_NAME = "Ya existe una plantilla de turno con ese nombre";
+const NOT_FOUND = "La plantilla de turno no existe";
+
+function create(body: unknown): ShiftTemplate {
+  const input = parseMockBody(shiftTemplateCreateSchema, body);
+  const { shiftTemplates } = store();
+  assertUniqueName(shiftTemplates, input.name, DUPLICATE_NAME);
+
+  const created: ShiftTemplate = {
+    id: nextId("sh"),
+    ...input,
+    is_enabled: true,
+    ...auditOnCreate(),
+  };
+  shiftTemplates.push(created);
+  return created;
+}
+
+function update(templateId: string, body: unknown): ShiftTemplate {
+  // La edición manda los mismos campos que el alta: `ShiftTemplateUpdate` es un alias de
+  // `ShiftTemplateCreate`, no hay esquema parcial.
+  const input = parseMockBody(shiftTemplateCreateSchema, body);
+  const { shiftTemplates } = store();
+  const current = findOr404(shiftTemplates, templateId, NOT_FOUND);
+  assertUniqueName(shiftTemplates, input.name, DUPLICATE_NAME, templateId);
+
+  // Editar la plantilla NO reescribe lo ya asignado: el brief §6 pide que un turno se pueda
+  // modificar sin reconstruir la programación, y por eso la asignación guarda su propio
+  // `start`/`end` en vez de apuntar acá.
+  return replace(shiftTemplates, { ...current, ...input, ...auditOnUpdate() });
+}
+
+/**
+ * Asigna una jornada a uno o varios agentes en un rango de fechas. Individual y masiva son la misma
+ * llamada: individual es un lote de un agente.
+ *
+ * El lote **no es todo o nada**: devuelve a quiénes les quedó asignada y los saltados con su
+ * motivo. `skipped_date` en `null` es "se saltó el agente entero"; con fecha, "se saltó ese día".
+ */
+function assign(body: unknown): ShiftAssignmentResult {
+  const input = parseMockBody(shiftAssignmentInputSchema, body);
+  if (input.end_date < input.start_date) {
+    throw mockError(422, "La fecha final es anterior a la inicial");
+  }
+
+  const { agents, campaigns, rests, shiftAssignments } = store();
+  const assignedAgentIds: string[] = [];
+  const skipped: ShiftAssignmentSkipped[] = [];
+  const dates = datesInRange(input.start_date, input.end_date);
+
+  for (const agentId of input.agent_ids) {
+    const agent = agents.find((it) => it.id === agentId);
+    if (agent === undefined) {
+      skipped.push({ agent_id: agentId, skipped_date: null, reason: "El agente no existe" });
+      continue;
+    }
+    if (agent.status === "inactive") {
+      skipped.push({ agent_id: agentId, skipped_date: null, reason: "El agente está inactivo" });
+      continue;
+    }
+
+    const campaign = campaigns.find((it) => it.id === agent.campaign_id);
+    if (
+      campaign === undefined ||
+      input.start < campaign.operating_start ||
+      input.end > campaign.operating_end
+    ) {
+      skipped.push({
+        agent_id: agentId,
+        skipped_date: null,
+        reason: "El turno se sale del rango operativo de la campaña",
+      });
+      continue;
+    }
+
+    let assignedAny = false;
+    for (const date of dates) {
+      if (!input.weekdays.includes(weekdayOfDate(date))) continue;
+
+      // El descanso le gana al turno: el día de descanso no recibe jornada y se reporta con su
+      // fecha, para que la pantalla pueda decir exactamente qué día quedó afuera.
+      if (rests.some((rest) => rest.agent_id === agentId && rest.date === date)) {
+        skipped.push({ agent_id: agentId, skipped_date: date, reason: "El agente descansa ese día" });
+        continue;
+      }
+
+      // Reasignar sobrescribe: la clave es agente + fecha.
+      const assignment: MockShiftAssignment = {
+        agent_id: agentId,
+        date,
+        start: input.start,
+        end: input.end,
+      };
+      const existing = shiftAssignments.findIndex(
+        (it) => it.agent_id === agentId && it.date === date,
+      );
+      if (existing === -1) shiftAssignments.push(assignment);
+      else shiftAssignments[existing] = assignment;
+      assignedAny = true;
+    }
+
+    if (assignedAny) assignedAgentIds.push(agentId);
+    else if (!skipped.some((it) => it.agent_id === agentId)) {
+      skipped.push({
+        agent_id: agentId,
+        skipped_date: null,
+        reason: "Ningún día del rango cae en los días elegidos",
+      });
+    }
+  }
+
+  return { assigned_agent_ids: assignedAgentIds, skipped };
+}
+
+export const SHIFT_ROUTES: OpsMockRoute[] = [
+  route("GET", /^\/turnos$/, () => store().shiftTemplates),
+  route("POST", /^\/turnos$/, (request) => create(request.body)),
+  route("PUT", /^\/turnos\/([^/]+)$/, (request) => update(request.params[0], request.body)),
+  route("POST", /^\/asignaciones-turno$/, (request) => assign(request.body)),
+];
