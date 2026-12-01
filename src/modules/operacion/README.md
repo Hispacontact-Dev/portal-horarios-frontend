@@ -1,10 +1,17 @@
 # Módulo de operación (horarios de agentes)
 
 Todo el producto nuevo de Planeación vive acá. Hoy están construidos el **modelo de datos**
-(`types/`, T-004) y la **capa que habla con el backend** (`api/`, T-005). El backend todavía no
-expone ni un endpoint del módulo (C-01, C-02 y C-04 de `backlog/CONVENCIONES-T001.md` §4), así que
-las rutas muestran el estado real de la llamada —qué se pidió y qué contestó— con
-`OpsSectionPlaceholder`, sin datos simulados.
+(`types/`, T-004) y la **capa que habla con el backend** (`api/`, T-005).
+
+El backend ya expone **treinta rutas** del módulo: catálogos, agentes, plantillas de turno,
+asignación de turnos y descansos (etapas 1 a 3 del Anexo A, entregadas el 2026-11-27 y el
+2026-11-30). El contrato quedó acordado en
+`../Portal-Horarios-Backend/backlog/ACUERDO-T005-CONTRATO-OPERACION.md`, que **cierra C-01 y
+C-02**. Faltan la programación, la publicación, el historial y las notificaciones (etapas 4 a 6).
+
+Las sub-pestañas siguen mostrando el estado real de la llamada —qué se pidió y qué contestó— con
+`OpsSectionPlaceholder`, sin datos simulados: lo que falta ahora no son los endpoints, son las
+vistas.
 
 Las rutas son la única pieza que no puede vivir en esta carpeta: App Router las exige en
 `src/app/(ops)/operacion/`. Esos `page.tsx` son cáscaras de una línea que importan la vista
@@ -85,12 +92,12 @@ verdad que terminan contradiciéndose.
 
 ### Decisiones abiertas marcadas en el código
 
-Ningún endpoint del módulo existe todavía (C-02), así que estos tipos son la **propuesta de contrato
-del frontend**, no un contrato acordado. Cada decisión abierta quedó anotada donde afecta:
+Con el acuerdo del 2026-11-27 estos tipos dejaron de ser una propuesta: **C-01 y C-02 están
+cerradas** y el contrato es el vigente. Las demás decisiones siguen anotadas donde afectan:
 
 | | Dónde | Qué se asumió provisionalmente |
 |---|---|---|
-| C-01 | `program.ts` | La escritura es por agente-día en lote, que es lo que el backend ya versiona |
+| C-01 | `program.ts` | **Cerrada.** La escritura es por agente-día en lote, con `expected_updated_at` y 409 |
 | C-04 | `history.ts` | La entidad más fina es `day_program`, no la celda (un registro por celda infla el historial) |
 | C-05 | `absenceStatus.ts` | El módulo declara su propio estado de ausencia y no importa `@/types/status` |
 | C-07 | `publication.ts` | Se publica por campaña+semana. Despublicar **no** se modela |
@@ -101,9 +108,10 @@ del frontend**, no un contrato acordado. Cada decisión abierta quedó anotada d
 
 ## Capa de datos (`api/`)
 
-El contrato que consume está escrito en `backlog/ANEXO-A-T005-CONTRATO-API.md`, que es el documento
-a acordar con quien mantiene el backend (cierra **C-02**). Mientras eso no exista, cada una de estas
-funciones responde 404: eso es lo que se ve en pantalla, y es correcto que se vea.
+El contrato que consume está escrito en `backlog/ANEXO-A-T005-CONTRATO-API.md` y **está acordado**
+(cierra **C-02**). Los servicios de las cinco primeras filas de la tabla ya tienen backend real;
+los de programación, publicación, cobertura, historial y notificaciones todavía responden 404, y es
+correcto que se vea.
 
 Un archivo por recurso, con funciones sueltas tipadas, igual que `src/lib/api/` del portal de Junta:
 
@@ -120,6 +128,24 @@ Un archivo por recurso, con funciones sueltas tipadas, igual que `src/lib/api/` 
 | Cobertura | `coverage.ts` | `/cobertura` |
 | Historial | `history.ts` | `/historial` |
 | Notificaciones | `notifications.ts` | `/notificaciones` |
+
+### Lo que falta agregar acá, ya acordado con el backend
+
+Cuatro agregados que el acuerdo de la etapa 3 dejó pedidos. Ninguno rompe lo que está:
+
+1. **`deleteRest`** en `rests.ts`: `DELETE /descansos?agent_id=&date=`, 204 sin cuerpo. Es lo que
+   habilita mover un descanso de día, que el brief §7 pide y la sub-pestaña de Descansos necesita.
+2. **`disableShiftTemplate` / `enableShiftTemplate`** en `shifts.ts`: `PATCH /turnos/{id}/disable`
+   y `/enable`, sin cuerpo, devolviendo la entidad. `shiftTemplateSchema` ya declara `is_enabled` y
+   ningún servicio lo cambiaba.
+3. **`ops_shift_template`** en `opsEntityTypeSchema` (`types/history.ts`). El entity type del
+   módulo lleva prefijo porque `shift_template` ya es el del portal de Junta Directiva. Recién hace
+   falta en la etapa 6.
+4. **El turno asignado, que T-004 no modeló.** Hay input y resultado del lote, pero ningún tipo con
+   `agent_id + date + start/end`. El backend lo guarda así —por agente-día, no como referencia a la
+   plantilla, para poder modificar un turno sin reconstruir la programación (brief §6)—, y sin ese
+   tipo `DayProgram` no tiene de dónde leer el límite de la jornada: `ProgramCell.content = null`
+   ("franja fuera del turno") no se puede calcular. Hace falta **antes** de la grilla.
 
 ### Todo sale por `opsFetch`
 
