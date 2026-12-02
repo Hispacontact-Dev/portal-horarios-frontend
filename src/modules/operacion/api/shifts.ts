@@ -42,6 +42,21 @@ export async function updateShiftTemplate(
 }
 
 /**
+ * Saca una plantilla de circulación, o la vuelve a poner. Sin cuerpo —la operación la dice la
+ * ruta— y devuelven la entidad con su `is_enabled` nuevo (C-11, cerrada en el acuerdo de la etapa 3).
+ *
+ * Deshabilitar no borra ni reescribe nada: la plantilla deja de ofrecerse para asignar, y los
+ * turnos ya asignados siguen en pie porque son agente-día con sus propias horas (brief §6).
+ */
+export async function disableShiftTemplate(templateId: string): Promise<ShiftTemplate> {
+  return opsFetch(`/turnos/${templateId}/disable`, shiftTemplateSchema, { method: "PATCH" });
+}
+
+export async function enableShiftTemplate(templateId: string): Promise<ShiftTemplate> {
+  return opsFetch(`/turnos/${templateId}/enable`, shiftTemplateSchema, { method: "PATCH" });
+}
+
+/**
  * Asigna un turno a uno o varios agentes en un rango de fechas. Individual y masiva son la misma
  * llamada: individual es un lote de un agente.
  *

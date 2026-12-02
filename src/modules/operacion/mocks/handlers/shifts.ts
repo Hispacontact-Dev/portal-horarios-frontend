@@ -58,6 +58,24 @@ function update(templateId: string, body: unknown): ShiftTemplate {
 }
 
 /**
+ * Saca la plantilla de circulación, o la vuelve a poner. La operación la dice la ruta: no hay
+ * cuerpo (C-11).
+ *
+ * **Repetirla no es error y no mueve `updated_at`**, igual que el backend (`_set_enabled`): si ya
+ * estaba en el estado pedido, devuelve la entrada tal cual. Tampoco deja historial, como el resto
+ * de las escrituras de catálogo del mock.
+ */
+function setEnabled(templateId: string, isEnabled: boolean): ShiftTemplate {
+  const { shiftTemplates } = store();
+  const current = findOr404(shiftTemplates, templateId, NOT_FOUND);
+  if (current.is_enabled === isEnabled) return current;
+
+  // Deshabilitar no borra ni toca lo asignado: los turnos ya asignados son agente-día con sus
+  // propias horas (brief §6), así que la plantilla retirada solo deja de ofrecerse.
+  return replace(shiftTemplates, { ...current, is_enabled: isEnabled, ...auditOnUpdate() });
+}
+
+/**
  * Asigna una jornada a uno o varios agentes en un rango de fechas. Individual y masiva son la misma
  * llamada: individual es un lote de un agente.
  *
@@ -143,5 +161,7 @@ export const SHIFT_ROUTES: OpsMockRoute[] = [
   route("GET", /^\/turnos$/, () => store().shiftTemplates),
   route("POST", /^\/turnos$/, (request) => create(request.body)),
   route("PUT", /^\/turnos\/([^/]+)$/, (request) => update(request.params[0], request.body)),
+  route("PATCH", /^\/turnos\/([^/]+)\/disable$/, (request) => setEnabled(request.params[0], false)),
+  route("PATCH", /^\/turnos\/([^/]+)\/enable$/, (request) => setEnabled(request.params[0], true)),
   route("POST", /^\/asignaciones-turno$/, (request) => assign(request.body)),
 ];

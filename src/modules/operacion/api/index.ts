@@ -22,10 +22,12 @@ export {
   listShiftTemplates,
   createShiftTemplate,
   updateShiftTemplate,
+  disableShiftTemplate,
+  enableShiftTemplate,
   assignShift,
 } from "./shifts";
 
-export { listRests, assignRests, updateRest } from "./rests";
+export { listRests, assignRests, updateRest, deleteRest } from "./rests";
 
 export { getWeekProgram, saveDayProgram } from "./program";
 

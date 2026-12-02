@@ -36,8 +36,23 @@ export async function assignRests(input: RestAssignmentInput): Promise<Rest[]> {
  * descanso semanal a vacaciones).
  *
  * No sirve para mover el descanso a otro día: la clave es agente + fecha, así que mover es asignar
- * el día nuevo y quitar el anterior, y quitar todavía no tiene contrato (Anexo A §8).
+ * el día nuevo con `assignRests` y quitar el anterior con `deleteRest`.
  */
 export async function updateRest(input: Rest): Promise<Rest> {
   return opsFetch("/descansos", restSchema, { method: "PUT", body: input });
+}
+
+/**
+ * Quita el descanso de un agente en un día. Responde 204 sin cuerpo, así que el esquema es
+ * `z.void()`: no queda entidad que validar.
+ *
+ * Es la otra mitad de mover un descanso de día, que el brief §7 pide. Un agente-día sin descanso
+ * asignado responde 404, y por eso lleva copy propio: el genérico del chasis habla de "recurso".
+ */
+export async function deleteRest(agentId: string, date: string): Promise<void> {
+  const query = buildQuery({ agent_id: agentId, date });
+  return opsFetch(`/descansos${query}`, z.void(), {
+    method: "DELETE",
+    errorCopy: { 404: "Ese agente no tiene un descanso asignado ese día" },
+  });
 }

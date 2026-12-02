@@ -5,10 +5,10 @@
 // admite importar `@/types/history`, no porque sea un contrato distinto — si Auditoría se reutiliza
 // tal cual, estos tipos ya encajan.
 //
-// C-04 sigue abierta: la granularidad del historial (celda / agente-día / semana) y quién lo
-// consulta. Acá la entidad más fina es el agente-día (`day_program`), NO la celda: un registro por
-// celda haría el historial ilegible e inflado, que es el riesgo anotado en `AUDITORIA-T000.md` §4.7.
-// Si C-04 decide bajar a la celda, se agrega el valor a la enumeración.
+// La granularidad de C-04 quedó cerrada en el acuerdo §7.1: la entidad más fina es el agente-día
+// (`day_program`), NO la celda, porque un registro por celda haría el historial ilegible e inflado
+// —el riesgo anotado en `AUDITORIA-T000.md` §4.7—. Lo que sigue abierto de C-04 es el tamaño de
+// página, que no afecta a estos tipos: ninguna lista del backend pagina.
 
 import { z } from "zod";
 
@@ -17,7 +17,9 @@ export const opsEntityTypeSchema = z.enum([
   "campaign",
   "activity",
   "absence_status",
-  "shift_template",
+  // Con prefijo, y no `shift_template`: ese ya es el de la plantilla del portal de Junta, y
+  // reusarlo haría buscar un id del módulo en la colección equivocada.
+  "ops_shift_template",
   "day_program",
   "week_publication",
 ]);

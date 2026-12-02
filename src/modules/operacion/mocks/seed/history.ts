@@ -28,7 +28,7 @@ const SEEDS: HistorySeed[] = [
   { daysAgo: 9, entityType: "absence_status", entityId: "st_otro", action: "disable", actorId: "u_planeacion", actorName: "Planeación", changes: [{ field: "is_enabled", old_value: true, new_value: false }] },
   { daysAgo: 8, entityType: "agent", entityId: "ag_001", action: "create", actorId: "u_planeacion", actorName: "Planeación", changes: [{ field: "full_name", old_value: null, new_value: "Laura Gómez Restrepo" }] },
   { daysAgo: 7, entityType: "agent", entityId: "ag_011", action: "update", actorId: "u_gestion", actorName: "Gestión Humana", changes: [{ field: "status", old_value: "active", new_value: "inactive" }] },
-  { daysAgo: 6, entityType: "shift_template", entityId: "sh_nocturno", action: "disable", actorId: "u_planeacion", actorName: "Planeación", changes: [{ field: "is_enabled", old_value: true, new_value: false }] },
+  { daysAgo: 6, entityType: "ops_shift_template", entityId: "sh_nocturno", action: "disable", actorId: "u_planeacion", actorName: "Planeación", changes: [{ field: "is_enabled", old_value: true, new_value: false }] },
   { daysAgo: 5, entityType: "agent", entityId: "ag_003", action: "assign_shift", actorId: "u_planeacion", actorName: "Planeación", changes: [{ field: "shift", old_value: null, new_value: "09:00-17:00" }] },
   { daysAgo: 4, entityType: "agent", entityId: "ag_005", action: "assign_rest", actorId: "u_planeacion", actorName: "Planeación", changes: [{ field: "rest", old_value: null, new_value: "st_descanso" }] },
   { daysAgo: 3, entityType: "agent", entityId: "ag_005", action: "update_rest", actorId: "u_planeacion", actorName: "Planeación", changes: [{ field: "status_id", old_value: "st_descanso", new_value: "st_vacaciones" }] },

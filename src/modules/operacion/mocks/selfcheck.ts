@@ -30,14 +30,17 @@ import { listOpsHistory } from "../api/history";
 import { listOpsNotifications, markOpsNotificationRead } from "../api/notifications";
 import { getWeekProgram, saveDayProgram } from "../api/program";
 import { getWeekPublication, publishWeek } from "../api/publications";
-import { assignRests, listRests, updateRest } from "../api/rests";
+import { assignRests, deleteRest, listRests, updateRest } from "../api/rests";
 import {
   assignShift,
   createShiftTemplate,
+  disableShiftTemplate,
+  enableShiftTemplate,
   listShiftTemplates,
   updateShiftTemplate,
 } from "../api/shifts";
 import type { Agent } from "../types/agent";
+import type { ShiftTemplate } from "../types/shift";
 import type { Campaign } from "../types/campaign";
 import type { WeekProgram } from "../types/program";
 import type { OpsSectionKey } from "../utils/sections";
@@ -68,6 +71,15 @@ async function firstCampaign(signal: AbortSignal): Promise<Campaign> {
   const first = campaigns[0];
   if (first === undefined) throw new Error("No hay campañas: sin eso esta sección no puede cargar");
   return first;
+}
+
+// La plantilla que dejó el alta de esta misma sección. Los chequeos de turnos se encadenan sobre
+// ella en vez de tocar las de la fixture, que son las que usan las jornadas sembradas.
+async function probeShiftTemplate(signal: AbortSignal): Promise<ShiftTemplate> {
+  const templates = await listShiftTemplates(signal);
+  const probe = templates.find((it) => it.name === PROBE_NAME);
+  if (probe === undefined) throw new Error("No quedó la plantilla del alta anterior");
+  return probe;
 }
 
 function currentMonday(): string {
@@ -397,9 +409,7 @@ const CHECKS_BY_SECTION: Record<OpsSectionKey, OpsMockCheck[]> = {
     {
       label: "PUT /turnos/{id}",
       run: async (signal) => {
-        const templates = await listShiftTemplates(signal);
-        const probe = templates.find((it) => it.name === PROBE_NAME);
-        if (probe === undefined) throw new Error("No quedó la plantilla del alta anterior");
+        const probe = await probeShiftTemplate(signal);
         const updated = await updateShiftTemplate(probe.id, {
           name: PROBE_NAME,
           start: "11:00",
@@ -407,6 +417,39 @@ const CHECKS_BY_SECTION: Record<OpsSectionKey, OpsMockCheck[]> = {
           weekdays: ["tuesday", "thursday"],
         });
         return `${updated.start}-${updated.end} · ${updated.weekdays.join(", ")}`;
+      },
+    },
+    {
+      label: "PATCH /turnos/{id}/disable",
+      run: async (signal) => {
+        const probe = await probeShiftTemplate(signal);
+        const disabled = await disableShiftTemplate(probe.id);
+        if (disabled.is_enabled) throw new Error("La plantilla quedó habilitada igual");
+
+        // Deshabilitar es un dato, no un borrado: la lectura siguiente la trae igual, con
+        // `is_enabled` en false. Si desapareciera del catálogo, la pantalla no podría rehabilitarla.
+        const stored = (await listShiftTemplates(signal)).find((it) => it.id === probe.id);
+        if (stored === undefined) throw new Error("La plantilla desapareció del catálogo");
+        if (stored.is_enabled) throw new Error("La lectura siguiente la trajo habilitada");
+
+        return `${stored.id} · habilitada: ${stored.is_enabled}`;
+      },
+    },
+    {
+      label: "PATCH /turnos/{id}/enable (repetir no cambia nada)",
+      run: async (signal) => {
+        const probe = await probeShiftTemplate(signal);
+        const enabled = await enableShiftTemplate(probe.id);
+        if (!enabled.is_enabled) throw new Error("La plantilla no volvió a quedar habilitada");
+
+        // Pedir el estado en el que ya está no es error y no mueve `updated_at`: el backend
+        // devuelve la entrada tal cual y no escribe historial.
+        const again = await enableShiftTemplate(probe.id);
+        if (again.updated_at !== enabled.updated_at) {
+          throw new Error("Repetir la habilitación movió updated_at");
+        }
+
+        return `habilitada: ${again.is_enabled} · repetir no movió updated_at`;
       },
     },
     {
@@ -554,6 +597,36 @@ const CHECKS_BY_SECTION: Record<OpsSectionKey, OpsMockCheck[]> = {
         return expectFailure(422, () =>
           updateRest({ agent_id: agentId, date: currentMonday(), status_id: "st_otro" }),
         );
+      },
+    },
+    {
+      label: "DELETE /descansos (y la semana lo ve)",
+      run: async (signal) => {
+        const campaign = await firstCampaign(signal);
+        const agentId = (await listRests(campaign.id, currentMonday(), signal))[0].agent_ids[0];
+        if (agentId === undefined) throw new Error("No hay descansos que quitar el lunes");
+
+        await deleteRest(agentId, currentMonday());
+
+        // Que la llamada no falle no prueba que haya quitado nada: se relee la semana y el agente
+        // ya no puede estar en el lunes.
+        const days = await listRests(campaign.id, currentMonday(), signal);
+        if (days[0].agent_ids.includes(agentId)) throw new Error("El descanso siguió asignado");
+
+        return `${agentId} quitado · ${days[0].agent_ids.length} descansan el lunes`;
+      },
+    },
+    {
+      label: "DELETE /descansos (agente-día sin descanso)",
+      run: async (signal) => {
+        const campaign = await firstCampaign(signal);
+        const agentId = (await listRests(campaign.id, currentMonday(), signal))[0].agent_ids[0];
+        if (agentId === undefined) throw new Error("No hay descansos que quitar el lunes");
+
+        // Se quita y se vuelve a quitar: la segunda vez el agente-día ya no tiene descanso, y eso
+        // es un 404, no un 204 silencioso.
+        await deleteRest(agentId, currentMonday());
+        return expectFailure(404, () => deleteRest(agentId, currentMonday()));
       },
     },
   ],

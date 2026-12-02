@@ -102,8 +102,7 @@ function assign(body: unknown): Rest[] {
  * vacaciones, por ejemplo).
  *
  * No sirve para mover el descanso de día: la clave es agente + fecha, así que mover es asignar el
- * día nuevo y quitar el anterior. Quitar es `DELETE /descansos`, que el backend ya expone y el
- * frontend todavía no envuelve (cierre de T-005).
+ * día nuevo y quitar el anterior con `DELETE /descansos`.
  */
 function updateRest(body: unknown): Rest {
   const input = parseMockBody(restSchema, body);
@@ -119,8 +118,26 @@ function updateRest(body: unknown): Rest {
   return input;
 }
 
+/**
+ * Quita el descanso de un agente en un día. No devuelve cuerpo: el servicio valida con `z.void()`.
+ *
+ * El agente-día sin descanso es un 404 y no un 204 silencioso, igual que el backend: quitar algo
+ * que no estaba suele ser la pantalla pidiendo sobre un dato viejo, y taparlo lo esconde.
+ */
+function remove(request: OpsMockRequest): void {
+  const agentId = requireQuery(request, "agent_id");
+  const date = requireQuery(request, "date");
+
+  const { rests } = store();
+  const index = rests.findIndex((rest) => rest.agent_id === agentId && rest.date === date);
+  if (index === -1) throw mockError(404, NOT_FOUND);
+
+  rests.splice(index, 1);
+}
+
 export const REST_ROUTES: OpsMockRoute[] = [
   route("GET", /^\/descansos$/, (request) => listByDay(request)),
   route("POST", /^\/descansos$/, (request) => assign(request.body)),
   route("PUT", /^\/descansos$/, (request) => updateRest(request.body)),
+  route("DELETE", /^\/descansos$/, (request) => remove(request)),
 ];
