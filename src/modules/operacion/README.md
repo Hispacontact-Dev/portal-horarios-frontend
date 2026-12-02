@@ -1,17 +1,23 @@
 # Módulo de operación (horarios de agentes)
 
 Todo el producto nuevo de Planeación vive acá. Hoy están construidos el **modelo de datos**
-(`types/`, T-004) y la **capa que habla con el backend** (`api/`, T-005).
+(`types/`, T-004), la **capa que habla con el backend** (`api/`, T-005) y la **capa de datos de
+ejemplo** (`mocks/`, T-006).
 
-El backend ya expone **treinta rutas** del módulo: catálogos, agentes, plantillas de turno,
-asignación de turnos y descansos (etapas 1 a 3 del Anexo A, entregadas el 2026-11-27 y el
-2026-11-30). El contrato quedó acordado en
-`../Portal-Horarios-Backend/backlog/ACUERDO-T005-CONTRATO-OPERACION.md`, que **cierra C-01 y
-C-02**. Faltan la programación, la publicación, el historial y las notificaciones (etapas 4 a 6).
+El backend ya expone **las treinta y ocho rutas del módulo**: las etapas 1 a 6 del Anexo A más la
+cobertura, entregadas entre el 2026-11-27 y el 2026-12-01. El contrato quedó acordado en
+`../Portal-Horarios-Backend/backlog/ACUERDO-T005-CONTRATO-OPERACION.md`, que **cierra C-01, C-02 y
+la granularidad de C-04**. `api/` envuelve treinta y dos de esas rutas; las seis que faltan son los
+`PATCH …/disable` y `…/enable` de campañas, actividades y estados de ausencia, que todavía no tienen
+quién los llame.
+
+El backend tampoco llega vacío: `seed-ops-statuses` carga los siete estados de ausencia y
+`seed-ops-demo`, dos campañas, ocho actividades, cinco plantillas, veinticuatro agentes y tres
+semanas de turnos y descansos (acuerdo §7.6). Así que la grilla se puede construir contra datos
+reales, y el mock es la alternativa para trabajar sin backend arriba y para las pruebas de carga.
 
 Las sub-pestañas siguen mostrando el estado real de la llamada —qué se pidió y qué contestó— con
-`OpsSectionPlaceholder`, sin datos simulados: lo que falta ahora no son los endpoints, son las
-vistas.
+`OpsSectionPlaceholder`: lo que falta ahora no son los endpoints, son las vistas.
 
 Las rutas son la única pieza que no puede vivir en esta carpeta: App Router las exige en
 `src/app/(ops)/operacion/`. Esos `page.tsx` son cáscaras de una línea que importan la vista
@@ -25,6 +31,7 @@ desde `@ops/pages`.
 | `components/` | Componentes del módulo (`layout/` es su chasis visual) | Vistas de página completas → `pages/` |
 | `engine/` | Lógica pura y derivada: cobertura por hora, cálculo de franjas | Nada que toque React o `fetch` |
 | `hooks/` | Hooks del módulo, sobre `useAsyncResource` / `useAsyncAction` | Estado global |
+| `mocks/` | Las fixtures y el mock de las rutas, detrás de `NEXT_PUBLIC_OPS_MOCKS` | Datos de ejemplo fuera de acá: ningún componente ni servicio los conoce |
 | `pages/` | Vistas de página, una por sub-pestaña | `export default` de ruta (eso es de `src/app/`) |
 | `store/` | Reducers del módulo con `useReducer` (p. ej. el borrador de la grilla) | Redux, Zustand, Jotai: **ninguna librería de estado** (AGENTS.md) |
 | `types/` | Esquemas de `zod` + el tipo derivado de cada uno; reflejan el contrato del backend | Tipos moldeados para que la UI compile; un tipo declarado aparte de su esquema |
@@ -98,20 +105,19 @@ cerradas** y el contrato es el vigente. Las demás decisiones siguen anotadas do
 | | Dónde | Qué se asumió provisionalmente |
 |---|---|---|
 | C-01 | `program.ts` | **Cerrada.** La escritura es por agente-día en lote, con `expected_updated_at` y 409 |
-| C-04 | `history.ts` | La entidad más fina es `day_program`, no la celda (un registro por celda infla el historial) |
+| C-04 | `history.ts` | **Granularidad cerrada:** la entidad más fina es `day_program`, no la celda. El tamaño de página sigue abierto y no bloquea (ninguna lista del backend pagina) |
 | C-05 | `absenceStatus.ts` | El módulo declara su propio estado de ausencia y no importa `@/types/status` |
 | C-07 | `publication.ts` | Se publica por campaña+semana. Despublicar **no** se modela |
 | C-10 | `campaign.ts` | El rango operativo y `slot_minutes` son dato de la campaña, sin cerrar qué valores admite |
 | C-12 | `agent.ts` | Las columnas del cargue masivo son los campos de alta; cada fila lleva `row_number` |
-| C-13 | `notification.ts` | Forma mínima, sin canal ni evento |
+| C-13 | `notification.ts` | **Acotada:** el evento es uno —publicar una semana avisa a los demás usuarios de planeación— y el canal es la bandeja del portal. Sin definir si hace falta otro canal |
 | C-14 | `agent.ts` | Está `weekly_contracted_hours`; la alerta de desvío no se asume |
 
 ## Capa de datos (`api/`)
 
 El contrato que consume está escrito en `backlog/ANEXO-A-T005-CONTRATO-API.md` y **está acordado**
-(cierra **C-02**). Los servicios de las cinco primeras filas de la tabla ya tienen backend real;
-los de programación, publicación, cobertura, historial y notificaciones todavía responden 404, y es
-correcto que se vea.
+(cierra **C-02**). Las once filas de la tabla tienen backend real: no queda ninguna ruta del módulo
+contestando 404 por no existir.
 
 Un archivo por recurso, con funciones sueltas tipadas, igual que `src/lib/api/` del portal de Junta:
 
@@ -121,31 +127,31 @@ Un archivo por recurso, con funciones sueltas tipadas, igual que `src/lib/api/` 
 | Actividades | `activities.ts` | `/campanas/{id}/actividades` |
 | Estados de ausencia | `absenceStatuses.ts` | `/estados-programacion` |
 | Agentes | `agents.ts` | `/agentes`, `/agentes/carga-masiva` |
-| Turnos | `shifts.ts` | `/turnos`, `/asignaciones-turno` |
-| Descansos | `rests.ts` | `/descansos` |
+| Turnos | `shifts.ts` | `/turnos`, `/turnos/{id}/disable` y `/enable`, `/asignaciones-turno` |
+| Descansos | `rests.ts` | `/descansos` (GET, POST, PUT y DELETE) |
 | Programación | `program.ts` | `/programacion`, `/programacion/guardar` |
 | Publicación | `publications.ts` | `/semanas`, `/semanas/publicar` |
 | Cobertura | `coverage.ts` | `/cobertura` |
 | Historial | `history.ts` | `/historial` |
 | Notificaciones | `notifications.ts` | `/notificaciones` |
 
-### Lo que falta agregar acá, ya acordado con el backend
+### Los cuatro agregados que el acuerdo dejó pedidos, y cómo quedaron
 
-Cuatro agregados que el acuerdo de la etapa 3 dejó pedidos. Ninguno rompe lo que está:
+Los cuatro están. Se anotan porque cada uno cerró una decisión, no solo una función:
 
-1. **`deleteRest`** en `rests.ts`: `DELETE /descansos?agent_id=&date=`, 204 sin cuerpo. Es lo que
-   habilita mover un descanso de día, que el brief §7 pide y la sub-pestaña de Descansos necesita.
-2. **`disableShiftTemplate` / `enableShiftTemplate`** en `shifts.ts`: `PATCH /turnos/{id}/disable`
-   y `/enable`, sin cuerpo, devolviendo la entidad. `shiftTemplateSchema` ya declara `is_enabled` y
-   ningún servicio lo cambiaba.
-3. **`ops_shift_template`** en `opsEntityTypeSchema` (`types/history.ts`). El entity type del
-   módulo lleva prefijo porque `shift_template` ya es el del portal de Junta Directiva. Recién hace
-   falta en la etapa 6.
-4. **El turno asignado, que T-004 no modeló.** Hay input y resultado del lote, pero ningún tipo con
-   `agent_id + date + start/end`. El backend lo guarda así —por agente-día, no como referencia a la
-   plantilla, para poder modificar un turno sin reconstruir la programación (brief §6)—, y sin ese
-   tipo `DayProgram` no tiene de dónde leer el límite de la jornada: `ProgramCell.content = null`
-   ("franja fuera del turno") no se puede calcular. Hace falta **antes** de la grilla.
+1. **`deleteRest`** (`DELETE /descansos?agent_id=&date=`, 204 sin cuerpo) es lo que habilita mover
+   un descanso de día: la clave es agente + fecha, así que mover es asignar el día nuevo y quitar
+   el anterior.
+2. **`disableShiftTemplate` / `enableShiftTemplate`** (`PATCH /turnos/{id}/disable` y `/enable`,
+   sin cuerpo, devolviendo la entidad) cierran **C-11**. Pedir el estado que la plantilla ya tiene
+   no es error y no mueve `updated_at`.
+3. **`ops_shift_template`** en `opsEntityTypeSchema` (`types/history.ts`), con prefijo: sin él, el
+   historial de una plantilla del módulo no pasaba la validación de `zod`, porque el backend emite
+   ese valor y el enum declaraba `shift_template`, que es el del portal de Junta Directiva.
+4. **El turno asignado** viaja dentro de cada día de la grilla como `shift: {start,end} | null`
+   (`types/program.ts`), sin ruta aparte: `null` es el día sin turno **o de descanso**, y es lo que
+   decide qué franja queda fuera de la jornada (`ProgramCell.content = null`). Asignar un descanso
+   no borra la asignación de turno; la anula la lectura, no la escritura (acuerdo §6.4).
 
 ### Todo sale por `opsFetch`
 
@@ -189,6 +195,93 @@ en cualquiera de las dos direcciones: la respuesta que llegó, o el payload que 
 `zod`, el cargue masivo de agentes y el guardado de la grilla. Lo que viene de un formulario no se
 valida acá — el formulario puede señalar el campo incompleto en su sitio, y adelantarse desde la
 capa de red convierte un error de campo en un error de pantalla.
+
+## Capa de datos de ejemplo (`mocks/`)
+
+T-006. Sirve el módulo entero **sin backend arriba**: las mismas rutas, el mismo contrato y las
+mismas reglas de negocio, resueltas en memoria. Es la excepción que `docs/constitution.md` §5
+admite —"fixtures explícitamente marcadas como tales"— y lo que las marca en tiempo de ejecución es
+la variable de entorno: fuera de esta carpeta no hay un solo dato inventado.
+
+### Cómo se enciende
+
+| Variable | Por omisión | Qué hace |
+|---|---|---|
+| `NEXT_PUBLIC_OPS_MOCKS` | apagada | `true` desvía al mock. Necesita `NEXT_PUBLIC_OPS_ENABLED=true`: sin él el layout del módulo responde 404 antes de que ninguna pantalla pida un dato |
+| `NEXT_PUBLIC_OPS_MOCKS_LATENCY` | `150` (ms) | Retardo de cada respuesta. No es cero a propósito: sin retardo los estados de carga se resuelven en el mismo frame y no hay forma de ver un spinner ni de comprobar que `useAsyncResource` cancela lo que quedó en vuelo. `0` las resuelve en el acto |
+| `NEXT_PUBLIC_OPS_MOCKS_AGENTS` | `24` | Agentes sembrados. **Es la prueba de carga**: la grilla son agentes por franjas, así que el costo crece con este número (probar con `200`) |
+
+El desvío vive en `opsFetch` (`api/client.ts`) y entra **dentro** del mismo `try`, así que el
+`errorCopy` del servicio y el `detail` del cuerpo se aplican igual que en el camino real: un 409
+mockeado se lee en pantalla con el texto del 409 del backend. `mocks/resolve` se carga con un
+import dinámico, así que con el flag apagado el chunk de las fixtures no se pide nunca. Ningún
+componente, hook ni servicio sabe que el mock existe: eso es "cambiar de mock a real sin tocar
+componentes".
+
+### Mapa de la carpeta
+
+| Archivo | Qué hace |
+|---|---|
+| `http.ts` | Transporte y nada de dominio: `route`, el retardo que respeta la cancelación, `mockError` (cuerpo `{ detail }`, como FastAPI) y `mockValidationError` (el 422 de Pydantic, con `detail` como array) |
+| `resolve.ts` | La tabla de rutas y la única puerta. Gana la primera que coincide, y una ruta sin mock es un 404 que lo dice |
+| `store.ts` | El estado mutable en memoria, sembrado la primera vez que alguien lo pide. También los helpers de escritura: `assertUniqueName` (409), `findOr404`, `requireUsableCampaign` (422) y `recordHistory` |
+| `seed/` | Las fixtures fijas, una por recurso |
+| `generators/` | `week.ts` arma la programación de las semanas; `random.ts` es un LCG determinista con semilla por celda (FNV-1a) |
+| `handlers/` | Un archivo por recurso, con las reglas del contrato |
+| `selfcheck.ts` | El auto-chequeo (ver abajo) |
+
+### Qué hay sembrado
+
+Dos campañas, once actividades (ocho en Soporte, tres en Ventas), siete estados de ausencia, cinco
+plantillas de turno, veinticuatro agentes, catorce entradas de historial y seis notificaciones.
+
+Las variantes están puestas a propósito, porque son los casos que la pantalla tiene que saber
+pintar: tres agentes inactivos, un estado de ausencia deshabilitado (`st_otro`), actividades que
+**no** suman en la cobertura (`counts_for_coverage: false`), `allowed_activity_ids` distinto por
+agente —para que la grilla tenga a quién negarle una actividad— y horas contratadas distintas.
+
+Las tres semanas son **relativas a hoy**, no fechas fijas: se calculan sobre el lunes de la semana
+en curso, así que `server_today` sigue cayendo en la semana del medio mañana.
+
+| Semana | Estado | Programación |
+|---|---|---|
+| La anterior | publicada | completa — es la grilla de solo lectura |
+| La en curso | borrador | completa |
+| La próxima | borrador | casi vacía — el estado vacío y la grilla a medio programar |
+
+El store **vive en memoria y se reinicia al recargar la página**: no hay `localStorage` ni nada
+equivalente, porque lo único que el frontend persiste por su cuenta es la sesión (AGENTS.md). El
+único requisito es que una escritura se vea en la lectura siguiente; sin eso, "con el flag activo
+el módulo funciona completo" sería falso.
+
+### El auto-chequeo
+
+Cincuenta y dos filas repartidas en las ocho sub-pestañas (`OpsMockSelfCheck`). Existe porque el
+módulo todavía no tiene pantallas: es la única forma de ver si una ruta mockeada contesta lo que el
+contrato pide. Cada fila llama a **la función de servicio de verdad**, no al mock por abajo, así que
+pasa por `opsFetch`, por `normalizeOpsPayload` y por el esquema de T-004.
+
+No se conforman con que la llamada devuelva algo: el filtro comprueba que **recortó**, la grilla
+verifica que ningún tramo esté desalineado ni tenga una actividad ajena al agente, el guardado
+relee la semana, publicar relee la grilla y quitar un descanso relee la semana. El store se
+reinicia antes de correr, porque las filas incluyen altas y un chequeo que no da el mismo resultado
+dos veces no verifica nada.
+
+Es andamiaje: se va junto con `OpsSectionPlaceholder` y `useOpsSectionProbe` cuando cada
+sub-pestaña tenga su vista.
+
+### Lo que el mock no promete
+
+Tres divergencias conocidas, anotadas para que nadie las descubra contra el backend:
+
+1. **No modela el 403 de visibilidad** (semana sin publicar pedida por un rol que no es planeación,
+   acuerdo §7.3): acá siempre se responde como planeación, que hoy es el único rol que `require_ops_read`
+   deja pasar mientras **C-06** esté abierta.
+2. **Las escrituras de catálogo no dejan historial.** Solo lo alimentan el guardado de la grilla y
+   la publicación, que son los dos casos que el brief §12 pide mirar; el backend sí registra todas.
+3. **El descanso y la jornada.** En el backend asignar un descanso no borra la asignación de turno
+   —la anula la lectura—, así que quitar el descanso la devuelve; en el mock el día de descanso nace
+   sin jornada, y quitarlo no la trae de vuelta.
 
 ## Sonda de conexión (`hooks/`)
 
