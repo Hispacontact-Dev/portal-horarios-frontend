@@ -1,3 +1,11 @@
 // Hooks del módulo, construidos sobre `useAsyncResource` / `useAsyncAction`.
 export { useOpsSectionProbe } from "./useOpsSectionProbe";
 export { useOpsMockSelfCheck } from "./useOpsMockSelfCheck";
+export { useCampaigns } from "./useCampaigns";
+export { useCampaignActivities } from "./useCampaignActivities";
+export { useWeekProgram } from "./useWeekProgram";
+export { useProgramDraft } from "./useProgramDraft";
+export { useProgramSave } from "./useProgramSave";
+export { useProgramSelectors } from "./useProgramSelectors";
+export { usePublishWeek } from "./usePublishWeek";
+export { useCoverageCheck } from "./useCoverageCheck";
