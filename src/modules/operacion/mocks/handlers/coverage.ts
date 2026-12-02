@@ -14,7 +14,7 @@ import type { Campaign } from "../../types/campaign";
 import type { CoverageCountsByHour, CoverageRow, CoverageTable } from "../../types/coverage";
 import type { DayProgram } from "../../types/program";
 import { mockError, route, type OpsMockRequest, type OpsMockRoute } from "../http";
-import { findOr404, store } from "../store";
+import { requireUsableCampaign, store } from "../store";
 
 const MINUTES_PER_HOUR = 60;
 
@@ -71,8 +71,8 @@ function buildTable(request: OpsMockRequest): CoverageTable {
   const campaignId = requireQuery(request, "campaign_id");
   const date = requireQuery(request, "date");
 
-  const { campaigns, agents, activities, dayPrograms } = store();
-  const campaign: Campaign = findOr404(campaigns, campaignId, "La campaña no existe");
+  const { agents, activities, dayPrograms } = store();
+  const campaign: Campaign = requireUsableCampaign(campaignId);
 
   // Solo las que suman: `counts_for_coverage` en `false` (capacitación, reunión) se programa y se
   // ve en la grilla, pero no es una fila del resumen.

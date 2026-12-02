@@ -9,7 +9,7 @@ import {
   type RestsByDay,
 } from "../../types/rest";
 import { mockError, parseMockBody, route, type OpsMockRequest, type OpsMockRoute } from "../http";
-import { findOr404, store } from "../store";
+import { requireUsableCampaign, store } from "../store";
 
 const NOT_FOUND = "No hay un descanso asignado para ese agente en esa fecha";
 
@@ -39,8 +39,8 @@ function listByDay(request: OpsMockRequest): RestsByDay[] {
   const campaignId = requireQuery(request, "campaign_id");
   const monday = requireMonday(requireQuery(request, "week_start"));
 
-  const { campaigns, agents, rests } = store();
-  findOr404(campaigns, campaignId, "La campaña no existe");
+  const { agents, rests } = store();
+  requireUsableCampaign(campaignId);
 
   const agentIdsOfCampaign = new Set(
     agents.filter((agent) => agent.campaign_id === campaignId).map((agent) => agent.id),

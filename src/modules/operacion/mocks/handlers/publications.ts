@@ -9,7 +9,7 @@ import { parseISODate } from "@/lib/utils/week";
 
 import { publishInputSchema, type WeekPublication } from "../../types/publication";
 import { mockError, parseMockBody, route, type OpsMockRequest, type OpsMockRoute } from "../http";
-import { findOr404, recordHistory, store } from "../store";
+import { recordHistory, requireUsableCampaign, store } from "../store";
 
 const ALREADY_PUBLISHED = "Esta semana ya está publicada";
 
@@ -50,7 +50,7 @@ function read(request: OpsMockRequest): WeekPublication {
   const campaignId = requireQuery(request, "campaign_id");
   const weekStart = requireQuery(request, "week_start");
   requireMonday(weekStart);
-  findOr404(store().campaigns, campaignId, "La campaña no existe");
+  requireUsableCampaign(campaignId);
 
   return publicationOf(campaignId, weekStart);
 }
@@ -59,7 +59,7 @@ function publish(body: unknown): WeekPublication {
   const input = parseMockBody(publishInputSchema, body);
   requireMonday(input.week_start);
   const { campaigns, publications } = store();
-  findOr404(campaigns, input.campaign_id, "La campaña no existe");
+  requireUsableCampaign(input.campaign_id);
 
   const current = publicationOf(input.campaign_id, input.week_start);
   // Publicar dos veces no es idempotente acá: el backend responde 409 para que la pantalla avise

@@ -162,6 +162,22 @@ export function findOr404<T extends { id: string }>(
   return found;
 }
 
+/**
+ * La campaña de una **referencia**: tiene que existir y estar habilitada, o es 422.
+ *
+ * No es `findOr404` a propósito. Para el backend una campaña que no sirve no es un recurso que
+ * falta, es una referencia inservible, y no distingue "no existe" de "está deshabilitada" porque
+ * para quien llama son la misma señal (`InvalidCampaignError`, acuerdo §7.4). El 404 queda para
+ * cuando la campaña **es** el recurso pedido, como en `PUT /campanas/{id}`.
+ */
+export function requireUsableCampaign(campaignId: string): Campaign {
+  const campaign = store().campaigns.find((entry) => entry.id === campaignId);
+  if (campaign === undefined || !campaign.is_enabled) {
+    throw mockError(422, "La campaña indicada no existe o está deshabilitada");
+  }
+  return campaign;
+}
+
 /** Reemplaza una entrada en su lugar, para que el orden de la lista no cambie al editar. */
 export function replace<T extends { id: string }>(entries: T[], updated: T): T {
   entries[entries.findIndex((entry) => entry.id === updated.id)] = updated;

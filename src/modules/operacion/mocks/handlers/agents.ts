@@ -12,7 +12,15 @@ import {
   type AgentBulkSkipped,
 } from "../../types/agent";
 import { mockError, parseMockBody, route, type OpsMockRequest, type OpsMockRoute } from "../http";
-import { auditOnCreate, auditOnUpdate, findOr404, nextId, replace, store } from "../store";
+import {
+  auditOnCreate,
+  auditOnUpdate,
+  findOr404,
+  nextId,
+  replace,
+  requireUsableCampaign,
+  store,
+} from "../store";
 
 const NOT_FOUND = "El agente no existe";
 const DUPLICATE_NAME = "Ya existe un agente con ese nombre en la campaña";
@@ -88,7 +96,7 @@ function rejectionReason(row: { campaign_id: string; full_name: string; allowed_
 function create(body: unknown): Agent {
   const input = parseMockBody(agentCreateSchema, body);
   const { campaigns, agents } = store();
-  findOr404(campaigns, input.campaign_id, "La campaña no existe");
+  requireUsableCampaign(input.campaign_id);
   assertNameFreeInCampaign(input.campaign_id, input.full_name);
 
   // El alta no recibe `status`: un agente nace activo y se inactiva después (brief §4).

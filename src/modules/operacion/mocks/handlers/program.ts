@@ -11,7 +11,7 @@ import {
   type WeekProgram,
 } from "../../types/program";
 import { mockError, parseMockBody, route, type OpsMockRequest, type OpsMockRoute } from "../http";
-import { auditOnUpdate, findOr404, recordHistory, store } from "../store";
+import { auditOnUpdate, recordHistory, requireUsableCampaign, store } from "../store";
 import { publicationOf } from "./publications";
 
 /** El lunes de la semana, exigido por el contrato. */
@@ -59,7 +59,7 @@ function readWeek(request: OpsMockRequest): WeekProgram {
   const monday = requireMonday(weekStart);
 
   const { campaigns, agents, dayPrograms } = store();
-  const campaign: Campaign = findOr404(campaigns, campaignId, "La campaña no existe");
+  const campaign: Campaign = requireUsableCampaign(campaignId);
 
   const dateFilter = request.query.get("date");
   const agentFilter = request.query.get("agent_id");
@@ -185,7 +185,7 @@ function saveDay(body: unknown): DayProgram {
   if (agent.status === "inactive") {
     throw mockError(422, `El agente ${agent.full_name} está inactivo`);
   }
-  const campaign: Campaign = findOr404(campaigns, agent.campaign_id, "La campaña no existe");
+  const campaign: Campaign = requireUsableCampaign(agent.campaign_id);
 
   const index = dayPrograms.findIndex(
     (it) => it.agent_id === input.agent_id && it.date === input.date,

@@ -13,25 +13,25 @@ import {
   findOr404,
   nextId,
   replace,
+  requireUsableCampaign,
   store,
 } from "../store";
 
 const DUPLICATE_NAME = "Ya existe una actividad con ese nombre en la campaña";
 const NOT_FOUND = "La actividad no existe";
-const CAMPAIGN_NOT_FOUND = "La campaña no existe";
 
-// La actividad existe dentro de su campaña, así que lo primero es que la campaña de la ruta exista:
-// pedir las actividades de una campaña inventada es un 404, no una lista vacía.
+// La actividad existe dentro de su campaña, así que lo primero es que la campaña de la ruta sirva:
+// pedir las actividades de una campaña inventada es un 422, no una lista vacía.
 function activitiesOf(campaignId: string): Activity[] {
-  const { campaigns, activities } = store();
-  findOr404(campaigns, campaignId, CAMPAIGN_NOT_FOUND);
+  const { activities } = store();
+  requireUsableCampaign(campaignId);
   return activities.filter((activity) => activity.campaign_id === campaignId);
 }
 
 function create(campaignId: string, body: unknown): Activity {
   const input = parseMockBody(activityCreateSchema, body);
-  const { campaigns, activities } = store();
-  findOr404(campaigns, campaignId, CAMPAIGN_NOT_FOUND);
+  const { activities } = store();
+  requireUsableCampaign(campaignId);
 
   // Dos fuentes del mismo id que no coinciden es un 422, no un criterio a elegir: el backend
   // decidió que gana ninguno y lo rechaza.
