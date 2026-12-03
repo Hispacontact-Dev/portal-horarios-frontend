@@ -5,13 +5,14 @@ import { usePathname } from "next/navigation";
 import { Brand } from "@/components/layout/Brand";
 import { useAuth } from "@/lib/hooks/useAuth";
 import { ROLE_LABELS } from "@/lib/utils/constants";
-import { OPS_SECTIONS } from "../../utils/sections";
+import { useOpsPermissions } from "../../hooks/useOpsPermissions";
 import type { Role } from "@/types/session";
 
 const ROLE_INITIALS: Record<Role, string> = {
   gestion_humana: "GH",
   lider: "LI",
   planeacion: "PL",
+  agente: "AG",
 };
 
 // Menú propio del módulo: mismo lenguaje visual que el del portal de Junta Directiva, pero
@@ -19,13 +20,15 @@ const ROLE_INITIALS: Record<Role, string> = {
 export function OpsSidebar() {
   const path = usePathname();
   const { session, logout } = useAuth();
+  // Las entradas salen de la matriz de T-008: lo que el rol no puede ver no se lista.
+  const { sections } = useOpsPermissions();
 
   return (
     <aside className="anim-in sticky top-0 flex h-screen flex-col gap-7 border-r border-[var(--divider)] px-[18px] py-[26px]">
       <Brand />
 
       <nav className="flex flex-col gap-0.5">
-        {OPS_SECTIONS.map((it, i) => {
+        {sections.map((it, i) => {
           const on = path.startsWith(it.path);
           return (
             <Link

@@ -1,4 +1,4 @@
-export type Role = "gestion_humana" | "lider" | "planeacion";
+export type Role = "gestion_humana" | "lider" | "planeacion" | "agente";
 
 export interface Session {
   token: string;

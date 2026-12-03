@@ -1,4 +1,4 @@
-export type UserRole = "admin" | "gestion_humana" | "lider" | "planeacion";
+export type UserRole = "admin" | "gestion_humana" | "lider" | "planeacion" | "agente";
 
 export interface User {
   id: string;
@@ -11,7 +11,9 @@ export interface User {
   created_by: string | null;
 }
 
-// El backend permite crear cuentas gestion_humana/lider/planeacion vía POST /users.
+// El backend permite crear cuentas gestion_humana/lider/planeacion/agente vía POST /users.
+// `agente` entró con T-008, que cerró C-06: los cuatro puntos de entrada del backend
+// (`UserCreate`, `UserRoleUpdate`, el seed y el CLI) ya lo aceptan.
 export interface UserCreate {
   full_name: string;
   email: string;

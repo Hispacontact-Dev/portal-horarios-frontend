@@ -19,6 +19,7 @@ const ROLE_INITIALS: Record<Role, string> = {
   gestion_humana: "GH",
   lider: "LI",
   planeacion: "PL",
+  agente: "AG",
 };
 
 export function Sidebar() {
