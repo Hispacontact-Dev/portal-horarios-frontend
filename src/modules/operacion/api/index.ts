@@ -29,7 +29,7 @@ export {
 
 export { listRests, assignRests, updateRest, deleteRest } from "./rests";
 
-export { getWeekProgram, saveDayProgram } from "./program";
+export { getWeekProgram, getMySchedule, saveDayProgram } from "./program";
 
 export { getWeekPublication, publishWeek } from "./publications";
 

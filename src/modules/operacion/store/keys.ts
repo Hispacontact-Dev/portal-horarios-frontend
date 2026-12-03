@@ -24,6 +24,22 @@ export function weekKey(filters: ProgramFilters): string {
 }
 
 /**
+ * La clave del horario propio del agente autenticado (`GET /mi-horario`).
+ *
+ * Reusa el formato de `weekKey` —y por lo tanto el slice `weeks`— porque la respuesta es la misma
+ * `WeekProgram`. La campaña va como `@mine` y no como un id: el agente no sabe cuál es la suya hasta
+ * que el backend le contesta, y `@mine` no puede colisionar con un id de Mongo (24 hex).
+ *
+ * Que `isWeekKeyOfCampaign` no la alcance es la consecuencia buscada: invalidar las semanas de una
+ * campaña es cosa de publicar, que lo hace Planeación en otra sesión y con otro rol.
+ */
+export function myScheduleKey(weekStart: string): string {
+  return [`campaign=@mine`, `week=${weekStart}`, "date=null", "agent=null", "activity=null"].join(
+    "|",
+  );
+}
+
+/**
  * Si esa clave pertenece a la campaña: es lo que permite tirar sus semanas de una vez cuando algo
  * las deja viejas a todas (publicar, por ejemplo).
  *
