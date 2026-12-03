@@ -1,8 +1,10 @@
 # Módulo de operación (horarios de agentes)
 
 Todo el producto nuevo de Planeación vive acá. Hoy están construidos el **modelo de datos**
-(`types/`, T-004), la **capa que habla con el backend** (`api/`, T-005) y la **capa de datos de
-ejemplo** (`mocks/`, T-006).
+(`types/`, T-004), la **capa que habla con el backend** (`api/`, T-005), la **capa de datos de
+ejemplo** (`mocks/`, T-006), la **lógica derivada y el estado de la semana** (`engine/`, `store/`
+y `hooks/`, T-007) los **permisos por rol** (`utils/permissions.ts`, T-008) y la primera vista del producto, el
+**horario del agente** (`pages/MiHorarioView.tsx`, T-008).
 
 El backend ya expone **las treinta y ocho rutas del módulo**: las etapas 1 a 6 del Anexo A más la
 cobertura, entregadas entre el 2026-11-27 y el 2026-12-01. El contrato quedó acordado en
@@ -17,7 +19,8 @@ semanas de turnos y descansos (acuerdo §7.6). Así que la grilla se puede const
 reales, y el mock es la alternativa para trabajar sin backend arriba y para las pruebas de carga.
 
 Las sub-pestañas siguen mostrando el estado real de la llamada —qué se pidió y qué contestó— con
-`OpsSectionPlaceholder`: lo que falta ahora no son los endpoints, son las vistas.
+`OpsSectionPlaceholder`: lo que falta ahora no son los endpoints, son las vistas. La excepción es
+**Mi horario**, que ya es la pantalla del producto (T-008).
 
 Las rutas son la única pieza que no puede vivir en esta carpeta: App Router las exige en
 `src/app/(ops)/operacion/`. Esos `page.tsx` son cáscaras de una línea que importan la vista
@@ -35,7 +38,7 @@ desde `@ops/pages`.
 | `pages/` | Vistas de página, una por sub-pestaña | `export default` de ruta (eso es de `src/app/`) |
 | `store/` | Reducers del módulo con `useReducer` (p. ej. el borrador de la grilla) | Redux, Zustand, Jotai: **ninguna librería de estado** (AGENTS.md) |
 | `types/` | Esquemas de `zod` + el tipo derivado de cada uno; reflejan el contrato del backend | Tipos moldeados para que la UI compile; un tipo declarado aparte de su esquema |
-| `utils/` | Utilidades puras (rutas del módulo, feature flag, formato) | Lógica de cobertura → `engine/` |
+| `utils/` | Utilidades puras (rutas del módulo, matriz de permisos, feature flag, formato) | Lógica de cobertura → `engine/` |
 
 ## Interfaz pública: los barriles por capa
 
@@ -48,6 +51,95 @@ capa.
 **No hay barril raíz (`@ops`) a propósito:** `src/middleware.ts` importa `isOpsRoute` del
 módulo, y un índice raíz que reexportara componentes cliente arrastraría React al bundle del
 middleware.
+
+## Permisos por rol (T-008)
+
+Quién ve y quién edita cada sub-pestaña. La fuente única es `utils/permissions.ts`, y de ahí salen
+las tres consecuencias: el menú, el aterrizaje del middleware y el estado de acceso denegado.
+
+| Sub-pestaña | Planeación | Líder | Agente | Gestión Humana / Junta |
+|---|---|---|---|---|
+| Agentes, Actividades, Turnos, Descansos, Programación, Publicación | edita | consulta | — | — |
+| Cobertura, Historial | consulta | consulta | — | — |
+| Mi horario | — | — | consulta | — |
+
+La matriz es de **pantallas**, y los guards del backend son de **endpoints**: no mapean uno a uno.
+El `agente` lee `GET /programacion` y `GET /cobertura` —los consume su propia pantalla— sin que esas
+dos sub-pestañas aparezcan en su menú: arrancan pidiendo `GET /campanas`, que a él le responde 403,
+así que las vería rotas. Su `campaign_id` sale de la respuesta de `/mi-horario`.
+
+Cobertura e Historial son de solo lectura **también para Planeación**: no tienen endpoint de
+escritura, así que `canWriteOpsSection` devuelve `false` para todos. Gestión Humana y Junta
+Directiva no tienen ninguna sub-pestaña: su producto es el portal de Junta, y el middleware los
+devuelve ahí.
+
+### Las tres piezas
+
+| Pieza | Dónde | Qué hace |
+|---|---|---|
+| La matriz | `utils/permissions.ts` | Código puro, sin React: `canReadOpsSection`, `canWriteOpsSection` y `opsSectionsForRole`. Sin React porque también la consume `src/middleware.ts`, que no puede usar hooks |
+| El hook | `hooks/useOpsPermissions.ts` | La lee con el rol de la sesión (`useAuth`). Sin sesión, todo `false`: en el hueco antes de que la cookie se hidrate no se muestra nada que después haya que esconder |
+| El guard | `components/layout/OpsSectionAccess.tsx` | Va dentro del layout envolviendo `{children}`, con el menú por fuera: cubre las nueve sub-pestañas y las que vengan sin tocar ningún `page.tsx` |
+
+Una sub-pestaña nueva se escribe en `OPS_SECTIONS` **y** en la fila de cada rol que la tenga. La
+matriz no deriva "el Líder lee todo" a propósito: si lo derivara, cada sección nueva se le abriría
+sola — y la del Agente no es suya.
+
+`mi-horario` es la única que queda fuera de la sonda, y ya no porque falte contrato —`/mi-horario`
+existe y está envuelto— sino porque **no tiene placeholder que sondear**: es la primera sub-pestaña
+con vista de verdad (`pages/MiHorarioView.tsx`, solo lectura). De ahí el tipo
+`ProbeableSectionKey`, que la excluye y mantiene exhaustivos los mapas por sección de la sonda y del
+auto-chequeo; cada sub-pestaña que estrene vista va a salir de ese tipo igual.
+
+### Nada de esto es seguridad
+
+La cookie de sesión es legible y editable por JavaScript (es como se arma el header
+`Authorization`), así que la matriz es conveniencia de UX. Lo que de verdad corta es el **403** de
+`require_ops_read` / `require_ops_write`, y la visibilidad de una semana sin publicar la valida el
+servicio del backend, nunca el cliente (acuerdo §7.3).
+
+El backend entregó su parte con T-008, y **la lectura no quedó en un guard sino en tres**
+(`../Portal-Horarios-Backend/src/api/deps.py`):
+
+| Guard | Roles | Rutas |
+|---|---|---|
+| `require_ops_read` | `planeacion`, `lider` | catálogos, `/agentes`, `/turnos`, `/descansos`, `/semanas`, `/historial`, `/notificaciones` |
+| `require_ops_schedule_read` | `planeacion`, `lider`, `agente` | `GET /programacion`, `GET /cobertura`, `GET /mi-horario` |
+| `require_ops_write` | `planeacion` | escrituras, sin cambios |
+
+Partirlo así fue decisión del backend y es la correcta: abrir `require_ops_read` al `agente` le
+habría dado las ~20 rutas de lectura del módulo, incluido el maestro de `/agentes` con el `user_id`
+de todos. Con esto, un agente que pide la programación de una campaña que no es la suya recibe 403.
+
+El guard de visibilidad (`_DRAFT_VIEWER_ROLE`, acuerdo §7.3) ya está vivo: una semana en
+construcción pedida por `lider` o `agente` responde **403**, no 404. Y el rol `agente` ya se acepta
+en `POST /users`, en `PUT /users/{id}/rol`, en el seed y en el CLI, lo que **cierra C-06**.
+
+#### `GET /mi-horario?semana=<lunes>`
+
+Devuelve el mismo `WeekProgramOut` de `GET /programacion` con **una sola fila** en `agents`, así que
+`api/program.ts` reusa `weekProgramSchema` y no hay tipo nuevo. Dos rarezas que están en el
+contrato, no en el código: `semana` va **en español** —única excepción al §1 del acuerdo, que pide
+params en `snake_case` inglés— y no recibe `campaign_id` ni `agent_id`, porque los dos salen del
+token vía `agent.user_id`.
+
+| Status | Qué significa | Quién lo resuelve |
+|---|---|---|
+| 200 | La semana publicada del agente del token | — |
+| 403 | La semana existe pero está en construcción | Planeación, publicándola |
+| 404 | La cuenta no está vinculada a ningún agente (`agent.user_id`) | Planeación, con `PUT /agentes/{id}` |
+| 409 | La cuenta está vinculada a más de un agente activo | Planeación, corrigiendo el vínculo |
+| 422 | `semana` no cae lunes | El cliente; no debería pasar |
+
+Los tres errores de negocio llegan a pantalla con el copy de `getMySchedule`, no con el `detail`
+crudo: el `detail` del backend está escrito para Planeación, y acá quien lee es la única persona del
+módulo que no puede resolver nada por su cuenta.
+
+**Lo que el backend todavía debe**: mover `GET /campanas/{id}/actividades` y
+`GET /estados-programacion` a `require_ops_schedule_read`. Sin eso el horario del agente se ve con
+ids en vez de nombres de actividad, que es justamente el caso que `segmentLabel` tolera en
+`pages/MiHorarioView.tsx`. Al moverlas conviene acotar la primera a la campaña propia: toma el id
+por ruta, así que tal cual le abriría las actividades de cualquier campaña.
 
 ## Modelo de datos (`types/`)
 
@@ -272,20 +364,25 @@ sub-pestaña tenga su vista.
 
 ### Lo que el mock no promete
 
-Tres divergencias conocidas, anotadas para que nadie las descubra contra el backend:
+Cuatro divergencias conocidas, anotadas para que nadie las descubra contra el backend:
 
 1. **No modela el 403 de visibilidad** (semana sin publicar pedida por un rol que no es planeación,
-   acuerdo §7.3): acá siempre se responde como planeación, que hoy es el único rol que `require_ops_read`
-   deja pasar mientras **C-06** esté abierta.
+   acuerdo §7.3): acá siempre se responde como planeación. Desde T-008 el frontend ya distingue los
+   roles, así que con el mock encendido se verifica la **matriz de la interfaz**, no la autoridad del
+   backend: un Líder ve la grilla que el backend real le negaría con 403.
 2. **Las escrituras de catálogo no dejan historial.** Solo lo alimentan el guardado de la grilla y
    la publicación, que son los dos casos que el brief §12 pide mirar; el backend sí registra todas.
 3. **El descanso y la jornada.** En el backend asignar un descanso no borra la asignación de turno
    —la anula la lectura—, así que quitar el descanso la devuelve; en el mock el día de descanso nace
    sin jornada, y quitarlo no la trae de vuelta.
+4. **`/mi-horario` no tiene handler, y no se le va a escribir uno.** El mock no tiene sesión, así que
+   no puede saber de quién es el horario; elegir un agente sembrado sería inventar el dato. Con
+   `NEXT_PUBLIC_OPS_MOCKS=true` la ruta responde 404 "ruta sin mock": **"Mi horario" se prueba solo
+   contra el backend real**.
 
 ## Sonda de conexión (`hooks/`)
 
-`useOpsSectionProbe` es lo único que hay en `hooks/` por ahora, y es provisorio: cada sub-pestaña
+`useOpsSectionProbe` es provisorio, a diferencia del resto de `hooks/`: cada sub-pestaña
 pide el recurso del que depende y muestra el estado real. Las cinco que necesitan una campaña
 elegida sondean `/campanas`, que es su dependencia verdadera, en vez de inventar un id para pedir lo
 suyo. Se va junto con el placeholder cuando cada sub-pestaña tenga su vista.
