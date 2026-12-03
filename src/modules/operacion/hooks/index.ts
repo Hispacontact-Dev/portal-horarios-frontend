@@ -1,4 +1,6 @@
 // Hooks del módulo, construidos sobre `useAsyncResource` / `useAsyncAction`.
+export { useOpsPermissions } from "./useOpsPermissions";
+export type { OpsPermissions } from "./useOpsPermissions";
 export { useOpsSectionProbe } from "./useOpsSectionProbe";
 export { useOpsMockSelfCheck } from "./useOpsMockSelfCheck";
 export { useCampaigns } from "./useCampaigns";

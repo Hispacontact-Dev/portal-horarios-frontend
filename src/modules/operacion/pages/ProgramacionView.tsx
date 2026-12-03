@@ -22,6 +22,7 @@ import {
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
 import { dayKey } from "../engine";
 import { useCampaignActivities } from "../hooks/useCampaignActivities";
+import { useOpsPermissions } from "../hooks/useOpsPermissions";
 import { useProgramDraft } from "../hooks/useProgramDraft";
 import { useProgramSave } from "../hooks/useProgramSave";
 import { usePublishWeek } from "../hooks/usePublishWeek";
@@ -183,6 +184,10 @@ function WeekPanel({ campaignId, weekStart }: WeekPanelProps) {
   const { activities } = useCampaignActivities(campaignId);
   const { state: saveState, saveDay } = useProgramSave(key, draft);
   const { state: publishState, publish } = usePublishWeek(campaignId);
+  // Quien solo consulta la programación no ve las acciones que la cambian (T-008). Se ocultan y
+  // no se deshabilitan: un botón gris sin explicación deja al Líder preguntándose qué le falta.
+  const { canWrite } = useOpsPermissions();
+  const canEdit = canWrite("programacion");
 
   const [chosenDate, setChosenDate] = useState<string | null>(null);
   const dates = week === null ? [] : datesInRange(week.week_start, week.week_end);
@@ -226,7 +231,7 @@ function WeekPanel({ campaignId, weekStart }: WeekPanelProps) {
                   Actualizando…
                 </span>
               )}
-              {dirtyDayKeys.size > 0 && (
+              {canEdit && dirtyDayKeys.size > 0 && (
                 <>
                   <Badge className="border border-[var(--accent-800)] text-[var(--accent-800)]">
                     {dirtyDayKeys.size} {dirtyDayKeys.size === 1 ? "día" : "días"} sin guardar
@@ -240,7 +245,7 @@ function WeekPanel({ campaignId, weekStart }: WeekPanelProps) {
                   </button>
                 </>
               )}
-              {week.state === "draft" && (
+              {canEdit && week.state === "draft" && (
                 <button
                   type="button"
                   onClick={() => void publish(weekStart)}
@@ -319,7 +324,7 @@ function WeekPanel({ campaignId, weekStart }: WeekPanelProps) {
                   <Th>Agente</Th>
                   <Th className="text-right">Horas del día</Th>
                   <Th className="text-right">Acumulado semanal</Th>
-                  <Th>Borrador</Th>
+                  {canEdit && <Th>Borrador</Th>}
                 </TheadRow>
               </thead>
               <tbody>
@@ -338,45 +343,49 @@ function WeekPanel({ campaignId, weekStart }: WeekPanelProps) {
                       </td>
                       {/* Control de prueba, no la edición del producto: vaciar el día es la única
                           escritura que no necesita partir tramos, y es además como el backend borra
-                          la programación de un día (`segments: []`). Pintar celdas es T-057. */}
-                      <td className="px-3 py-1.5">
-                        {day === undefined ? (
-                          <span className="text-[12px] text-[var(--neutral-700)]">—</span>
-                        ) : (
-                          <span className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setDaySegments(day, [])}
-                              disabled={day.segments.length === 0}
-                              className="text-[12px] text-[var(--accent-700)] underline disabled:opacity-45 disabled:no-underline"
-                            >
-                              Vaciar el día
-                            </button>
-                            {isDirty && (
-                              <>
-                                <Badge className="border border-[var(--accent-800)] text-[var(--accent-800)]">
-                                  sin guardar
-                                </Badge>
-                                <button
-                                  type="button"
-                                  onClick={() => void saveDay(day)}
-                                  disabled={saveState.status === "submitting"}
-                                  className="text-[12px] font-semibold text-[var(--accent-700)] underline disabled:opacity-45"
-                                >
-                                  Guardar
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => clearDay(day)}
-                                  className="text-[12px] text-[var(--accent-700)] underline"
-                                >
-                                  Restaurar
-                                </button>
-                              </>
-                            )}
-                          </span>
-                        )}
-                      </td>
+                          la programación de un día (`segments: []`). Pintar celdas es T-057. La
+                          columna entera existe para alojar esas escrituras, así que quien solo
+                          consulta no la ve. */}
+                      {canEdit && (
+                        <td className="px-3 py-1.5">
+                          {day === undefined ? (
+                            <span className="text-[12px] text-[var(--neutral-700)]">—</span>
+                          ) : (
+                            <span className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setDaySegments(day, [])}
+                                disabled={day.segments.length === 0}
+                                className="text-[12px] text-[var(--accent-700)] underline disabled:opacity-45 disabled:no-underline"
+                              >
+                                Vaciar el día
+                              </button>
+                              {isDirty && (
+                                <>
+                                  <Badge className="border border-[var(--accent-800)] text-[var(--accent-800)]">
+                                    sin guardar
+                                  </Badge>
+                                  <button
+                                    type="button"
+                                    onClick={() => void saveDay(day)}
+                                    disabled={saveState.status === "submitting"}
+                                    className="text-[12px] font-semibold text-[var(--accent-700)] underline disabled:opacity-45"
+                                  >
+                                    Guardar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => clearDay(day)}
+                                    className="text-[12px] text-[var(--accent-700)] underline"
+                                  >
+                                    Restaurar
+                                  </button>
+                                </>
+                              )}
+                            </span>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   );
                 })}

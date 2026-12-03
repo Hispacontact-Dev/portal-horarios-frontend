@@ -8,10 +8,10 @@ import { OpsMockSelfCheck } from "../components/OpsMockSelfCheck";
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
 import { useOpsSectionProbe } from "../hooks/useOpsSectionProbe";
 import { areOpsMocksEnabled } from "../utils/feature-flag";
-import { opsSectionByKey, type OpsSectionKey } from "../utils/sections";
+import { opsSectionByKey, type ProbeableSectionKey } from "../utils/sections";
 
 interface OpsSectionPlaceholderProps {
-  sectionKey: OpsSectionKey;
+  sectionKey: ProbeableSectionKey;
 }
 
 const PENDING_SUFFIX = "esta sub-pestaña se construye en una tarea próxima.";

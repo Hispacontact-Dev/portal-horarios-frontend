@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { NEXT_QUERY_PARAM, SESSION_COOKIE_NAME } from "@/lib/session/constants";
-import { isOpsRoute } from "@ops/utils";
+import { isOpsRoute, opsSectionsForRole } from "@ops/utils";
+import { ROUTE_PATHS } from "@/lib/utils/constants";
 import { landingPathForRole } from "@/lib/utils/role";
 import type { Session } from "@/types/session";
 
@@ -17,6 +18,17 @@ function readSessionFromRequest(request: NextRequest): Session | null {
 // Rutas protegidas que no terminan en "/nuevo" — ver specs/005-horarios/plan.md Decisión técnica 6.
 const EDIT_ONLY_PREFIXES = ["/horarios/administrar"];
 
+// Pantalla de entrada efectiva de una sesión: `landingPathForRole` dice de qué producto es el
+// rol, y acá se resuelve en qué sub-pestaña cae dentro del módulo de operación — la primera que
+// la matriz de T-008 le permite ver, que no es la misma para Planeación que para un Agente.
+function landingPathFor(session: Session): string {
+  const home = landingPathForRole(session.role);
+  if (home !== ROUTE_PATHS.operacion) return home;
+
+  const [first] = opsSectionsForRole(session.role);
+  return first?.path ?? home;
+}
+
 export function isEditOnlyRoute(pathname: string): boolean {
   const segments = pathname.split("/").filter(Boolean);
   if (segments[segments.length - 1] === "nuevo") return true;
@@ -30,7 +42,7 @@ export function middleware(request: NextRequest) {
 
   if (isLoginPage) {
     if (session) {
-      return NextResponse.redirect(new URL(landingPathForRole(session.role), request.url));
+      return NextResponse.redirect(new URL(landingPathFor(session), request.url));
     }
     return NextResponse.next();
   }
@@ -41,11 +53,27 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  // Segregación de módulos: el de operación es de `planeacion` y el portal de Junta no es
-  // suyo. Quien entra al territorio del otro vuelve a su pantalla de entrada. Esto es
-  // conveniencia de UX; la autoridad sigue siendo el 403 del backend.
-  if (isOpsRoute(pathname) !== (session.role === "planeacion")) {
-    return NextResponse.redirect(new URL(landingPathForRole(session.role), request.url));
+  // Segregación de módulos, en las dos direcciones. Ya no es una simetría: desde T-008 el Líder
+  // consulta el módulo de operación **y** tiene su portal de Junta Directiva, así que cada
+  // dirección pregunta por lo suyo. Sigue siendo conveniencia de UX; la autoridad es el 403 del
+  // backend.
+  const sections = opsSectionsForRole(session.role);
+
+  // 1. Al módulo entra quien tiene al menos una sub-pestaña en la matriz.
+  if (isOpsRoute(pathname) && sections.length === 0) {
+    return NextResponse.redirect(new URL(landingPathFor(session), request.url));
+  }
+
+  // 2. Quien vive solo en el módulo no tiene pantalla en el portal de Junta.
+  if (!isOpsRoute(pathname) && landingPathForRole(session.role) === ROUTE_PATHS.operacion) {
+    return NextResponse.redirect(new URL(landingPathFor(session), request.url));
+  }
+
+  // 3. La ruta base del módulo no tiene pantalla propia: aterriza en la primera sub-pestaña que
+  //    el rol puede ver. Dentro, la sub-pestaña que no le corresponde no se redirige: muestra el
+  //    estado de acceso denegado, que es la decisión de T-008.
+  if (pathname === ROUTE_PATHS.operacion && sections.length > 0) {
+    return NextResponse.redirect(new URL(landingPathFor(session), request.url));
   }
 
   if (session.role === "lider" && isEditOnlyRoute(pathname)) {

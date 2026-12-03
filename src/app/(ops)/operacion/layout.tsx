@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
-import { OpsSidebar } from "@ops/components";
+import { OpsSectionAccess, OpsSidebar } from "@ops/components";
 import { OpsDataProvider } from "@ops/store";
 import { isOpsModuleEnabled } from "@ops/utils";
 
@@ -15,7 +15,11 @@ export default function OperacionLayout({ children }: { children: ReactNode }) {
     <OpsDataProvider>
       <div className="grid min-h-screen grid-cols-[232px_minmax(0,1fr)] bg-[var(--bg)] text-[var(--text)]">
         <OpsSidebar />
-        <main className="flex min-w-0 flex-col gap-[22px] px-9 py-7">{children}</main>
+        {/* El menú queda por fuera del guard: una sub-pestaña sin permiso muestra su estado de
+            acceso denegado, pero el chasis del módulo sigue en pie (T-008). */}
+        <main className="flex min-w-0 flex-col gap-[22px] px-9 py-7">
+          <OpsSectionAccess>{children}</OpsSectionAccess>
+        </main>
       </div>
     </OpsDataProvider>
   );

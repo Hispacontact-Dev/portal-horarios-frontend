@@ -6,7 +6,7 @@ import { listAgents } from "../api/agents";
 import { listCampaigns } from "../api/campaigns";
 import { listOpsHistory } from "../api/history";
 import { listShiftTemplates } from "../api/shifts";
-import type { OpsSectionKey } from "../utils/sections";
+import type { ProbeableSectionKey } from "../utils/sections";
 
 /**
  * Sonda de conexión de una sub-pestaña: pide el recurso del que depende y expone el estado real.
@@ -33,7 +33,7 @@ const CAMPAIGNS_PROBE: OpsSectionProbe = {
   run: (signal) => listCampaigns(signal),
 };
 
-const PROBE_BY_SECTION: Record<OpsSectionKey, OpsSectionProbe> = {
+const PROBE_BY_SECTION: Record<ProbeableSectionKey, OpsSectionProbe> = {
   agentes: {
     label: "GET /agentes",
     run: (signal) => listAgents({ campaign_id: null, status: null }, signal),
@@ -47,7 +47,7 @@ const PROBE_BY_SECTION: Record<OpsSectionKey, OpsSectionProbe> = {
   historial: { label: "GET /historial", run: (signal) => listOpsHistory({}, signal) },
 };
 
-export function useOpsSectionProbe(sectionKey: OpsSectionKey) {
+export function useOpsSectionProbe(sectionKey: ProbeableSectionKey) {
   const probe = PROBE_BY_SECTION[sectionKey];
   const { state, retry } = useAsyncResource<unknown[]>((signal) => probe.run(signal), [sectionKey]);
 

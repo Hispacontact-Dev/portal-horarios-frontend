@@ -4,10 +4,10 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { Spinner } from "@/components/ui/Spinner";
 
 import { useOpsMockSelfCheck } from "../hooks/useOpsMockSelfCheck";
-import type { OpsSectionKey } from "../utils/sections";
+import type { ProbeableSectionKey } from "../utils/sections";
 
 interface OpsMockSelfCheckProps {
-  sectionKey: OpsSectionKey;
+  sectionKey: ProbeableSectionKey;
 }
 
 /**

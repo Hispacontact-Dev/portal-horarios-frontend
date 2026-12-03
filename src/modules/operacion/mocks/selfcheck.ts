@@ -43,7 +43,7 @@ import type { Agent } from "../types/agent";
 import type { ShiftTemplate } from "../types/shift";
 import type { Campaign } from "../types/campaign";
 import type { WeekProgram } from "../types/program";
-import type { OpsSectionKey } from "../utils/sections";
+import type { ProbeableSectionKey } from "../utils/sections";
 import { resetOpsMockStore } from "./store";
 
 export interface OpsMockCheckResult {
@@ -207,7 +207,7 @@ async function programmedDay(signal: AbortSignal) {
 // actividad o un estado. El store se reinicia en cada corrida, así que no se acumulan.
 const PROBE_NAME = "Chequeo T-006";
 
-const CHECKS_BY_SECTION: Record<OpsSectionKey, OpsMockCheck[]> = {
+const CHECKS_BY_SECTION: Record<ProbeableSectionKey, OpsMockCheck[]> = {
   agentes: [
     {
       label: "GET /agentes",
@@ -1062,7 +1062,7 @@ async function runCheck(check: OpsMockCheck, signal: AbortSignal): Promise<OpsMo
  * resultado entre recargas no sirve para verificar nada.
  */
 export async function runOpsMockSelfCheck(
-  sectionKey: OpsSectionKey,
+  sectionKey: ProbeableSectionKey,
   signal: AbortSignal,
 ): Promise<OpsMockCheckResult[]> {
   // Vuelta a las fixtures antes de empezar: hay filas que escriben, y sin esto cada recarga del
