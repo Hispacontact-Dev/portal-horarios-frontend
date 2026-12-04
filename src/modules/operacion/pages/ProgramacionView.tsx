@@ -8,6 +8,7 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { Select } from "@/components/ui/Select";
 import { Spinner } from "@/components/ui/Spinner";
 import { Table, Th, TheadRow } from "@/components/ui/Table";
+import { useAsyncResource } from "@/lib/hooks/useAsyncResource";
 import { formatDayKey } from "@/lib/utils/date";
 import {
   addDays,
@@ -19,7 +20,9 @@ import {
   weekdayOf,
 } from "@/lib/utils/week";
 
+import { listAbsenceStatuses } from "../api/absenceStatuses";
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
+import { ProgramCellLegend } from "../components/program/ProgramCellLegend";
 import { dayKey } from "../engine";
 import { useCampaignActivities } from "../hooks/useCampaignActivities";
 import { useOpsPermissions } from "../hooks/useOpsPermissions";
@@ -182,6 +185,14 @@ function WeekPanel({ campaignId, weekStart }: WeekPanelProps) {
     loaded,
   );
   const { activities } = useCampaignActivities(campaignId);
+  // El catálogo de estados no depende de la campaña ni de la semana, así que se pide una vez y sin
+  // caché: es la misma lectura que hace la pantalla del agente. Un catálogo que no cargó deja la
+  // leyenda sin su grupo de estados, no la pantalla sin programación.
+  const { state: statusesState } = useAsyncResource(listAbsenceStatuses, []);
+  const statuses =
+    statusesState.status === "success" || statusesState.status === "empty"
+      ? statusesState.data
+      : [];
   const { state: saveState, saveDay } = useProgramSave(key, draft);
   const { state: publishState, publish } = usePublishWeek(campaignId);
   // Quien solo consulta la programación no ve las acciones que la cambian (T-008). Se ocultan y
@@ -394,6 +405,8 @@ function WeekPanel({ campaignId, weekStart }: WeekPanelProps) {
           </>
         )}
       </section>
+
+      {week !== null && <ProgramCellLegend activities={activities} statuses={statuses} />}
 
       {coverage !== null && date !== null && (
         <CoverageBlock campaignId={campaignId} date={date} computed={coverage} />

@@ -8,6 +8,7 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { Spinner } from "@/components/ui/Spinner";
 import { Table, Th, TheadRow } from "@/components/ui/Table";
 import { useAsyncResource } from "@/lib/hooks/useAsyncResource";
+import { cn } from "@/lib/utils/cn";
 import { formatDayKey } from "@/lib/utils/date";
 import {
   addDays,
@@ -24,6 +25,7 @@ import { OpsPageHeader } from "../components/layout/OpsPageHeader";
 import { dayScheduledHours, weekScheduledHours } from "../engine";
 import { useCampaignActivities } from "../hooks/useCampaignActivities";
 import { useMySchedule } from "../hooks/useMySchedule";
+import { opsCellVisual, type OpsCellVisual } from "../theme/cell";
 import type { AbsenceStatus } from "../types/absenceStatus";
 import type { Activity } from "../types/activity";
 import type { Weekday } from "../types/primitives";
@@ -45,9 +47,6 @@ const WEEKDAY_LABEL: Record<Weekday, string> = {
   sunday: "Domingo",
 };
 
-// Respaldo cuando la actividad no trae color, o cuando no se pudo resolver el catálogo.
-const NEUTRAL_SWATCH = "var(--neutral-700)";
-
 function weekLabel(weekStart: string): string {
   const end = toISODate(addDays(parseISODate(weekStart), 6));
   return `${formatDayKey(weekStart)} – ${formatDayKey(end)}`;
@@ -57,9 +56,14 @@ function hours(value: number): string {
   return value.toFixed(1);
 }
 
+// El tramo se pinta con el mismo estilo de celda que la grilla (T-009), con el tamaño de una barra
+// de una fila: el agente y Planeación tienen que estar mirando el mismo color para la misma
+// actividad.
+const SEGMENT_CELL_CLASS = "flex h-[22px] items-center px-2 text-[12px] font-medium";
+
 interface SegmentLabel {
   name: string;
-  color: string;
+  visual: OpsCellVisual;
 }
 
 /**
@@ -68,7 +72,8 @@ interface SegmentLabel {
  * **Si el catálogo no está, cae en el id y sigue.** No es una precaución genérica: mientras el
  * backend no mueva `GET /campanas/{id}/actividades` y `GET /estados-programacion` al guard de
  * consulta, las dos lecturas le responden 403 al agente. Su horario tiene que verse igual —con las
- * horas, que es el dato que vino a buscar— aunque las etiquetas no se puedan resolver.
+ * horas, que es el dato que vino a buscar— aunque las etiquetas no se puedan resolver: una
+ * actividad sin resolver entra con `color: undefined` y la capa de color le da el respaldo neutro.
  */
 function segmentLabel(
   content: ProgramCellContent,
@@ -77,16 +82,19 @@ function segmentLabel(
 ): SegmentLabel {
   if (content.kind === "activity") {
     const activity = activities.find((it) => it.id === content.activity_id);
-    if (activity === undefined) return { name: content.activity_id, color: NEUTRAL_SWATCH };
     return {
-      name: activity.name,
-      color: activity.color === "" ? NEUTRAL_SWATCH : activity.color,
+      name: activity?.name ?? content.activity_id,
+      visual: opsCellVisual({ kind: "activity", color: activity?.color }),
     };
   }
 
   const status = statuses.find((it) => it.id === content.status_id);
-  // Las ausencias no tienen color en el catálogo (`AbsenceStatus` no declara uno): van en neutro.
-  return { name: status?.name ?? content.status_id, color: NEUTRAL_SWATCH };
+  // Las ausencias no tienen color en el catálogo (`AbsenceStatus` no declara uno): van en el neutro
+  // de la celda con estado.
+  return {
+    name: status?.name ?? content.status_id,
+    visual: opsCellVisual({ kind: "absence" }),
+  };
 }
 
 interface DayRowProps {
@@ -128,18 +136,19 @@ function DayRow({ date, day, isToday, activities, statuses }: DayRowProps) {
                   key={`${segment.start}-${segment.end}`}
                   className="flex items-center gap-1.5 text-[13px]"
                 >
-                  {/* El color es dato de negocio del backend, la única excepción sancionada al hex
-                      en componentes (T-001 §2.3). Va como muestra al lado del texto y no de fondo:
-                      un color configurable detrás del nombre no garantiza contraste legible. */}
-                  <i
-                    aria-hidden="true"
-                    className="h-[10px] w-[10px] flex-none"
-                    style={{ background: label.color }}
-                  />
                   <span className="tabular-nums text-[var(--neutral-700)]">
                     {segment.start}–{segment.end}
                   </span>
-                  <span>{label.name}</span>
+                  {/* El color va **detrás** del nombre, no al lado. Antes era una muestra de 10×10
+                      porque un color configurable no garantizaba contraste legible; ahora el color
+                      del texto lo calcula `textOn` contra ese fondo (T-009), así que el tramo se
+                      puede pintar como la celda que es. */}
+                  <span
+                    className={cn(SEGMENT_CELL_CLASS, label.visual.className)}
+                    style={label.visual.style}
+                  >
+                    {label.name}
+                  </span>
                 </span>
               );
             })}
