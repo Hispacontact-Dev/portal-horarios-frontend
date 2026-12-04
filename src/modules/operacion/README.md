@@ -37,6 +37,7 @@ desde `@ops/pages`.
 | `mocks/` | Las fixtures y el mock de las rutas, detrás de `NEXT_PUBLIC_OPS_MOCKS` | Datos de ejemplo fuera de acá: ningún componente ni servicio los conoce |
 | `pages/` | Vistas de página, una por sub-pestaña | `export default` de ruta (eso es de `src/app/`) |
 | `store/` | Reducers del módulo con `useReducer` (p. ej. el borrador de la grilla) | Redux, Zustand, Jotai: **ninguna librería de estado** (AGENTS.md) |
+| `theme/` | La paleta de actividades, el cálculo de contraste y el estilo de cada celda | Un hex escrito en cualquier otro lado del módulo |
 | `types/` | Esquemas de `zod` + el tipo derivado de cada uno; reflejan el contrato del backend | Tipos moldeados para que la UI compile; un tipo declarado aparte de su esquema |
 | `utils/` | Utilidades puras (rutas del módulo, matriz de permisos, feature flag, formato) | Lógica de cobertura → `engine/` |
 
@@ -198,12 +199,113 @@ cerradas** y el contrato es el vigente. Las demás decisiones siguen anotadas do
 |---|---|---|
 | C-01 | `program.ts` | **Cerrada.** La escritura es por agente-día en lote, con `expected_updated_at` y 409 |
 | C-04 | `history.ts` | **Granularidad cerrada:** la entidad más fina es `day_program`, no la celda. El tamaño de página sigue abierto y no bloquea (ninguna lista del backend pagina) |
-| C-05 | `absenceStatus.ts` | El módulo declara su propio estado de ausencia y no importa `@/types/status` |
+| C-05 | `absenceStatus.ts`, `theme/palette.ts` | El módulo declara su propio estado de ausencia y no importa `@/types/status`. **T-009 asume que no lleva color:** los estados van todos en un neutro único y lo que distingue a uno de otro es el nombre |
 | C-07 | `publication.ts` | Se publica por campaña+semana. Despublicar **no** se modela |
 | C-10 | `campaign.ts` | El rango operativo y `slot_minutes` son dato de la campaña, sin cerrar qué valores admite |
 | C-12 | `agent.ts` | Las columnas del cargue masivo son los campos de alta; cada fila lleva `row_number` |
 | C-13 | `notification.ts` | **Acotada:** el evento es uno —publicar una semana avisa a los demás usuarios de planeación— y el canal es la bandeja del portal. Sin definir si hace falta otro canal |
 | C-14 | `agent.ts` | Está `weekly_contracted_hours`; la alerta de desvío no se asume |
+
+## Color y estilos de celda (`theme/`, T-009)
+
+El color de una actividad es **dato de negocio**: lo configura Planeación por campaña y llega en
+`activity.color`. Es la única excepción sancionada al hex en componentes (T-001 §2.3), y tiene una
+consecuencia que no es obvia: si el fondo de la celda lo elige otra persona, el color del texto no
+se puede fijar de antemano, hay que calcularlo. De eso se ocupa esta capa.
+
+Tres archivos, ninguno con React:
+
+| Archivo | Qué |
+|---|---|
+| `contrast.ts` | La fórmula de WCAG 2.1 y `textOn(fondo)`, que elige tinta o papel —el que gane el ratio—, más `darken` para el borde |
+| `palette.ts` | La paleta sugerida, los neutros de celda y `activityColorOf`, que garantiza un color pintable |
+| `cell.ts` | `opsCellVisual`, el estilo de cada celda |
+
+**Acá viven los hex del módulo, y no hay otros.** Ningún componente del módulo escribe un color a
+mano: o sale de la rampa del tema por `var(--…)`, o sale de esta capa. `theme/` no tiene consumidor
+fuera del módulo, así que no se exporta en ningún barril público.
+
+Está escrito acá, y no reusado, porque `@/lib/utils/scheduleStatus` —donde vive `statusVisualProps`,
+el equivalente del portal de Junta— está prohibido por la frontera (T-003). La forma es la misma a
+propósito: `{ className, style }`, y **solo color, nunca geometría**. El tamaño lo pone quien la usa,
+porque la celda de la grilla, el tramo del horario del agente y la muestra de la leyenda miden
+distinto y se pintan igual.
+
+### Los seis estilos
+
+Cuatro contenidos y dos modificadores, que se componen con cualquiera de ellos y entre sí:
+
+| Celda | `kind` | Fondo | Texto |
+|---|---|---|---|
+| Sin programar, dentro del turno | `empty` | transparente | `--neutral-700` |
+| Fuera del turno (`content === null`) | `blocked` | `#f1f1f2` + rayas a 45° | `--neutral-700` |
+| Con actividad | `activity` | `activity.color` | calculado |
+| Con estado de ausencia | `absence` | `#e3e3e5` | calculado |
+| Seleccionada | modificador | el que tenga | el que tenga |
+| Con conflicto | modificador | el que tenga | el que tenga |
+
+`empty` y `blocked` **no son lo mismo**, y la diferencia es de negocio: en la primera hay jornada que
+cubrir y falta asignarla, en la segunda el agente no tiene turno en esa franja y no hay nada que
+cubrir. Distinguirlas necesita `DayProgram.shift`, que el backend todavía no devuelve en
+`GET /programacion` (ver la nota en `types/program.ts`): hasta que lo haga, el estilo existe pero la
+grilla no puede saber cuál de las dos celdas le toca.
+
+La **selección** va hacia adentro (`outline-offset` negativo): en una grilla de franjas de 30 minutos
+un borde que crece hacia afuera se come la celda vecina y mueve la fila.
+
+El **conflicto** es un anillo interior en `currentColor`, o sea el color de texto que `textOn` ya
+calculó para ese fondo. Es la única marca que se garantiza legible sobre un color configurable: un
+morado fijo se perdería sobre una actividad azul oscura. Con dos límites declarados:
+
+1. El color solo no alcanza como indicador (WCAG 1.4.1). Quien use la celda tiene que sumarle texto
+   —un `title`, un glifo—, y la grilla lo hará cuando exista la detección.
+2. **Qué cuenta como conflicto no lo decide esta capa.** T-009 define el estilo; detectarlo es de la
+   edición de la grilla.
+
+### La paleta, y por qué dos tonos no son los del backend
+
+`ACTIVITY_PALETTE` es una **sugerencia**, para cuando se construya la configuración de actividades
+por campaña: lo que se pinta es siempre el color que devuelve el backend, no este. Son los cinco
+tonos de la herramienta actual, cada uno elegido para que el texto que le calcula `textOn` llegue a
+4.5:1, el umbral AA de WCAG 2.1 para texto normal:
+
+| Tono | Hex | Texto | Ratio | |
+|---|---|---|---|---|
+| Naranja | `#f59e0b` | tinta | 7.70:1 | el que siembra el backend |
+| Rojo | `#b91c1c` | papel | 5.78:1 | **corrido** desde `#ef4444` (4.40:1) |
+| Azul | `#2563eb` | papel | 4.62:1 | el que siembra el backend |
+| Morado | `#9333ea` | papel | 4.81:1 | **corrido** desde `#a855f7` (4.18:1) |
+| Verde claro | `#22c55e` | tinta | 7.26:1 | el que siembra el backend |
+
+Entre los dos umbrales hay una **franja ciega**: un color de mitad de rampa no llega a 4.5:1 ni con
+tinta ni con papel, y dos de los cinco tonos que siembra `ops_seed_service.py` caen justo ahí. La
+paleta los corre al tono vecino que sí pasa.
+
+La paleta no es un candado. `textOn` elige el mejor de los dos textos para **cualquier** color, así
+que una actividad configurada con un color de la franja ciega se pinta igual, con el texto más
+legible de los dos, por debajo de AA. Mientras `ActivityCreate.color` sea `str` libre en el backend
+no hay dónde avisarlo; con el formato validado se podrá advertir en el alta.
+
+### El respaldo neutro
+
+`activityColorOf` devuelve `NEUTRAL_CELL_BG` en tres casos distintos con el mismo final: la actividad
+trae `color: ""`, trae algo que no es un hex, o **no se pudo resolver contra el catálogo**. El tercero
+no es hipotético: el agente recibe 403 en `GET /campanas/{id}/actividades` y
+`GET /estados-programacion` mientras el backend no mueva esas dos lecturas a
+`require_ops_schedule_read`, así que hoy su horario se ve en neutro y con ids en vez de nombres. La
+celda se pinta igual: lo que se pierde es el color, no la programación.
+
+### Dónde se ve
+
+| Pantalla | Qué usa |
+|---|---|
+| `components/program/ProgramCellLegend.tsx`, en `/operacion/programacion` | Los seis estilos, con el catálogo real de la campaña |
+| `pages/MiHorarioView.tsx`, en `/operacion/mi-horario` | `activity` y `absence`, con el tamaño de una barra de fila |
+
+La leyenda no es un andamio: la herramienta actual tiene la suya y la grilla la va a necesitar igual,
+porque el color de una actividad lo configura cada campaña y no hay forma de deducirlo mirando la
+celda. `ACTIVITY_PALETTE`, en cambio, **todavía no tiene consumidor en pantalla**: su lugar es el
+selector de color del catálogo de actividades, que no está construido.
 
 ## Capa de datos (`api/`)
 
