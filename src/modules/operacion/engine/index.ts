@@ -1,5 +1,17 @@
 // Lógica pura y derivada del módulo. Nada que toque React ni `fetch`.
 export { dayScheduledHours, weekScheduledHours } from "./hours";
 export { buildCoverageTable } from "./coverage";
+export {
+  NO_SLOT,
+  buildSlots,
+  durationMinutes,
+  isAlignedToSlot,
+  overlaps,
+  overlapsMinutes,
+  slotAt,
+  slotCount,
+  slotIndexOf,
+} from "./slots";
 export { EMPTY_DRAFT, applyDraft, dayKey, draftDayKeys, type WeekDraft } from "./draft";
-export { MINUTES_PER_HOUR, hourLabelOf, minutesOf } from "./time";
+export { MINUTES_PER_HOUR, hourLabelOf, minutesOf, timeOf } from "./time";
+export { DAYS_PER_WEEK, weekDatesOf, weekNumberOf, weekStartOf } from "./week";

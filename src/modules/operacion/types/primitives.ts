@@ -23,6 +23,21 @@ export const timeOfDaySchema = z
 
 export type TimeOfDay = z.infer<typeof timeOfDaySchema>;
 
+// El color configurable de una actividad, en el formato que el backend acepta al escribir:
+// `#RRGGBB` y nada más (`ActivityCreate.color` en `src/schemas/ops_catalog.py`). Se normaliza a
+// minúsculas igual que allá, así que lo que se guarda en el mock es lo mismo que guardaría el
+// backend con el mismo payload.
+//
+// Es la regla de **escritura**, y es más estricta que la de lectura a propósito: `ActivityOut`
+// sigue pudiendo devolver `""` o basura de documentos viejos, y `theme/` tolera además `#RGB`
+// porque su trabajo es pintar lo que haya llegado, no juzgarlo.
+export const hexColorSchema = z
+  .string()
+  .regex(/^#[0-9a-f]{6}$/i, "El color debe ser un hex de la forma #RRGGBB")
+  .transform((value) => value.toLowerCase());
+
+export type HexColor = z.infer<typeof hexColorSchema>;
+
 // La semana del módulo va de lunes a domingo: la operación cubre el fin de semana, así que no
 // hay días que queden fuera de la programación.
 export const weekdaySchema = z.enum([

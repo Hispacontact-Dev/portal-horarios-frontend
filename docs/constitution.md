@@ -1,0 +1,8 @@
+# Constitución — Portal Horarios Frontend
+
+1. **Stack mínimo**: Next.js 14 (App Router), React, TypeScript y Tailwind CSS son el stack fijo; el proyecto usa `fetch` nativo y hooks custom por dominio para datos remotos — cualquier dependencia nueva (estado global, fetching, UI kit, animaciones, etc.) exige justificación explícita en el PR.
+2. **Criterios antes que código**: ninguna pantalla, flujo o componente de dominio nuevo se implementa sin criterios de aceptación acordados con el usuario (Dado/Cuando/Entonces, vía la skill `story`). `specs/` queda como archivo histórico de lo ya construido, no como requisito previo.
+3. **Lógica fuera de la interfaz**: los componentes de página (`src/app/`) y de presentación (`src/components/`) solo orquestan UI; el fetching y las reglas de negocio viven en `src/lib/api/` y `src/lib/hooks/`, aislados y testeables.
+4. **Verificación obligatoria**: mientras no exista tooling de testing en el proyecto, todo cambio debe pasar `npm run lint` y `npm run build` sin errores y verificarse a mano en la ruta afectada antes de integrarse (ver skill `pair`); el día que se incorpore testing automatizado, toda función pública nueva en `lib/` exige al menos un test, sin excepción.
+5. **Fuente única de datos**: todo dato de negocio (horarios, empleados, áreas, estados, usuarios, auditoría) llega desde el backend vía `src/lib/api/`; prohibido mockear, hardcodear o inventar datos fuera de fixtures explícitamente marcados como tales.
+6. **Idioma consistente**: identificadores de código (variables, funciones, componentes, tipos) en inglés; rutas URL, copy visible al usuario, commits y documentación en español.

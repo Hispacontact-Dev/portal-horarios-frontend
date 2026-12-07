@@ -28,13 +28,20 @@ next-env.d.ts.bak
 # vercel
 .vercel
 
-.claude
-docs
+# Configuración local de agentes (no versionar)
+.claude/settings.local.json
+
+# Contexto del proyecto que sigue local (.claude/, AGENTS.md y CLAUDE.md sí se versionan;
+# de docs/ y backlog/ solo los documentos que la revisión necesita)
+docs/*
+!docs/constitution.md
+backlog/*
+!backlog/CONVENCIONES-T001.md
+!backlog/ANEXO-A-T005-CONTRATO-API.md
 specs
-AGENTS.md
-CLAUDE.md
 CONTEXT.md
 IMPLEMENTACION.md
 TASK.md
 AUDITORIA-T000.md
+
 backlog

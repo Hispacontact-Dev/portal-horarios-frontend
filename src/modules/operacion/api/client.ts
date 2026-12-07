@@ -21,6 +21,9 @@ import { ApiError, apiFetch } from "@/lib/api/client";
 import { areOpsMocksEnabled } from "../utils/feature-flag";
 import { normalizeOpsPayload } from "./normalize";
 
+// Por dónde viajaba el dato, el primer segmento de `loc` en un 422 de Pydantic (ver `fieldPath`).
+const CONTAINER_LOCS = new Set(["body", "query", "path", "header", "cookie"]);
+
 const CONTRACT_ERROR_MESSAGE = "La respuesta del servidor no tiene el formato esperado";
 const PAYLOAD_ERROR_MESSAGE = "Hay datos inválidos en lo que se intentó guardar";
 
@@ -88,6 +91,19 @@ function isCopyableStatus(status: number): status is 403 | 404 | 409 | 422 {
 }
 
 /**
+ * El campo al que apunta un error de Pydantic, sin el contenedor.
+ *
+ * `loc` arranca por dónde viajaba el dato —`["body", "color"]`, `["query", "semana"]`—, y eso no
+ * le dice nada a quien lee la pantalla: lo que importa es el campo. Sin ese primer segmento la
+ * línea se lee como una oración (`color: El color debe ser un hex de la forma #RRGGBB`).
+ */
+function fieldPath(loc: unknown): string | null {
+  if (!Array.isArray(loc)) return null;
+  const segments = CONTAINER_LOCS.has(String(loc[0])) ? loc.slice(1) : loc;
+  return segments.length === 0 ? null : segments.join(".");
+}
+
+/**
  * El mensaje que el backend puso en `detail`.
  *
  * `classifyError` lee `body.message`, pero el backend usa `HTTPException`, así que hoy devuelve
@@ -107,8 +123,8 @@ function detailMessage(body: unknown): string | null {
         if (typeof item !== "object" || item === null) return null;
         const { msg, loc } = item as { msg?: unknown; loc?: unknown };
         if (typeof msg !== "string") return null;
-        const field = Array.isArray(loc) ? loc.join(".") : null;
-        return field ? `${field}: ${msg}` : msg;
+        const field = fieldPath(loc);
+        return field === null ? msg : `${field}: ${msg}`;
       })
       .filter((message): message is string => message !== null);
 

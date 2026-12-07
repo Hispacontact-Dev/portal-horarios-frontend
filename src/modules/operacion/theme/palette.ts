@@ -40,9 +40,9 @@ export const ACTIVITY_PALETTE: readonly ActivitySwatch[] = [
  * El fondo de una actividad cuyo color no se puede pintar.
  *
  * Es el hex de `--neutral-700`, el mismo gris que la pantalla del agente ya usaba de respaldo. Son
- * tres casos distintos con el mismo final: la actividad trae `color: ""`, trae algo que no es un
- * hex, o no se pudo resolver contra el catálogo (el agente recibe 403 en `GET
- * /campanas/{id}/actividades` mientras el backend no mueva ese guard). En los tres la celda se
+ * tres casos distintos con el mismo final: la actividad trae `color: ""` (un documento guardado
+ * antes de que el backend validara el formato), trae algo que no es un hex, o no se pudo resolver
+ * contra el catálogo, que es una petición aparte y puede fallar sola. En los tres la celda se
  * pinta: lo que se pierde es el color, no la programación. Texto papel, 5.87:1.
  */
 export const NEUTRAL_CELL_BG = "#5d5d60";

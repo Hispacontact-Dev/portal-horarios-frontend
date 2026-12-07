@@ -10,22 +10,14 @@
 //   - los estados de ausencia NO entran: no hay filas de break, almuerzo ni descanso;
 //   - el total no duplica a un agente que cambió de actividad dentro de la misma hora.
 
+import { overlapsMinutes } from "../../engine/slots";
+import { MINUTES_PER_HOUR, hourLabelOf, minutesOf } from "../../engine/time";
+
 import type { Campaign } from "../../types/campaign";
 import type { CoverageCountsByHour, CoverageRow, CoverageTable } from "../../types/coverage";
 import type { DayProgram } from "../../types/program";
 import { mockError, route, type OpsMockRequest, type OpsMockRoute } from "../http";
 import { requireUsableCampaign, store } from "../store";
-
-const MINUTES_PER_HOUR = 60;
-
-function minutesOf(time: string): number {
-  const [hours, minutes] = time.split(":").map(Number);
-  return hours * MINUTES_PER_HOUR + minutes;
-}
-
-function toHourLabel(minutes: number): string {
-  return `${String(Math.floor(minutes / MINUTES_PER_HOUR)).padStart(2, "0")}:00`;
-}
 
 function requireQuery(request: OpsMockRequest, key: string): string {
   const value = request.query.get(key);
@@ -59,9 +51,13 @@ function coveringActivitiesInHour(day: DayProgram, hour: number, counting: Set<s
     if (content.kind !== "activity" || !counting.has(content.activity_id)) continue;
 
     // Se cuenta por cruce, no por contención: un tramo que arranca 09:30 cubre parte de las 09:00.
-    const overlaps =
-      minutesOf(segment.start) < hour + MINUTES_PER_HOUR && minutesOf(segment.end) > hour;
-    if (overlaps) found.add(content.activity_id);
+    const covers = overlapsMinutes(
+      minutesOf(segment.start),
+      minutesOf(segment.end),
+      hour,
+      hour + MINUTES_PER_HOUR,
+    );
+    if (covers) found.add(content.activity_id);
   }
 
   return [...found];
@@ -96,7 +92,7 @@ function buildTable(request: OpsMockRequest): CoverageTable {
   const totals: CoverageCountsByHour = {};
 
   for (const hour of hours) {
-    const label = toHourLabel(hour);
+    const label = hourLabelOf(hour);
     totals[label] = 0;
     for (const activity of counting) {
       const row = counts.get(activity.id);
@@ -121,7 +117,7 @@ function buildTable(request: OpsMockRequest): CoverageTable {
     counts: counts.get(activity.id) ?? {},
   }));
 
-  return { campaign_id: campaignId, date, hours: hours.map(toHourLabel), rows, totals };
+  return { campaign_id: campaignId, date, hours: hours.map(hourLabelOf), rows, totals };
 }
 
 export const COVERAGE_ROUTES: OpsMockRoute[] = [
