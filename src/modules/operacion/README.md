@@ -5,7 +5,8 @@ Todo el producto nuevo de Planeación vive acá. Hoy están construidos el **mod
 ejemplo** (`mocks/`, T-006), la **lógica derivada y el estado de la semana** (`engine/`, `store/`
 y `hooks/`, T-007) los **permisos por rol** (`utils/permissions.ts`, T-008), la primera vista del producto, el
 **horario del agente** (`pages/MiHorarioView.tsx`, T-008) y las **utilidades de fechas, horas y
-franjas** (`engine/slots.ts`, `engine/week.ts`, `engine/time.ts` y `utils/format.ts`, T-010).
+franjas** (`engine/slots.ts`, `engine/week.ts`, `engine/time.ts` y `utils/format.ts`, T-010) y la
+**biblioteca de componentes compartidos** (`components/shared/`, T-011).
 
 El backend ya expone **las treinta y ocho rutas del módulo**: las etapas 1 a 6 del Anexo A más la
 cobertura, entregadas entre el 2026-11-27 y el 2026-12-01. El contrato quedó acordado en
@@ -32,7 +33,7 @@ desde `@ops/pages`.
 | Carpeta | Qué va | Qué NO va |
 |---|---|---|
 | `api/` | Wrappers de los endpoints del módulo | `fetch` suelto: todo pasa por `apiFetch` de `@/lib/api/client` |
-| `components/` | Componentes del módulo (`layout/` es su chasis visual) | Vistas de página completas → `pages/` |
+| `components/` | Componentes del módulo (`layout/` es su chasis visual, `shared/` la biblioteca de T-011) | Vistas de página completas → `pages/`; estado → `hooks/` |
 | `engine/` | Lógica pura y derivada: franjas, semana, horas, cobertura por hora | Nada que toque React o `fetch`; el formato del texto → `utils/` |
 | `hooks/` | Hooks del módulo, sobre `useAsyncResource` / `useAsyncAction` | Estado global |
 | `mocks/` | Las fixtures y el mock de las rutas, detrás de `NEXT_PUBLIC_OPS_MOCKS` | Datos de ejemplo fuera de acá: ningún componente ni servicio los conoce |
@@ -574,3 +575,54 @@ proyecto no tiene runner y agregarlo lo decide el usuario (AGENTS.md): es T-095.
 aceptación de la tarea quedaron escritos como casos concretos —27 franjas de 30 minutos, 13 de 60,
 los solapes de 07:00–08:00 contra 08:00–09:00, las semanas ISO del cruce de año— para que se porten
 directo cuando el runner exista.
+
+## Componentes compartidos (T-011)
+
+La biblioteca interna del módulo, en `components/shared/`. Se apoya en la UI del chasis en vez de
+reemplazarla: `Badge`, `EmptyState`, `ErrorState`, `Spinner`, `Table`, `Dialog` y `useToast` se
+importan de `@/components/ui` y `@/lib/hooks` tal como están, porque envolverlos sería duplicar.
+Acá vive sólo lo que el chasis no tiene o lo que necesita saber del dominio.
+
+| Componente | Qué es | Quién lo usa hoy |
+|---|---|---|
+| `WeekSelector` | Atrás / adelante / "Esta semana". Markup puro: el estado es de `useWeekNavigation` | `pages/MiHorarioView.tsx` |
+| `ActivityChip` | Lo que hay en una celda, pintado con su color de T-009. Dos tamaños: `row` y `legend` | `MiHorarioView` y `ProgramCellLegend` |
+| `resolveCellLabel` | El nombre y el color de un `ProgramCellContent` resueltos contra los catálogos | igual que `ActivityChip` |
+| `OpsSkeleton` | Placeholder de carga con la forma de lo que viene, en lugar de un spinner centrado | el estado `loading` de `MiHorarioView` |
+| `WeekStateBadge` | En qué estado está una semana: "En construcción" / "Publicada" | **nadie todavía** (ver abajo) |
+| `ProgramCellLegend` | La leyenda de celdas (ya existía con T-009; T-011 la expone en el barril) | `pages/` cuando la grilla llegue |
+
+Cada uno lleva su ejemplo de uso en el TSDoc del archivo. **No hay Storybook** y no se agrega: es una
+dependencia nueva y la decide el usuario (AGENTS.md).
+
+### Por qué el estado de la semana no está en `WeekSelector`
+
+El `weekStart` es lo que la pantalla usa para **pedir los datos**, así que no puede vivir dentro del
+markup que lo muestra. `useWeekNavigation` lo tiene —con el tope de ±N semanas y la resolución del
+lunes después de montar, que evita el desajuste de hidratación— y el selector sólo pinta lo que el
+hook resolvió.
+
+Hoy el hook y el selector los usa sólo `MiHorarioView`. **`ProgramacionView` todavía tiene su propia
+copia** de la navegación —`weekLabel` local con `formatDayKey` del chasis, su `useState` del lunes y
+sus propios límites—, así que los límites de semana están definidos en dos lugares. Migrarla es
+trabajo aparte: es la pantalla de la grilla y la toca BL-06.
+
+### Lo que T-011 no construyó, y por qué
+
+El desglose de la tarea pedía diez piezas. Se construyeron las que tienen un consumidor real: el
+"Hecho cuando" exige componentes *usados al menos en una pantalla*, y hoy la única pantalla de
+verdad es `mi-horario`. Las demás quedan para cuando llegue la suya, porque un componente sin
+consumidor es un andamio que su pantalla reescribe.
+
+| Pieza | Por qué no | Dónde va |
+|---|---|---|
+| `FiltroCampaña` | Ninguna pantalla filtra por campaña todavía; el agente tiene una sola y sale de `/mi-horario` | la grilla, BL-06 |
+| `SelectorFecha` | Mi horario navega por semana, no por día | Cobertura, T-074 |
+| Barra de acciones contextual | No hay acciones: `mi-horario` es de sólo lectura por construcción | la grilla, BL-06 |
+| `ConfirmDialog` | El chasis ya tiene `Dialog` y `Modal`, y no hay escritura que confirmar | el primer flujo de escritura |
+| Toasts y `EmptyState` del módulo | Ya los da el chasis y el módulo los usa | — |
+
+`WeekStateBadge` sí se construyó aunque no tenga consumidor: su copy y su cantidad de estados eran
+una decisión que convenía cerrar ahora —el backlog pedía "Borrador / Publicada / Modificada", que
+contradice el contrato y las convenciones— y no dejarla para que la resolviera la pantalla apurada.
+Su consumidor real es T-079 (BL-08).

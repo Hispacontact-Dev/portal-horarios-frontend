@@ -1,40 +1,31 @@
 "use client";
 
-import { useEffect, useState } from "react";
-
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Spinner } from "@/components/ui/Spinner";
 import { Table, Th, TheadRow } from "@/components/ui/Table";
 import { useAsyncResource } from "@/lib/hooks/useAsyncResource";
-import { cn } from "@/lib/utils/cn";
-import { formatDayKey } from "@/lib/utils/date";
-import {
-  addDays,
-  addWeeks,
-  datesInRange,
-  mondayOf,
-  parseISODate,
-  toISODate,
-  weekdayOf,
-} from "@/lib/utils/week";
+import { datesInRange, weekdayOf } from "@/lib/utils/week";
 
 import { listAbsenceStatuses } from "../api/absenceStatuses";
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
-import { dayScheduledHours, weekScheduledHours } from "../engine";
+import { ActivityChip, resolveCellLabel } from "../components/shared/ActivityChip";
+import { OpsSkeleton } from "../components/shared/OpsSkeleton";
+import { WeekSelector } from "../components/shared/WeekSelector";
+import { DAYS_PER_WEEK, dayScheduledHours, weekDatesOf, weekScheduledHours } from "../engine";
 import { useCampaignActivities } from "../hooks/useCampaignActivities";
 import { useMySchedule } from "../hooks/useMySchedule";
-import { opsCellVisual, type OpsCellVisual } from "../theme/cell";
+import { useWeekNavigation } from "../hooks/useWeekNavigation";
+import { formatDateRangeLabel, formatOpsDate } from "../utils/format";
 import type { AbsenceStatus } from "../types/absenceStatus";
 import type { Activity } from "../types/activity";
 import type { Weekday } from "../types/primitives";
-import type { DayProgram, ProgramCellContent, WeekProgram } from "../types/program";
+import type { DayProgram, WeekProgram } from "../types/program";
 import { opsSectionByKey } from "../utils/sections";
 
-// El mismo rango que la grilla de Planeación. Hacia adelante el agente va a encontrar semanas sin
-// publicar —y el 403 se lo dice con su copy—, pero el tope no lo puede fijar el cliente: cuál es la
-// última semana publicada lo sabe el backend y no viaja en ninguna respuesta.
+// El mismo rango que la grilla de Planeación. Por qué lo fija el cliente está en
+// `useWeekNavigation`, que es quien lo aplica.
 const WEEK_RANGE = 8;
 
 const WEEKDAY_LABEL: Record<Weekday, string> = {
@@ -47,54 +38,8 @@ const WEEKDAY_LABEL: Record<Weekday, string> = {
   sunday: "Domingo",
 };
 
-function weekLabel(weekStart: string): string {
-  const end = toISODate(addDays(parseISODate(weekStart), 6));
-  return `${formatDayKey(weekStart)} – ${formatDayKey(end)}`;
-}
-
 function hours(value: number): string {
   return value.toFixed(1);
-}
-
-// El tramo se pinta con el mismo estilo de celda que la grilla (T-009), con el tamaño de una barra
-// de una fila: el agente y Planeación tienen que estar mirando el mismo color para la misma
-// actividad.
-const SEGMENT_CELL_CLASS = "flex h-[22px] items-center px-2 text-[12px] font-medium";
-
-interface SegmentLabel {
-  name: string;
-  visual: OpsCellVisual;
-}
-
-/**
- * El nombre y el color de un tramo, resueltos contra los catálogos.
- *
- * **Si el catálogo no está, cae en el id y sigue.** Las dos lecturas ya están en el guard de
- * consulta y el agente las recibe, pero puede estar cargando o fallar sola —el horario llega por
- * una petición y los catálogos por otras dos—, y las horas, que son el dato que el agente vino a
- * buscar, no dependen de ellas. Una actividad sin resolver entra con `color: undefined` y la capa
- * de color le da el respaldo neutro.
- */
-function segmentLabel(
-  content: ProgramCellContent,
-  activities: readonly Activity[],
-  statuses: readonly AbsenceStatus[],
-): SegmentLabel {
-  if (content.kind === "activity") {
-    const activity = activities.find((it) => it.id === content.activity_id);
-    return {
-      name: activity?.name ?? content.activity_id,
-      visual: opsCellVisual({ kind: "activity", color: activity?.color }),
-    };
-  }
-
-  const status = statuses.find((it) => it.id === content.status_id);
-  // Las ausencias no tienen color en el catálogo (`AbsenceStatus` no declara uno): van en el neutro
-  // de la celda con estado.
-  return {
-    name: status?.name ?? content.status_id,
-    visual: opsCellVisual({ kind: "absence" }),
-  };
 }
 
 interface DayRowProps {
@@ -110,7 +55,7 @@ function DayRow({ date, day, isToday, activities, statuses }: DayRowProps) {
     <tr className="border-b border-[rgba(29,31,32,.12)]">
       <td className="px-3 py-2 align-top">
         <span className="font-medium">{WEEKDAY_LABEL[weekdayOf(date)]}</span>{" "}
-        <span className="text-[12px] text-[var(--neutral-700)]">{formatDayKey(date)}</span>
+        <span className="text-[12px] text-[var(--neutral-700)]">{formatOpsDate(date)}</span>
         {isToday && (
           <Badge className="ml-2 border border-[var(--accent)] text-[var(--accent-700)]">hoy</Badge>
         )}
@@ -130,7 +75,7 @@ function DayRow({ date, day, isToday, activities, statuses }: DayRowProps) {
         ) : (
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             {day.segments.map((segment) => {
-              const label = segmentLabel(segment.content, activities, statuses);
+              const label = resolveCellLabel(segment.content, activities, statuses);
               return (
                 <span
                   key={`${segment.start}-${segment.end}`}
@@ -143,12 +88,7 @@ function DayRow({ date, day, isToday, activities, statuses }: DayRowProps) {
                       porque un color configurable no garantizaba contraste legible; ahora el color
                       del texto lo calcula `textOn` contra ese fondo (T-009), así que el tramo se
                       puede pintar como la celda que es. */}
-                  <span
-                    className={cn(SEGMENT_CELL_CLASS, label.visual.className)}
-                    style={label.visual.style}
-                  >
-                    {label.name}
-                  </span>
+                  <ActivityChip label={label.name} visual={label.visual} size="row" />
                 </span>
               );
             })}
@@ -237,7 +177,7 @@ function MyWeekPanel({ weekStart }: MyWeekPanelProps) {
     <section className="panel anim-up px-[22px] py-5" style={{ animationDelay: ".1s" }}>
       <header className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
         <h2 className="text-[13px] font-semibold tracking-wide text-[var(--text)]">
-          Semana del {weekLabel(weekStart)}
+          Semana del {formatDateRangeLabel(weekStart, weekDatesOf(weekStart)[DAYS_PER_WEEK - 1])}
         </h2>
         {isRevalidating && (
           <span
@@ -250,15 +190,8 @@ function MyWeekPanel({ weekStart }: MyWeekPanelProps) {
         )}
       </header>
 
-      {state.status === "loading" && (
-        <div
-          role="status"
-          className="flex items-center justify-center gap-2 py-9 text-[13px] text-[var(--neutral-700)]"
-        >
-          <Spinner />
-          <span>Cargando tu horario…</span>
-        </div>
-      )}
+      {/* Siete filas: los siete días que va a traer la semana. */}
+      {state.status === "loading" && <OpsSkeleton rows={7} label="Cargando tu horario…" />}
 
       {/* El 403 de semana sin publicar, el 404 de cuenta sin vincular y el 409 de cuenta vinculada
           dos veces llegan con el copy que les puso `getMySchedule`. Ninguno de los tres se arregla
@@ -294,68 +227,17 @@ function MyWeekPanel({ weekStart }: MyWeekPanelProps) {
 export function MiHorarioView() {
   const section = opsSectionByKey("mi-horario");
 
-  // El lunes se resuelve **después de montar**, igual que en `ProgramacionView`: `new Date()` en el
-  // render da un lunes distinto en el servidor y en el navegador si sus zonas no coinciden, y eso es
-  // un desajuste de hidratación.
-  const [anchorMonday, setAnchorMonday] = useState<string | null>(null);
-  const [weekStart, setWeekStart] = useState<string | null>(null);
-
-  useEffect(() => {
-    const monday = toISODate(mondayOf(new Date()));
-    setAnchorMonday(monday);
-    setWeekStart(monday);
-  }, []);
-
-  function shiftWeek(weeks: number) {
-    setWeekStart((current) =>
-      current === null ? current : toISODate(addWeeks(parseISODate(current), weeks)),
-    );
-  }
-
-  const minWeek =
-    anchorMonday === null ? null : toISODate(addWeeks(parseISODate(anchorMonday), -WEEK_RANGE));
-  const maxWeek =
-    anchorMonday === null ? null : toISODate(addWeeks(parseISODate(anchorMonday), WEEK_RANGE));
-  const canGoPrev = weekStart !== null && minWeek !== null && weekStart > minWeek;
-  const canGoNext = weekStart !== null && maxWeek !== null && weekStart < maxWeek;
+  // La resolución del lunes y los límites viven en el hook: el `weekStart` es lo que esta pantalla
+  // necesita para pedir el horario, y el markup de la navegación es de `WeekSelector`.
+  const week = useWeekNavigation({ range: WEEK_RANGE });
 
   return (
     <div className="flex flex-col gap-[22px]">
       <OpsPageHeader section={section} />
 
-      <section className="panel anim-up flex flex-wrap items-center gap-1 px-[22px] py-5">
-        <button
-          type="button"
-          onClick={() => shiftWeek(-1)}
-          disabled={!canGoPrev}
-          aria-label="Semana anterior"
-          className="h-[38px] w-[38px] text-[var(--accent-700)] hover:bg-[var(--accent-100)] disabled:opacity-45"
-        >
-          ◀
-        </button>
-        <span className="min-w-[180px] text-center text-sm">
-          {weekStart === null ? "…" : weekLabel(weekStart)}
-        </span>
-        <button
-          type="button"
-          onClick={() => shiftWeek(1)}
-          disabled={!canGoNext}
-          aria-label="Semana siguiente"
-          className="h-[38px] w-[38px] text-[var(--accent-700)] hover:bg-[var(--accent-100)] disabled:opacity-45"
-        >
-          ▶
-        </button>
-        <button
-          type="button"
-          onClick={() => setWeekStart(anchorMonday)}
-          disabled={weekStart === null || weekStart === anchorMonday}
-          className="ml-2 h-[38px] border border-[var(--accent)] px-4 text-sm text-[var(--accent-700)] hover:bg-[var(--accent-100)] disabled:opacity-45"
-        >
-          Esta semana
-        </button>
-      </section>
+      <WeekSelector navigation={week} className="panel anim-up px-[22px] py-5" />
 
-      {weekStart !== null && <MyWeekPanel weekStart={weekStart} />}
+      {week.weekStart !== null && <MyWeekPanel weekStart={week.weekStart} />}
     </div>
   );
 }
