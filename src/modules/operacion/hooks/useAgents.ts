@@ -33,8 +33,10 @@ export function useAgents({ campaignId, includeInactive }: UseAgentsOptions) {
     (signal) =>
       listAgents({ campaign_id: campaignId, status: includeInactive ? null : "active" }, signal),
     [campaignId, includeInactive],
-    // Con un filtro puesto, una respuesta vacía es "no hay agentes que cumplan", no "el maestro
-    // está vacío": es la diferencia que `useAsyncResource` usa para elegir el copy del vacío.
-    { hasFilters: campaignId !== null || !includeInactive },
+    // Sólo la campaña cuenta como filtro. `includeInactive` también recorta la consulta, pero es
+    // el valor por omisión y no una elección: contarlo haría que un maestro vacío se reportara
+    // como "no hay agentes que cumplan con el filtro", que es la distinción que `hasFilters`
+    // existe para hacer bien.
+    { hasFilters: campaignId !== null },
   );
 }

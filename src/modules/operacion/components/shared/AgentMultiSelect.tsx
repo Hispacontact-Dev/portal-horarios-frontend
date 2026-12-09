@@ -49,6 +49,22 @@ interface AgentMultiSelectProps {
 // del filtro en cada pasada. Mismo recurso que el `EMPTY` de `hooks/useProgramSelectors.ts`.
 const NO_AGENTS: readonly Agent[] = [];
 
+/**
+ * El copy del vacío, armado con los dos filtros que de verdad se aplicaron.
+ *
+ * No sale del `emptyReason` del recurso porque ese sólo distingue "con filtro" de "sin filtro", y
+ * acá hay dos filtros que dan cuatro vacíos distintos. Decirle "no hay agentes que cumplan" a
+ * alguien que tiene el maestro vacío manda a buscar un filtro que no está puesto.
+ */
+function buildEmptyMessage(campaignId: string | null, includeInactive: boolean): string {
+  if (campaignId !== null) {
+    return includeInactive
+      ? "No hay agentes en esta campaña"
+      : "No hay agentes activos en esta campaña";
+  }
+  return includeInactive ? "Todavía no hay agentes en el maestro" : "No hay agentes activos";
+}
+
 function normalizeName(value: string): string {
   return value
     .normalize("NFD")
@@ -81,6 +97,15 @@ export function AgentMultiSelect({
   const selected = new Set(value);
   const allVisibleSelected = visible.length > 0 && visible.every((agent) => selected.has(agent.id));
 
+  const selectionLabel =
+    value.length === 1 ? "1 agente seleccionado" : `${value.length} agentes seleccionados`;
+
+  // Seleccionados que la consulta dejó fuera de la lista: pasa al marcar un inactivo y después
+  // apagar "incluir inactivos". La selección se respeta —sobrevivir al cambio de filtro es el
+  // criterio— pero no puede quedar invisible, así que se avisa en vez de podarla a la callada.
+  const hiddenSelectedCount =
+    value.length - agents.filter((agent) => selected.has(agent.id)).length;
+
   function toggleAgent(agentId: string) {
     const next = new Set(value);
     if (next.has(agentId)) {
@@ -112,6 +137,14 @@ export function AgentMultiSelect({
 
   return (
     <div className={cn("flex flex-col gap-3", className)}>
+      {/* Región live siempre montada, y aparte del contador visible, por dos razones: el bloque de
+          la lista se desmonta al recargar —al cambiar "incluir inactivos"— y una región que nace
+          con contenido no se anuncia de forma fiable; y lleva sólo la cuenta de la selección,
+          porque con el conteo de la lista adentro anunciaría en cada tecla de la búsqueda. */}
+      <span aria-live="polite" className="sr-only">
+        {selectionLabel}
+      </span>
+
       <div className="flex flex-wrap items-center gap-3">
         <Input
           type="search"
@@ -140,13 +173,7 @@ export function AgentMultiSelect({
       {state.status === "error" && <ErrorState message={state.error.message} onRetry={retry} />}
 
       {state.status === "empty" && (
-        <EmptyState
-          message={
-            state.emptyReason === "filtered"
-              ? "No hay agentes que cumplan con el filtro"
-              : "Todavía no hay agentes en el maestro"
-          }
-        />
+        <EmptyState message={buildEmptyMessage(campaignId, includeInactive)} />
       )}
 
       {state.status === "success" && (
@@ -160,12 +187,19 @@ export function AgentMultiSelect({
             >
               {allVisibleSelected ? "Quitar los visibles" : "Seleccionar todos los visibles"}
             </button>
-            {/* `aria-live`: el contador cambia por un clic en otro control, así que el lector de
-                pantalla no lo anunciaría solo. */}
-            <span aria-live="polite" className="text-[13px] text-[var(--neutral-700)]">
-              {value.length} seleccionados · {visible.length} de {agents.length} en la lista
+            {/* Sin `aria-live` acá: lo anuncia la región de arriba. */}
+            <span className="text-[13px] text-[var(--neutral-700)]">
+              {selectionLabel} · {visible.length} de {agents.length} en la lista
             </span>
           </div>
+
+          {hiddenSelectedCount > 0 && (
+            <p className="text-[12px] text-[var(--neutral-700)]">
+              {hiddenSelectedCount === 1
+                ? "1 agente seleccionado no aparece con los filtros actuales"
+                : `${hiddenSelectedCount} agentes seleccionados no aparecen con los filtros actuales`}
+            </p>
+          )}
 
           {visible.length === 0 ? (
             <EmptyState message={`Ningún agente coincide con "${query.trim()}"`} />
