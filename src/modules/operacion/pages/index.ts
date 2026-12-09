@@ -1,4 +1,5 @@
 // Vistas de página: las rutas de `src/app/(ops)/` las importan desde acá.
 export { OpsSectionPlaceholder } from "./OpsSectionPlaceholder";
+export { AgentesView } from "./AgentesView";
 export { ProgramacionView } from "./ProgramacionView";
 export { MiHorarioView } from "./MiHorarioView";

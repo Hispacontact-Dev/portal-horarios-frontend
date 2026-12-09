@@ -5,6 +5,8 @@ export { useOpsSectionProbe } from "./useOpsSectionProbe";
 export { useOpsMockSelfCheck } from "./useOpsMockSelfCheck";
 export { useCampaigns } from "./useCampaigns";
 export { useCampaignActivities } from "./useCampaignActivities";
+export { useAgents } from "./useAgents";
+export type { UseAgentsOptions } from "./useAgents";
 export { useWeekProgram } from "./useWeekProgram";
 export { useMySchedule } from "./useMySchedule";
 export { useWeekNavigation } from "./useWeekNavigation";
