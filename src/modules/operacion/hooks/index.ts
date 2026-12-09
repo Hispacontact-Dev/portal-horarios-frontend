@@ -5,6 +5,7 @@ export { useOpsSectionProbe } from "./useOpsSectionProbe";
 export { useOpsMockSelfCheck } from "./useOpsMockSelfCheck";
 export { useCampaigns } from "./useCampaigns";
 export { useCampaignActivities } from "./useCampaignActivities";
+export type { CampaignActivities } from "./useCampaignActivities";
 export { useAgents } from "./useAgents";
 export type { UseAgentsOptions } from "./useAgents";
 export { useAgentsTable } from "./useAgentsTable";

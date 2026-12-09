@@ -67,7 +67,12 @@ interface AgentsPanelProps {
  */
 function AgentsPanel({ campaign, includeInactive }: AgentsPanelProps) {
   const { state, retry } = useAgents({ campaignId: campaign.id, includeInactive });
-  const { activities, isLoading: activitiesLoading } = useCampaignActivities(campaign.id);
+  const {
+    activities,
+    isLoading: activitiesLoading,
+    error: activitiesError,
+    reload: reloadActivities,
+  } = useCampaignActivities(campaign.id);
 
   // El estado vacío igual trae su `data`, así que la lista sale de los dos estados con datos.
   const agents: readonly Agent[] =
@@ -87,6 +92,19 @@ function AgentsPanel({ campaign, includeInactive }: AgentsPanelProps) {
           Agentes de {campaign.name}
         </h2>
       </header>
+
+      {/* El catálogo de actividades es una lectura aparte de la del maestro y puede fallar sola:
+          los agentes igual se listan, pero sus actividades habilitadas quedan como un conteo sin
+          nombre ni color. Se avisa en una línea, con reintento, en vez de dejar la celda muda. Va
+          antes de los estados de la lista porque no depende de ellos. */}
+      {activitiesError !== null && (
+        <p className="mb-3 text-[12px] text-[var(--accent-800)]">
+          No se pudieron cargar las actividades de la campaña: {activitiesError.message}{" "}
+          <button type="button" onClick={reloadActivities} className="font-medium underline">
+            Reintentar
+          </button>
+        </p>
+      )}
 
       {/* Una página entera de filas: es lo que va a ocupar la respuesta. */}
       {state.status === "loading" && <OpsSkeleton rows={8} label="Cargando agentes…" />}

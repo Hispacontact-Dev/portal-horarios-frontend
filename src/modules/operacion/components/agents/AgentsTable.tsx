@@ -157,9 +157,9 @@ function AgentRow({
             <span className={MUTED_CELL}>Ninguna</span>
           ) : // Sin catálogo no hay nombre ni color que mostrar: `resolveCellLabel` caería en el id
           // crudo de cada actividad, que en una tabla de personas no le dice nada a nadie. Se
-          // cuentan, que es lo único cierto hasta que el catálogo llegue. Vale para el catálogo en
-          // viaje y para el que falló: `useCampaignActivities` no distingue el error del vacío, y
-          // para esta celda las dos son lo mismo.
+          // cuentan, que es lo único cierto hasta que el catálogo llegue. Da igual por qué no
+          // está —en viaje, vacío o fallado—: para la celda las tres son lo mismo, y del fallo
+          // rinde cuentas la vista, que es la que tiene el reintento.
           activitiesLoading || activities.length === 0 ? (
             <span className={MUTED_CELL}>
               {agent.allowed_activity_ids.length === 1
@@ -190,11 +190,16 @@ function AgentRow({
         </td>
 
         <td className="px-3 py-2 text-right align-top">
+          {/* El nombre accesible lleva al agente: con una columna entera de botones "Ver", el
+              lector de pantalla los anuncia todos igual y no se sabe cuál se está pulsando. El
+              rótulo visible va primero dentro del `aria-label` para que el control siga
+              respondiendo a "Ver" por voz. */}
           <button
             type="button"
             onClick={onToggleDetail}
             aria-expanded={isExpanded}
             aria-controls={detailId}
+            aria-label={`${isExpanded ? "Ocultar" : "Ver"} detalle de ${agent.full_name}`}
             className="text-[13px] font-medium text-[var(--accent-700)] hover:underline"
           >
             {isExpanded ? "Ocultar" : "Ver"}
