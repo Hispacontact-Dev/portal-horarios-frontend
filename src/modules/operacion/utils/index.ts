@@ -12,6 +12,16 @@ export {
   formatTimeRangeLabel,
 } from "./format";
 export {
+  AGENTS_PAGE_SIZE,
+  DEFAULT_AGENT_SORT,
+  nextAgentSort,
+  pageCountOf,
+  pageOf,
+  pageRangeOf,
+  sortAgents,
+} from "./agentsTable";
+export type { AgentSort, AgentSortColumn, PageRange, SortDirection } from "./agentsTable";
+export {
   isOpsModuleEnabled,
   areOpsMocksEnabled,
   opsMocksLatencyMs,

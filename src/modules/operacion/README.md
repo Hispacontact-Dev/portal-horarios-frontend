@@ -5,8 +5,9 @@ Todo el producto nuevo de Planeación vive acá. Hoy están construidos el **mod
 ejemplo** (`mocks/`, T-006), la **lógica derivada y el estado de la semana** (`engine/`, `store/`
 y `hooks/`, T-007) los **permisos por rol** (`utils/permissions.ts`, T-008), la primera vista del producto, el
 **horario del agente** (`pages/MiHorarioView.tsx`, T-008) y las **utilidades de fechas, horas y
-franjas** (`engine/slots.ts`, `engine/week.ts`, `engine/time.ts` y `utils/format.ts`, T-010) y la
-**biblioteca de componentes compartidos** (`components/shared/`, T-011).
+franjas** (`engine/slots.ts`, `engine/week.ts`, `engine/time.ts` y `utils/format.ts`, T-010), la
+**biblioteca de componentes compartidos** (`components/shared/`, T-011) y la **lista del maestro de
+agentes** (`pages/AgentesView.tsx` con `components/agents/`, T-013).
 
 El backend ya expone **las treinta y ocho rutas del módulo**: las etapas 1 a 6 del Anexo A más la
 cobertura, entregadas entre el 2026-11-27 y el 2026-12-01. El contrato quedó acordado en
@@ -21,8 +22,9 @@ semanas de turnos y descansos (acuerdo §7.6). Así que la grilla se puede const
 reales, y el mock es la alternativa para trabajar sin backend arriba y para las pruebas de carga.
 
 Las sub-pestañas siguen mostrando el estado real de la llamada —qué se pidió y qué contestó— con
-`OpsSectionPlaceholder`: lo que falta ahora no son los endpoints, son las vistas. La excepción es
-**Mi horario**, que ya es la pantalla del producto (T-008).
+`OpsSectionPlaceholder`: lo que falta ahora no son los endpoints, son las vistas. Las excepciones
+son **Mi horario**, la pantalla del agente (T-008), y **Agentes**, la lista del maestro (T-013):
+las dos ya son producto y no muestran placeholder.
 
 Las rutas son la única pieza que no puede vivir en esta carpeta: App Router las exige en
 `src/app/(ops)/operacion/`. Esos `page.tsx` son cáscaras de una línea que importan la vista
@@ -33,7 +35,7 @@ desde `@ops/pages`.
 | Carpeta | Qué va | Qué NO va |
 |---|---|---|
 | `api/` | Wrappers de los endpoints del módulo | `fetch` suelto: todo pasa por `apiFetch` de `@/lib/api/client` |
-| `components/` | Componentes del módulo (`layout/` es su chasis visual, `shared/` la biblioteca de T-011) | Vistas de página completas → `pages/`; estado → `hooks/` |
+| `components/` | Componentes del módulo (`layout/` es su chasis visual, `shared/` la biblioteca de T-011, y una carpeta por dominio para lo que solo usa su pantalla: `agents/`, `program/`) | Vistas de página completas → `pages/`; estado → `hooks/` |
 | `engine/` | Lógica pura y derivada: franjas, semana, horas, cobertura por hora | Nada que toque React o `fetch`; el formato del texto → `utils/` |
 | `hooks/` | Hooks del módulo, sobre `useAsyncResource` / `useAsyncAction` | Estado global |
 | `mocks/` | Las fixtures y el mock de las rutas, detrás de `NEXT_PUBLIC_OPS_MOCKS` | Datos de ejemplo fuera de acá: ningún componente ni servicio los conoce |
@@ -92,7 +94,13 @@ sola — y la del Agente no es suya.
 existe y está envuelto— sino porque **no tiene placeholder que sondear**: es la primera sub-pestaña
 con vista de verdad (`pages/MiHorarioView.tsx`, solo lectura). De ahí el tipo
 `ProbeableSectionKey`, que la excluye y mantiene exhaustivos los mapas por sección de la sonda y del
-auto-chequeo; cada sub-pestaña que estrene vista va a salir de ese tipo igual.
+auto-chequeo.
+
+`agentes` **sigue dentro del tipo aunque ya tenga vista** (T-013), y es una decisión, no un olvido:
+`ProbeableSectionKey` gobierna también `CHECKS_BY_SECTION` de `mocks/selfcheck.ts`, donde los
+chequeos de `/agentes` cubren el `POST`, el `PUT` que inactiva y la carga masiva que van a consumir
+T-015 a T-021. Sacar la clave obligaría a borrarlos. Las dos entradas quedan inertes mientras la
+ruta no monte el placeholder; se limpian cuando el auto-chequeo del mock tenga dónde correr sin él.
 
 ### Nada de esto es seguridad
 
