@@ -1,72 +1,81 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo } from "react";
 
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
-import { Select } from "@/components/ui/Select";
-import { Switch } from "@/components/ui/Switch";
 
+import { AgentsFilters } from "../components/agents/AgentsFilters";
 import { AgentsPagination } from "../components/agents/AgentsPagination";
 import { AgentsTable } from "../components/agents/AgentsTable";
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
 import { useAgents } from "../hooks/useAgents";
+import { useAgentsFilters, type AgentsFiltersState } from "../hooks/useAgentsFilters";
 import { useAgentsTable } from "../hooks/useAgentsTable";
 import { useCampaignActivities } from "../hooks/useCampaignActivities";
 import { useCampaigns } from "../hooks/useCampaigns";
 import type { Agent } from "../types/agent";
 import type { Campaign } from "../types/campaign";
+import { filterAgents, type AgentStatusFilter } from "../utils/agentsFilters";
 import { opsSectionByKey } from "../utils/sections";
 
 /**
- * El maestro de agentes de una campaña: consultar, ordenar y paginar (T-013).
+ * El maestro de agentes de una campaña: consultar, filtrar, buscar, ordenar y paginar (T-013 y
+ * T-014).
  *
  * **De solo lectura.** Las acciones de la fila se limitan a abrir el detalle con lo que la lista ya
  * trajo: el alta es T-015, la edición T-016 y activar/inactivar T-017, y cada una necesita su
  * formulario o su confirmación.
  *
- * El orden, la paginación y el conteo se calculan en cliente **porque el contrato no los ofrece**:
- * `GET /agentes` filtra por campaña y estado y devuelve el arreglo completo (Anexo A §4). No es una
- * preferencia, es lo único que se puede hacer sin inventarle parámetros al backend.
- *
- * Reemplaza al banco de pruebas del selector múltiple que ocupaba esta ruta mientras T-012 no tenía
- * pantalla donde verificarse. `AgentMultiSelect` sigue en pie para las asignaciones masivas de
- * turnos y descansos (BL-04, BL-05), que es para lo que se construyó.
+ * El reparto de los filtros no es una preferencia, es lo único que se puede hacer sin inventarle
+ * parámetros al backend: `GET /agentes` filtra por campaña y estado y devuelve el arreglo completo
+ * (Anexo A §4), así que la búsqueda, la actividad habilitada, el orden y la paginación se resuelven
+ * sobre esa respuesta.
  */
 
 // Identidad estable para los estados sin datos: un `[]` nuevo por render invalidaría los `useMemo`
-// del orden y del recorte en cada pasada. Mismo recurso que `AgentMultiSelect`.
+// del filtro, del orden y del recorte en cada pasada. Mismo recurso que `AgentMultiSelect`.
 const NO_AGENTS: readonly Agent[] = [];
 const NO_CAMPAIGNS: readonly Campaign[] = [];
 
 /**
- * El copy del vacío, armado con los dos filtros que de verdad se aplicaron.
+ * El copy del vacío cuando la consulta no trajo a nadie, armado con los dos filtros que viajaron.
  *
  * No sale del `emptyReason` del recurso: con la campaña siempre puesta, ese valor es siempre
  * "filtered" y no distingue la campaña sin agentes de la campaña sin agentes **activos**, que es la
- * diferencia que manda a buscar el interruptor de inactivos.
+ * diferencia que manda a cambiar el estado elegido.
  */
-function buildEmptyMessage(campaignName: string, includeInactive: boolean): string {
-  return includeInactive
-    ? `No hay agentes en ${campaignName}`
-    : `No hay agentes activos en ${campaignName}. Probá incluir a los inactivos.`;
+function buildQueryEmptyMessage(campaignName: string, status: AgentStatusFilter): string {
+  switch (status) {
+    case "active":
+      return `No hay agentes activos en ${campaignName}. Probá con otro estado.`;
+    case "inactive":
+      return `No hay agentes inactivos en ${campaignName}.`;
+    case "all":
+      return `No hay agentes en ${campaignName}.`;
+  }
 }
 
 interface AgentsPanelProps {
+  campaigns: readonly Campaign[];
   campaign: Campaign;
-  includeInactive: boolean;
+  filters: AgentsFiltersState;
 }
 
 /**
- * La lista de la campaña elegida.
+ * Los filtros y la lista de la campaña elegida.
  *
  * Va aparte de la vista porque el catálogo de actividades se pide por campaña
  * (`GET /campanas/{id}/actividades`): este componente solo se monta con una campaña resuelta, así
- * que el hook recibe un id y no un `string | null` que habría que custodiar en cada render.
+ * que el hook recibe un id y no un `string | null` que habría que custodiar en cada render. Monta
+ * los dos paneles —controles y lista— porque el filtro de actividad necesita ese mismo catálogo.
  */
-function AgentsPanel({ campaign, includeInactive }: AgentsPanelProps) {
-  const { state, retry } = useAgents({ campaignId: campaign.id, includeInactive });
+function AgentsPanel({ campaigns, campaign, filters }: AgentsPanelProps) {
+  const { state, retry } = useAgents({
+    campaignId: campaign.id,
+    status: filters.statusQuery,
+  });
   const {
     activities,
     isLoading: activitiesLoading,
@@ -78,141 +87,147 @@ function AgentsPanel({ campaign, includeInactive }: AgentsPanelProps) {
   const agents: readonly Agent[] =
     state.status === "success" || state.status === "empty" ? state.data : NO_AGENTS;
 
-  // La campaña y el interruptor viajan como clave de reinicio: cambiarlos cambia la lista entera, y
-  // la página 3 de una campaña no significa nada en la otra.
+  const visible = useMemo(
+    () => filterAgents(agents, filters.clientFilters),
+    [agents, filters.clientFilters],
+  );
+
+  // Los cuatro filtros viajan como clave de reinicio: cambiar cualquiera cambia la lista, y la
+  // página 3 de una búsqueda no significa nada en la siguiente.
   const table = useAgentsTable({
-    agents,
-    resetKey: `${campaign.id}:${includeInactive}`,
+    agents: visible,
+    resetKey: [
+      campaign.id,
+      filters.filters.status,
+      filters.filters.activityId ?? "",
+      filters.filters.query,
+    ].join(":"),
   });
 
+  // La consulta trajo agentes pero los filtros de cliente no dejaron ninguno: es un vacío distinto
+  // del que informa el recurso, y el que se arregla con el botón de limpiar.
+  const emptiedByClientFilters = state.status === "success" && visible.length === 0;
+
   return (
-    <section className="panel anim-up px-[22px] py-5" style={{ animationDelay: ".15s" }}>
-      <header className="mb-3">
-        <h2 className="text-[13px] font-semibold tracking-wide text-[var(--text)]">
-          Agentes de {campaign.name}
-        </h2>
-      </header>
+    <>
+      <section className="panel anim-up px-[22px] py-5" style={{ animationDelay: ".1s" }}>
+        <AgentsFilters
+          campaigns={campaigns}
+          campaignId={campaign.id}
+          onCampaignChange={filters.setCampaign}
+          status={filters.filters.status}
+          onStatusChange={filters.setStatus}
+          activities={activities}
+          activitiesLoading={activitiesLoading}
+          activityId={filters.filters.activityId}
+          onActivityChange={filters.setActivity}
+          draftQuery={filters.draftQuery}
+          onDraftQueryChange={filters.setDraftQuery}
+          hasFilters={filters.hasFilters}
+          onClear={filters.clear}
+        />
+      </section>
 
-      {/* El catálogo de actividades es una lectura aparte de la del maestro y puede fallar sola:
-          los agentes igual se listan, pero sus actividades habilitadas quedan como un conteo sin
-          nombre ni color. Se avisa en una línea, con reintento, en vez de dejar la celda muda. Va
-          antes de los estados de la lista porque no depende de ellos. */}
-      {activitiesError !== null && (
-        <p className="mb-3 text-[12px] text-[var(--accent-800)]">
-          No se pudieron cargar las actividades de la campaña: {activitiesError.message}{" "}
-          <button type="button" onClick={reloadActivities} className="font-medium underline">
-            Reintentar
-          </button>
-        </p>
-      )}
+      <section className="panel anim-up px-[22px] py-5" style={{ animationDelay: ".15s" }}>
+        <header className="mb-3">
+          <h2 className="text-[13px] font-semibold tracking-wide text-[var(--text)]">
+            Agentes de {campaign.name}
+          </h2>
+        </header>
 
-      {/* Una página entera de filas: es lo que va a ocupar la respuesta. */}
-      {state.status === "loading" && <OpsSkeleton rows={8} label="Cargando agentes…" />}
+        {/* El catálogo de actividades es una lectura aparte de la del maestro y puede fallar sola:
+            los agentes igual se listan, pero sus actividades habilitadas quedan como un conteo sin
+            nombre ni color y el filtro de actividad se queda sin opciones. Se avisa en una línea,
+            con reintento, en vez de dejar la celda muda. Va antes de los estados de la lista
+            porque no depende de ellos. */}
+        {activitiesError !== null && (
+          <p className="mb-3 text-[12px] text-[var(--accent-800)]">
+            No se pudieron cargar las actividades de la campaña: {activitiesError.message}{" "}
+            <button type="button" onClick={reloadActivities} className="font-medium underline">
+              Reintentar
+            </button>
+          </p>
+        )}
 
-      {state.status === "error" && <ErrorState message={state.error.message} onRetry={retry} />}
+        {/* Una página entera de filas: es lo que va a ocupar la respuesta. */}
+        {state.status === "loading" && <OpsSkeleton rows={8} label="Cargando agentes…" />}
 
-      {state.status === "empty" && (
-        <EmptyState message={buildEmptyMessage(campaign.name, includeInactive)} />
-      )}
+        {state.status === "error" && <ErrorState message={state.error.message} onRetry={retry} />}
 
-      {state.status === "success" && (
-        <div className="flex flex-col gap-3">
-          <div className="overflow-x-auto">
-            <AgentsTable
-              rows={table.rows}
-              sort={table.sort}
-              onToggleSort={table.toggleSort}
-              campaignName={campaign.name}
-              activities={activities}
-              activitiesLoading={activitiesLoading}
+        {state.status === "empty" && (
+          <EmptyState message={buildQueryEmptyMessage(campaign.name, filters.filters.status)} />
+        )}
+
+        {emptiedByClientFilters && (
+          <EmptyState
+            message={`Ningún agente de ${campaign.name} coincide con los filtros. Probá limpiarlos.`}
+          />
+        )}
+
+        {state.status === "success" && visible.length > 0 && (
+          <div className="flex flex-col gap-3">
+            <div className="overflow-x-auto">
+              <AgentsTable
+                rows={table.rows}
+                sort={table.sort}
+                onToggleSort={table.toggleSort}
+                campaignName={campaign.name}
+                activities={activities}
+                activitiesLoading={activitiesLoading}
+              />
+            </div>
+
+            <AgentsPagination
+              page={table.page}
+              pageCount={table.pageCount}
+              total={table.total}
+              range={table.range}
+              onGoToPage={table.goToPage}
             />
           </div>
-
-          <AgentsPagination
-            page={table.page}
-            pageCount={table.pageCount}
-            total={table.total}
-            range={table.range}
-            onGoToPage={table.goToPage}
-          />
-        </div>
-      )}
-    </section>
+        )}
+      </section>
+    </>
   );
 }
 
 export function AgentesView() {
   const section = opsSectionByKey("agentes");
   const { state: campaignsState, retry: retryCampaigns } = useCampaigns();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [includeInactive, setIncludeInactive] = useState(false);
+  const filters = useAgentsFilters();
 
   const campaigns: readonly Campaign[] =
     campaignsState.status === "success" ? campaignsState.data : NO_CAMPAIGNS;
 
-  // La campaña se deriva en vez de guardarse: así la primera del catálogo queda elegida sin un
-  // efecto que la escriba después del primer render, y una elección que ya no está en el catálogo
-  // —una campaña deshabilitada entre dos cargas— cae en la primera en vez de dejar la vista muda.
-  const selected = campaigns.find((it) => it.id === selectedId) ?? campaigns[0] ?? null;
+  // La campaña de la URL se resuelve contra el catálogo en vez de confiarse: un enlace viejo o una
+  // campaña deshabilitada entre dos cargas caen en la primera del catálogo, en vez de dejar la
+  // vista muda. Por eso la elección cruda queda en el hook y la resuelta se pasa hacia abajo.
+  const selected = campaigns.find((it) => it.id === filters.filters.campaignId) ?? campaigns[0] ?? null;
 
   return (
     <div className="flex flex-col gap-[22px]">
       <OpsPageHeader section={section} />
 
-      <section className="panel anim-up px-[22px] py-5" style={{ animationDelay: ".1s" }}>
-        {campaignsState.status === "loading" && (
-          <OpsSkeleton rows={1} label="Cargando campañas…" />
-        )}
+      {selected === null ? (
+        <section className="panel anim-up px-[22px] py-5" style={{ animationDelay: ".1s" }}>
+          {campaignsState.status === "loading" && (
+            <OpsSkeleton rows={1} label="Cargando campañas…" />
+          )}
 
-        {campaignsState.status === "error" && (
-          <ErrorState message={campaignsState.error.message} onRetry={retryCampaigns} />
-        )}
+          {campaignsState.status === "error" && (
+            <ErrorState message={campaignsState.error.message} onRetry={retryCampaigns} />
+          )}
 
-        {/* `useCampaigns` deja afuera las deshabilitadas, y el combo hereda ese recorte: una
-            campaña retirada de la operación no es sobre la que se consulta el maestro. No es que
-            el backend lo impida —`GET /agentes` filtra por campaña sin mirar si está habilitada, y
-            su 422 es solo para un id mal formado—, es que no hay nada que hacer ahí. */}
-        {campaignsState.status === "empty" && (
-          <EmptyState message="Todavía no hay campañas habilitadas. El maestro de agentes se consulta por campaña." />
-        )}
-
-        {selected !== null && (
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-            <label className="flex items-center gap-2.5 text-[13px] text-[var(--text)]">
-              Campaña
-              <Select
-                value={selected.id}
-                onChange={(event) => setSelectedId(event.target.value)}
-                className="min-w-[200px]"
-              >
-                {campaigns.map((campaign) => (
-                  <option key={campaign.id} value={campaign.id}>
-                    {campaign.name}
-                  </option>
-                ))}
-              </Select>
-            </label>
-
-            {/* El texto va como hermano del `Switch` y repite su `label`, que es como el chasis arma
-                este control: el botón lleva el nombre accesible y el `span` lo hace visible. */}
-            <div className="flex items-center gap-2.5">
-              <Switch
-                checked={includeInactive}
-                label="Incluir agentes inactivos"
-                onChange={() => setIncludeInactive((it) => !it)}
-              />
-              <span className="text-[13px] text-[var(--neutral-700)]">
-                Incluir agentes inactivos
-              </span>
-            </div>
-          </div>
-        )}
-      </section>
-
-      {selected !== null && (
-        // La campaña es parte de la identidad del panel: al cambiarla se monta uno nuevo, y el
-        // detalle de fila abierto de la campaña anterior no sobrevive al cambio.
-        <AgentsPanel key={selected.id} campaign={selected} includeInactive={includeInactive} />
+          {/* `useCampaigns` deja afuera las deshabilitadas, y el combo hereda ese recorte: una
+              campaña retirada de la operación no es sobre la que se consulta el maestro. No es que
+              el backend lo impida —`GET /agentes` filtra por campaña sin mirar si está habilitada,
+              y su 422 es solo para un id mal formado—, es que no hay nada que hacer ahí. */}
+          {campaignsState.status === "empty" && (
+            <EmptyState message="Todavía no hay campañas habilitadas. El maestro de agentes se consulta por campaña." />
+          )}
+        </section>
+      ) : (
+        <AgentsPanel campaigns={campaigns} campaign={selected} filters={filters} />
       )}
     </div>
   );

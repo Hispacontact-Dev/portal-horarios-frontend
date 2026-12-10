@@ -22,6 +22,17 @@ export {
 } from "./agentsTable";
 export type { AgentSort, AgentSortColumn, PageRange, SortDirection } from "./agentsTable";
 export {
+  AGENT_STATUS_FILTER_LABELS,
+  AGENT_STATUS_FILTERS,
+  agentStatusQuery,
+  DEFAULT_AGENT_STATUS_FILTER,
+  filterAgents,
+  isAgentStatusFilter,
+  matchesAgentSearch,
+  normalizeSearchText,
+} from "./agentsFilters";
+export type { AgentClientFilters, AgentStatusFilter } from "./agentsFilters";
+export {
   isOpsModuleEnabled,
   areOpsMocksEnabled,
   opsMocksLatencyMs,

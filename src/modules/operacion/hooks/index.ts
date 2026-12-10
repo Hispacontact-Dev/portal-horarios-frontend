@@ -8,6 +8,8 @@ export { useCampaignActivities } from "./useCampaignActivities";
 export type { CampaignActivities } from "./useCampaignActivities";
 export { useAgents } from "./useAgents";
 export type { UseAgentsOptions } from "./useAgents";
+export { useAgentsFilters } from "./useAgentsFilters";
+export type { AgentsFilters, AgentsFiltersState } from "./useAgentsFilters";
 export { useAgentsTable } from "./useAgentsTable";
 export type { AgentsTableState, UseAgentsTableOptions } from "./useAgentsTable";
 export { useWeekProgram } from "./useWeekProgram";

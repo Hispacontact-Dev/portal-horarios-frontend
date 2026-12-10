@@ -3,6 +3,7 @@ export { OpsSidebar } from "./layout/OpsSidebar";
 export { OpsPageHeader } from "./layout/OpsPageHeader";
 export { OpsSectionAccess } from "./layout/OpsSectionAccess";
 export { AgentMultiSelect } from "./shared/AgentMultiSelect";
+export { AgentsFilters } from "./agents/AgentsFilters";
 export { AgentsTable } from "./agents/AgentsTable";
 export { AgentsPagination } from "./agents/AgentsPagination";
 export { ActivityChip, resolveCellLabel } from "./shared/ActivityChip";
