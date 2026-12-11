@@ -20,9 +20,9 @@ import type { AgentSort, AgentSortColumn, SortDirection } from "../../utils/agen
  * actividad sale de `ActivityChip`, el mismo componente que pinta la grilla y "Mi horario": así una
  * actividad se ve igual en las tres pantallas.
  *
- * Las acciones de la fila son **solo "Ver"**, que abre el detalle con lo que la lista ya trajo.
- * Editar es T-016 y activar/inactivar es T-017: las dos necesitan formulario y confirmación, y
- * adelantarlas acá dejaría a esta vista dueña de un flujo que no es suyo.
+ * Las acciones de la fila son "Ver", que abre el detalle con lo que la lista ya trajo, y "Editar"
+ * (T-016), que solo aparece para quien tiene permiso de escritura.
+ * Activar e inactivar sigue afuera: es T-017 y necesita su propia confirmación.
  */
 interface AgentsTableProps {
   /** La página visible, ya ordenada. */
@@ -35,6 +35,8 @@ interface AgentsTableProps {
   activities: readonly Activity[];
   /** Mientras el catálogo viaja, las actividades se cuentan en vez de mostrar su id crudo. */
   activitiesLoading: boolean;
+  /** Abre la edición de un agente (T-016). Sin esto, la fila solo ofrece "Ver". */
+  onEdit?: (agent: Agent) => void;
 }
 
 // Cuántos chips entran en la celda antes de resumir el resto. Tres porque la fila tiene que seguir
@@ -121,6 +123,8 @@ interface AgentRowProps {
   activitiesLoading: boolean;
   isExpanded: boolean;
   onToggleDetail: () => void;
+  /** Abre la edición de este agente, o `undefined` para quien solo consulta. */
+  onEdit: ((agent: Agent) => void) | undefined;
 }
 
 function AgentRow({
@@ -128,6 +132,7 @@ function AgentRow({
   campaignName,
   activities,
   activitiesLoading,
+  onEdit,
   isExpanded,
   onToggleDetail,
 }: AgentRowProps) {
@@ -194,16 +199,32 @@ function AgentRow({
               lector de pantalla los anuncia todos igual y no se sabe cuál se está pulsando. El
               rótulo visible va primero dentro del `aria-label` para que el control siga
               respondiendo a "Ver" por voz. */}
-          <button
-            type="button"
-            onClick={onToggleDetail}
-            aria-expanded={isExpanded}
-            aria-controls={detailId}
-            aria-label={`${isExpanded ? "Ocultar" : "Ver"} detalle de ${agent.full_name}`}
-            className="text-[13px] font-medium text-[var(--accent-700)] hover:underline"
-          >
-            {isExpanded ? "Ocultar" : "Ver"}
-          </button>
+          <div className="flex items-center justify-end gap-3">
+            <button
+              type="button"
+              onClick={onToggleDetail}
+              aria-expanded={isExpanded}
+              aria-controls={detailId}
+              aria-label={`${isExpanded ? "Ocultar" : "Ver"} detalle de ${agent.full_name}`}
+              className="text-[13px] font-medium text-[var(--accent-700)] hover:underline"
+            >
+              {isExpanded ? "Ocultar" : "Ver"}
+            </button>
+
+            {/* Solo para quien edita: sin permiso de escritura la acción no existe, igual que no
+                existe el endpoint que le contestaría (matriz de T-008). El nombre accesible lleva
+                al agente por lo mismo que "Ver": una columna de botones iguales no se distingue. */}
+            {onEdit !== undefined && (
+              <button
+                type="button"
+                onClick={() => onEdit(agent)}
+                aria-label={`Editar ${agent.full_name}`}
+                className="text-[13px] font-medium text-[var(--accent-700)] hover:underline"
+              >
+                Editar
+              </button>
+            )}
+          </div>
         </td>
       </tr>
 
@@ -268,6 +289,7 @@ export function AgentsTable({
   campaignName,
   activities,
   activitiesLoading,
+  onEdit,
 }: AgentsTableProps) {
   // Un detalle abierto por vez: dos filas expandidas en una tabla de siete columnas dejan de
   // poderse comparar, que es para lo que se abre el detalle.
@@ -303,7 +325,7 @@ export function AgentsTable({
             className="w-[110px]"
           />
           <SortableTh column="user_id" label="Usuario" sort={sort} onToggle={onToggleSort} />
-          <Th className="w-[90px] text-right">Acciones</Th>
+          <Th className="w-[140px] text-right">Acciones</Th>
         </TheadRow>
       </thead>
       <tbody>
@@ -316,6 +338,7 @@ export function AgentsTable({
             activitiesLoading={activitiesLoading}
             isExpanded={expandedId === agent.id}
             onToggleDetail={() => setExpandedId((current) => (current === agent.id ? null : agent.id))}
+            onEdit={onEdit}
           />
         ))}
       </tbody>

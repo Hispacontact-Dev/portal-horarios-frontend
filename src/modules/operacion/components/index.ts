@@ -7,6 +7,7 @@ export { AgentsFilters } from "./agents/AgentsFilters";
 export { AgentsTable } from "./agents/AgentsTable";
 export { AgentsPagination } from "./agents/AgentsPagination";
 export { AgentForm } from "./agents/AgentForm";
+export { AgentEditConfirmation } from "./agents/AgentEditConfirmation";
 export { AgentActivitiesField } from "./agents/AgentActivitiesField";
 export { ActivityChip, resolveCellLabel } from "./shared/ActivityChip";
 export type { CellLabel } from "./shared/ActivityChip";

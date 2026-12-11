@@ -40,6 +40,10 @@ export {
   MIN_WEEKLY_HOURS,
   parseWeeklyHours,
   validateAgentForm,
+  valuesFromAgent,
+  buildAgentUpdate,
+  hasAgentChanges,
+  removedActivityIds,
 } from "./agentForm";
 export type { AgentFormErrors, AgentFormField, AgentFormValues } from "./agentForm";
 export {

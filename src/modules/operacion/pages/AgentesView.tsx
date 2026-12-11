@@ -30,9 +30,9 @@ import { opsSectionByKey } from "../utils/sections";
  * El maestro de agentes de una campaña: consultar, filtrar, buscar, ordenar y paginar (T-013 y
  * T-014), y dar de alta (T-015).
  *
- * El alta es la única escritura por ahora: las acciones de la fila se limitan a abrir el detalle con
- * lo que la lista ya trajo, porque la edición es T-016 y activar/inactivar T-017, y cada una
- * necesita su propio formulario o su confirmación.
+ * El alta y la edición comparten el mismo modal y el mismo formulario: lo que cambia es si arranca
+ * vacío o precargado con el agente de la fila. Activar e inactivar sigue afuera (T-017): necesita su
+ * propia confirmación.
  *
  * El reparto de los filtros no es una preferencia, es lo único que se puede hacer sin inventarle
  * parámetros al backend: `GET /agentes` filtra por campaña y estado y devuelve el arreglo completo
@@ -70,6 +70,8 @@ interface AgentsPanelProps {
   /** El alta está abierta. La decide la vista, que es donde vive el botón. */
   isCreateOpen: boolean;
   onCloseCreate: () => void;
+  /** Si quien mira puede escribir: de eso dependen el alta y la acción "Editar" de la fila. */
+  canWrite: boolean;
 }
 
 /**
@@ -90,12 +92,16 @@ function AgentsPanel({
   filters,
   isCreateOpen,
   onCloseCreate,
+  canWrite,
 }: AgentsPanelProps) {
   const { state, retry, refresh } = useAgents({
     campaignId: campaign.id,
     status: filters.statusQuery,
   });
   const toast = useToast();
+  // El agente que se está editando, o `null` cuando el modal está dando de alta. Es el mismo
+  // formulario: lo que cambia es si arranca precargado.
+  const [editing, setEditing] = useState<Agent | null>(null);
   const {
     activities,
     isLoading: activitiesLoading,
@@ -128,11 +134,30 @@ function AgentsPanel({
   // del que informa el recurso, y el que se arregla con el botón de limpiar.
   const emptiedByClientFilters = state.status === "success" && visible.length === 0;
 
-  function handleCreated(agent: Agent) {
+  function closeForm() {
+    setEditing(null);
     onCloseCreate();
-    // Vuelve a pedir la lista, que es lo que hace que el agente nuevo aparezca sin recargar la
-    // página. `refresh` y no `retry`: el recurso no está en error, está al día y quedó viejo.
+  }
+
+  function handleSaved(agent: Agent) {
+    const wasEditing = editing !== null;
+    closeForm();
+    // Vuelve a pedir la lista, que es lo que hace que el cambio aparezca sin recargar la página.
+    // `refresh` y no `retry`: el recurso no está en error, está al día y quedó viejo. De paso cubre
+    // los filtros y los selectores, que se arman con esta misma respuesta.
     refresh();
+
+    if (wasEditing) {
+      // Editar puede dejarlo fuera de la lista que se está mirando: moverlo de campaña lo saca de
+      // esta consulta, y el filtro de actividad o la búsqueda pueden dejar de alcanzarlo.
+      toast.show(
+        agent.campaign_id === campaign.id
+          ? `Se guardaron los cambios de ${agent.full_name}`
+          : `${agent.full_name} se movió a otra campaña y ya no aparece en esta lista`,
+      );
+      return;
+    }
+
     // El agente nace activo, así que con el estado en "Inactivos" la lista no lo va a mostrar
     // aunque se haya creado bien. Se avisa en vez de dejar a alguien buscándolo.
     toast.show(
@@ -208,6 +233,7 @@ function AgentsPanel({
                 campaignName={campaign.name}
                 activities={activities}
                 activitiesLoading={activitiesLoading}
+                onEdit={canWrite ? setEditing : undefined}
               />
             </div>
 
@@ -223,17 +249,17 @@ function AgentsPanel({
       </section>
 
       {/* El formulario se monta recién al abrirse —`Modal` no renderiza nada cerrado—, así que cada
-          alta arranca con los campos vacíos sin tener que limpiarlos a mano. */}
-      <Modal isOpen={isCreateOpen} onClose={onCloseCreate}>
+          alta arranca vacía y cada edición precargada con el agente de su fila, sin tener que
+          limpiar ni recargar nada a mano. */}
+      <Modal isOpen={isCreateOpen || editing !== null} onClose={closeForm}>
         <AgentForm
           campaignId={campaign.id}
           campaignName={campaign.name}
-          activities={activities}
-          activitiesLoading={activitiesLoading}
-          activitiesError={activitiesError === null ? null : activitiesError.message}
-          onReloadActivities={reloadActivities}
-          onCreated={handleCreated}
-          onCancel={onCloseCreate}
+          campaigns={campaigns}
+          originalActivities={activities}
+          {...(editing === null ? {} : { agent: editing })}
+          onSaved={handleSaved}
+          onCancel={closeForm}
         />
       </Modal>
 
@@ -298,6 +324,7 @@ export function AgentesView() {
           filters={filters}
           isCreateOpen={isCreateOpen}
           onCloseCreate={() => setCreateOpen(false)}
+          canWrite={canWrite("agentes")}
         />
       )}
     </div>
