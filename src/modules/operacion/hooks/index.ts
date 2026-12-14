@@ -27,3 +27,5 @@ export { useProgramSave } from "./useProgramSave";
 export { useProgramSelectors } from "./useProgramSelectors";
 export { usePublishWeek } from "./usePublishWeek";
 export { useCoverageCheck } from "./useCoverageCheck";
+export { useAgentBulkFile } from "./useAgentBulkFile";
+export type { AgentBulkFileState, UseAgentBulkFileOptions } from "./useAgentBulkFile";

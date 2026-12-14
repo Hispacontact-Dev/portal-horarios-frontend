@@ -17,6 +17,7 @@ import {
   agentTemplateRows,
 } from "../../utils/agentBulkTemplate";
 import { OpsSkeleton } from "../shared/OpsSkeleton";
+import { AgentBulkReview } from "./AgentBulkReview";
 
 /**
  * La plantilla de cargue masivo y las instrucciones para llenarla (T-018).
@@ -80,8 +81,9 @@ export function AgentBulkTemplate({
   const usable = activities.filter((activity) => activity.is_enabled);
   const breaking = activitiesBreakingSeparator(activities);
   // El catálogo vacío no impide descargar: un agente sin actividades es un alta válida, y la columna
-  // igual tiene que estar en el archivo. Lo que impide descargar es no saber si está vacío.
-  const canDownload = !activitiesLoading && activitiesError === null;
+  // igual tiene que estar en el archivo. Lo que impide descargar —y validar— es no saber si está
+  // vacío: sin catálogo, toda actividad del archivo saldría como inexistente.
+  const catalogReady = !activitiesLoading && activitiesError === null;
 
   function handleDownload() {
     downloadCsv(
@@ -198,13 +200,21 @@ export function AgentBulkTemplate({
             La pantalla para subir el archivo todavía no está disponible.
           </p>
         </section>
+
+        {/* Revisar el archivo sí se puede, y pasa acá mismo: el informe no sale de la red, así que no
+            depende de que el envío exista (T-019; enviarlo es T-020). */}
+        <AgentBulkReview
+          campaign={campaign}
+          activities={activities}
+          activitiesReady={catalogReady}
+        />
       </div>
 
       <div className="mt-5 flex items-center justify-end gap-2.5 border-t border-[var(--divider)] pt-4">
         <Button type="button" variant="secondary" onClick={onClose}>
           Cerrar
         </Button>
-        <Button type="button" onClick={handleDownload} disabled={!canDownload}>
+        <Button type="button" onClick={handleDownload} disabled={!catalogReady}>
           Descargar plantilla
         </Button>
       </div>
