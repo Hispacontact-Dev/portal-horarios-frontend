@@ -47,6 +47,13 @@ export {
 } from "./agentForm";
 export type { AgentFormErrors, AgentFormField, AgentFormValues } from "./agentForm";
 export {
+  ACTIVITY_SEPARATOR,
+  AGENT_TEMPLATE_HEADERS,
+  activitiesBreakingSeparator,
+  agentTemplateFilename,
+  agentTemplateRows,
+} from "./agentBulkTemplate";
+export {
   isOpsModuleEnabled,
   areOpsMocksEnabled,
   opsMocksLatencyMs,
