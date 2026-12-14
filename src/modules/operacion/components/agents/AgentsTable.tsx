@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 
 import { Badge } from "@/components/ui/Badge";
+import { Switch } from "@/components/ui/Switch";
 import { Table, Th, TheadRow } from "@/components/ui/Table";
 import { cn } from "@/lib/utils/cn";
 import { formatDateTime } from "@/lib/utils/date";
@@ -20,9 +21,10 @@ import type { AgentSort, AgentSortColumn, SortDirection } from "../../utils/agen
  * actividad sale de `ActivityChip`, el mismo componente que pinta la grilla y "Mi horario": así una
  * actividad se ve igual en las tres pantallas.
  *
- * Las acciones de la fila son "Ver", que abre el detalle con lo que la lista ya trajo, y "Editar"
- * (T-016), que solo aparece para quien tiene permiso de escritura.
- * Activar e inactivar sigue afuera: es T-017 y necesita su propia confirmación.
+ * Las acciones de la fila son "Ver", que abre el detalle con lo que la lista ya trajo, y —solo para
+ * quien tiene permiso de escritura— "Editar" (T-016) y el interruptor de estado (T-017). El
+ * interruptor **no cambia nada por sí solo**: avisa hacia arriba y la confirmación es de la vista,
+ * porque inactivar a alguien se nota en la programación y no en esta tabla.
  */
 interface AgentsTableProps {
   /** La página visible, ya ordenada. */
@@ -37,6 +39,8 @@ interface AgentsTableProps {
   activitiesLoading: boolean;
   /** Abre la edición de un agente (T-016). Sin esto, la fila solo ofrece "Ver". */
   onEdit?: (agent: Agent) => void;
+  /** Pide activar o inactivar un agente (T-017). Sin esto, la fila no muestra el interruptor. */
+  onToggleStatus?: (agent: Agent) => void;
 }
 
 // Cuántos chips entran en la celda antes de resumir el resto. Tres porque la fila tiene que seguir
@@ -125,6 +129,8 @@ interface AgentRowProps {
   onToggleDetail: () => void;
   /** Abre la edición de este agente, o `undefined` para quien solo consulta. */
   onEdit: ((agent: Agent) => void) | undefined;
+  /** Pide cambiarle el estado, o `undefined` para quien solo consulta. */
+  onToggleStatus: ((agent: Agent) => void) | undefined;
 }
 
 function AgentRow({
@@ -133,6 +139,7 @@ function AgentRow({
   activities,
   activitiesLoading,
   onEdit,
+  onToggleStatus,
   isExpanded,
   onToggleDetail,
 }: AgentRowProps) {
@@ -224,6 +231,17 @@ function AgentRow({
                 Editar
               </button>
             )}
+
+            {/* El interruptor lleva el estado en `aria-checked`, así que su nombre accesible nombra
+                al agente y no la acción: el lector anuncia "Estado de Ana Restrepo, interruptor,
+                activado", que es lo que hace falta para saber cuál se está por cambiar. */}
+            {onToggleStatus !== undefined && (
+              <Switch
+                checked={agent.status === "active"}
+                label={`Estado de ${agent.full_name}`}
+                onChange={() => onToggleStatus(agent)}
+              />
+            )}
           </div>
         </td>
       </tr>
@@ -290,6 +308,7 @@ export function AgentsTable({
   activities,
   activitiesLoading,
   onEdit,
+  onToggleStatus,
 }: AgentsTableProps) {
   // Un detalle abierto por vez: dos filas expandidas en una tabla de siete columnas dejan de
   // poderse comparar, que es para lo que se abre el detalle.
@@ -325,7 +344,7 @@ export function AgentsTable({
             className="w-[110px]"
           />
           <SortableTh column="user_id" label="Usuario" sort={sort} onToggle={onToggleSort} />
-          <Th className="w-[140px] text-right">Acciones</Th>
+          <Th className="w-[180px] text-right">Acciones</Th>
         </TheadRow>
       </thead>
       <tbody>
@@ -339,6 +358,7 @@ export function AgentsTable({
             isExpanded={expandedId === agent.id}
             onToggleDetail={() => setExpandedId((current) => (current === agent.id ? null : agent.id))}
             onEdit={onEdit}
+            onToggleStatus={onToggleStatus}
           />
         ))}
       </tbody>

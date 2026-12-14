@@ -14,6 +14,8 @@ export { useAgentForm } from "./useAgentForm";
 export type { AgentFormConfirmation, AgentFormState, UseAgentFormOptions } from "./useAgentForm";
 export { useAgentActivityImpact, IMPACT_WEEKS_AHEAD } from "./useAgentActivityImpact";
 export type { AgentActivityImpact, AgentActivityImpactState } from "./useAgentActivityImpact";
+export { useAgentStatusToggle, nextAgentStatus } from "./useAgentStatusToggle";
+export type { AgentStatusToggleState } from "./useAgentStatusToggle";
 export { useAgentsTable } from "./useAgentsTable";
 export type { AgentsTableState, UseAgentsTableOptions } from "./useAgentsTable";
 export { useWeekProgram } from "./useWeekProgram";

@@ -13,6 +13,7 @@ import { AgentForm } from "../components/agents/AgentForm";
 import { AgentsFilters } from "../components/agents/AgentsFilters";
 import { AgentsPagination } from "../components/agents/AgentsPagination";
 import { AgentsTable } from "../components/agents/AgentsTable";
+import { AgentStatusConfirmation } from "../components/agents/AgentStatusConfirmation";
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
 import { useAgents } from "../hooks/useAgents";
@@ -28,11 +29,11 @@ import { opsSectionByKey } from "../utils/sections";
 
 /**
  * El maestro de agentes de una campaña: consultar, filtrar, buscar, ordenar y paginar (T-013 y
- * T-014), y dar de alta (T-015).
+ * T-014), dar de alta (T-015), editar (T-016) y activar o inactivar (T-017).
  *
  * El alta y la edición comparten el mismo modal y el mismo formulario: lo que cambia es si arranca
- * vacío o precargado con el agente de la fila. Activar e inactivar sigue afuera (T-017): necesita su
- * propia confirmación.
+ * vacío o precargado con el agente de la fila. El cambio de estado va en su propio modal porque no
+ * es una edición del maestro: es una sola decisión, con su propia confirmación.
  *
  * El reparto de los filtros no es una preferencia, es lo único que se puede hacer sin inventarle
  * parámetros al backend: `GET /agentes` filtra por campaña y estado y devuelve el arreglo completo
@@ -61,6 +62,27 @@ function buildQueryEmptyMessage(campaignName: string, status: AgentStatusFilter)
     case "all":
       return `No hay agentes en ${campaignName}.`;
   }
+}
+
+/**
+ * El aviso después de activar o inactivar a alguien (T-017).
+ *
+ * El cambio de estado puede sacar a la fila de la lista que se está mirando: con "Activos" elegido,
+ * inactivar al agente lo deja fuera de la consulta. Se dice, por lo mismo que se dice al dar de alta
+ * con "Inactivos" puesto: el cambio funcionó, y sin esta línea parecería que la fila se perdió.
+ */
+function buildStatusToggleMessage(agent: Agent, status: AgentStatusFilter): string {
+  const becameInactive = agent.status === "inactive";
+  const wording = becameInactive ? "quedó inactivo" : "quedó activo";
+
+  if ((status === "active" && becameInactive) || (status === "inactive" && !becameInactive)) {
+    const label = status === "active" ? "Activos" : "Inactivos";
+    return `${agent.full_name} ${wording} y salió de esta lista: el estado filtrado es "${label}"`;
+  }
+
+  return becameInactive
+    ? `${agent.full_name} ${wording}: no va a aparecer al programar semanas nuevas`
+    : `${agent.full_name} ${wording} y vuelve a aparecer al programar semanas nuevas`;
 }
 
 interface AgentsPanelProps {
@@ -102,6 +124,8 @@ function AgentsPanel({
   // El agente que se está editando, o `null` cuando el modal está dando de alta. Es el mismo
   // formulario: lo que cambia es si arranca precargado.
   const [editing, setEditing] = useState<Agent | null>(null);
+  // El agente cuyo cambio de estado está esperando confirmación, o `null` si no hay ninguno.
+  const [togglingStatus, setTogglingStatus] = useState<Agent | null>(null);
   const {
     activities,
     isLoading: activitiesLoading,
@@ -137,6 +161,14 @@ function AgentsPanel({
   function closeForm() {
     setEditing(null);
     onCloseCreate();
+  }
+
+  function handleStatusToggled(agent: Agent) {
+    setTogglingStatus(null);
+    // Lo mismo que después de guardar el formulario: el recurso quedó viejo, no en error. De paso
+    // cubre a los selectores, que se arman con esta misma respuesta.
+    refresh();
+    toast.show(buildStatusToggleMessage(agent, filters.filters.status));
   }
 
   function handleSaved(agent: Agent) {
@@ -234,6 +266,7 @@ function AgentsPanel({
                 activities={activities}
                 activitiesLoading={activitiesLoading}
                 onEdit={canWrite ? setEditing : undefined}
+                onToggleStatus={canWrite ? setTogglingStatus : undefined}
               />
             </div>
 
@@ -261,6 +294,19 @@ function AgentsPanel({
           onSaved={handleSaved}
           onCancel={closeForm}
         />
+      </Modal>
+
+      {/* Modal propio, y no un paso del formulario: el cambio de estado se pide desde la fila y no
+          arrastra nada de lo que se haya tipeado en una edición. Se monta recién al abrirse, así que
+          un intento fallido no deja su error esperando al siguiente agente. */}
+      <Modal isOpen={togglingStatus !== null} onClose={() => setTogglingStatus(null)}>
+        {togglingStatus !== null && (
+          <AgentStatusConfirmation
+            agent={togglingStatus}
+            onToggled={handleStatusToggled}
+            onCancel={() => setTogglingStatus(null)}
+          />
+        )}
       </Modal>
 
       {toast.message !== null && <Toast message={toast.message} />}
