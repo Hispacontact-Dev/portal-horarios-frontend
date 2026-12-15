@@ -20,7 +20,8 @@ import { OpsSkeleton } from "../shared/OpsSkeleton";
 import { AgentBulkReview } from "./AgentBulkReview";
 
 /**
- * La plantilla de cargue masivo y las instrucciones para llenarla (T-018).
+ * El cargue masivo de agentes de punta a punta: la plantilla y cómo llenarla (T-018), y debajo
+ * revisar, corregir y cargar el archivo (T-019 y T-020).
  *
  * **La ayuda está acá y no dentro del archivo** porque un CSV no tiene hojas: las campañas y las
  * actividades válidas se leen en pantalla, contra el catálogo que acaba de llegar del backend, en
@@ -43,6 +44,11 @@ interface AgentBulkTemplateProps {
   activitiesError: ClassifiedError | null;
   onReloadActivities: () => void;
   onClose: () => void;
+  /** Cuántos agentes entraron con la carga, para refrescar el maestro que está atrás (T-020). */
+  onLoaded: (created: number) => void;
+  /** Hay un envío en curso: la ventana no se puede cerrar hasta que termine. */
+  isSending: boolean;
+  onSendingChange: (isSending: boolean) => void;
 }
 
 /** Qué va en cada columna. El orden es el de `AGENT_TEMPLATE_HEADERS`. */
@@ -76,6 +82,9 @@ export function AgentBulkTemplate({
   activitiesError,
   onReloadActivities,
   onClose,
+  onLoaded,
+  isSending,
+  onSendingChange,
 }: AgentBulkTemplateProps) {
   const titleId = useId();
   const usable = activities.filter((activity) => activity.is_enabled);
@@ -194,24 +203,25 @@ export function AgentBulkTemplate({
             que <strong>se rechace el archivo completo</strong>, sin dar de alta a nadie. Por eso
             conviene revisar esas columnas antes de cargarlo.
           </p>
-          {/* Lo que todavía no existe se dice, en vez de dejar a alguien buscando el botón de subir:
-              leer el archivo es T-019 y confirmarlo es T-020. */}
-          <p className={MUTED}>
-            La pantalla para subir el archivo todavía no está disponible.
-          </p>
         </section>
 
-        {/* Revisar el archivo sí se puede, y pasa acá mismo: el informe no sale de la red, así que no
-            depende de que el envío exista (T-019; enviarlo es T-020). */}
+        {/* Revisar, corregir y cargar pasa acá mismo, debajo de la ayuda: es el orden en que se usa
+            la pantalla —descargar la plantilla, llenarla, volver y cargarla— y así lo corregido queda
+            a la vista del resumen que lo cuenta. */}
         <AgentBulkReview
           campaign={campaign}
           activities={activities}
           activitiesReady={catalogReady}
+          onLoaded={onLoaded}
+          onSendingChange={onSendingChange}
         />
       </div>
 
       <div className="mt-5 flex items-center justify-end gap-2.5 border-t border-[var(--divider)] pt-4">
-        <Button type="button" variant="secondary" onClick={onClose}>
+        {/* Cerrar con el envío a mitad de camino desmonta el panel, se lleva el resultado y deja el
+            archivo listo para mandarse de nuevo: el botón se apaga, igual que el Escape y el clic
+            afuera, que los sostiene la vista. */}
+        <Button type="button" variant="secondary" onClick={onClose} disabled={isSending}>
           Cerrar
         </Button>
         <Button type="button" onClick={handleDownload} disabled={!catalogReady}>

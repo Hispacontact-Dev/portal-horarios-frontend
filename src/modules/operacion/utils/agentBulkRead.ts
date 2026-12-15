@@ -38,9 +38,23 @@ export interface AgentBulkIssue {
   message: string;
 }
 
+/**
+ * Las correcciones hechas en la vista previa, por línea y columna (T-020).
+ *
+ * **Se guardan aparte del archivo, no encima de él.** El texto leído queda intacto, así que una
+ * corrección se puede revisar contra lo que decía el archivo y el informe se vuelve a derivar de
+ * cero cada vez: la fila corregida se revalida con las mismas reglas que las demás, duplicados
+ * incluidos, que es lo único que detecta que dos filas dejaron de chocar.
+ */
+export type AgentBulkEdits = ReadonlyMap<number, Partial<AgentBulkCells>>;
+
+/** Identidad estable para la lectura sin correcciones, que es la del archivo recién elegido. */
+const NO_EDITS: AgentBulkEdits = new Map();
+
 export interface AgentBulkRowReport {
   /** La línea del archivo, con el encabezado como 1: es la que la persona ve en Excel. */
   lineNumber: number;
+  /** Lo que dice la fila hoy: lo leído del archivo, con las correcciones ya aplicadas. */
   cells: AgentBulkCells;
   /** El alta lista para enviar, o `null` si la fila tiene algún error. */
   create: AgentCreate | null;
@@ -314,6 +328,22 @@ function rowShapeIssue(
   };
 }
 
+/** La fila con lo corregido encima de lo leído, columna por columna. */
+function applyEdits(
+  cells: AgentBulkCells,
+  edited: Partial<AgentBulkCells> | undefined,
+): AgentBulkCells {
+  if (edited === undefined) return cells;
+
+  return {
+    nombre_completo: edited.nombre_completo ?? cells.nombre_completo,
+    campana: edited.campana ?? cells.campana,
+    actividades: edited.actividades ?? cells.actividades,
+    horas_semanales: edited.horas_semanales ?? cells.horas_semanales,
+    usuario: edited.usuario ?? cells.usuario,
+  };
+}
+
 /** La fila tal como la nombran las columnas, a partir de dónde quedó cada una en el encabezado. */
 function cellsOf(row: CsvRow, columnIndex: Record<AgentTemplateColumn, number>): AgentBulkCells {
   const read = (column: AgentTemplateColumn): string => row.cells[columnIndex[column]] ?? "";
@@ -388,8 +418,16 @@ function markDuplicates(reports: AgentBulkRowReport[], context: AgentBulkContext
  *
  * El informe no se queda en el total: cada problema viaja con su línea y su columna, que es lo que
  * la tarea pide poder mostrar.
+ *
+ * Las correcciones de la vista previa entran acá y no en un camino aparte: una fila corregida se lee
+ * y se valida igual que una que vino bien del archivo, y recién así los duplicados y el resumen
+ * dicen la verdad sobre lo que hay ahora.
  */
-export function readAgentBulkFile(text: string, context: AgentBulkContext): AgentBulkFileReport {
+export function readAgentBulkFile(
+  text: string,
+  context: AgentBulkContext,
+  edits: AgentBulkEdits = NO_EDITS,
+): AgentBulkFileReport {
   const table = parseCsv(text);
   const empty: AgentBulkSummary = { valid: 0, warning: 0, error: 0 };
 
@@ -443,7 +481,7 @@ export function readAgentBulkFile(text: string, context: AgentBulkContext): Agen
   }
 
   const reports: AgentBulkRowReport[] = table.rows.map((row) => {
-    const cells = cellsOf(row, columnIndex);
+    const cells = applyEdits(cellsOf(row, columnIndex), edits.get(row.lineNumber));
     const shape = rowShapeIssue(row, table.headers.length, table.delimiter);
 
     // Con las celdas corridas, lo que diga cada columna es de otra columna: se informa el corrimiento
