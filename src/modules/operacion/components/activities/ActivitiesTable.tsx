@@ -15,8 +15,7 @@ import { ActivityChip } from "../shared/ActivityChip";
  * grilla y "Mi horario", así que la muestra de esta tabla es exactamente lo que después se ve en la
  * celda —que es el motivo de mostrarla acá y no un cuadradito de color aparte.
  *
- * La tabla es de lectura: el alta y la edición son T-024, el selector de color T-025 y el orden
- * configurable T-026.
+ * El selector de color es T-025 y el orden configurable T-026.
  */
 interface ActivitiesTableProps {
   rows: readonly Activity[];
@@ -31,6 +30,10 @@ interface ActivitiesTableProps {
   countsLoading: boolean;
   /** El maestro falló: el conteo no se puede afirmar y la columna lo dice. */
   countsFailed: boolean;
+  /** Abre la edición de una actividad (T-024). Sin esto, la fila no ofrece acciones. */
+  onEdit?: (activity: Activity) => void;
+  /** Pide activar o desactivar una actividad (T-024). Sin esto, la fila no muestra el interruptor. */
+  onToggleStatus?: (activity: Activity) => void;
 }
 
 const MUTED_CELL = "text-[12px] text-[var(--neutral-700)]";
@@ -73,7 +76,13 @@ export function ActivitiesTable({
   agentCounts,
   countsLoading,
   countsFailed,
+  onEdit,
+  onToggleStatus,
 }: ActivitiesTableProps) {
+  // Sin permiso de escritura la columna entera no existe, en vez de quedar vacía: una columna de
+  // encabezado sin celdas debajo promete acciones que no hay (matriz de T-008).
+  const hasActions = onEdit !== undefined || onToggleStatus !== undefined;
+
   return (
     <Table>
       <thead>
@@ -83,6 +92,7 @@ export function ActivitiesTable({
           <Th>Cobertura</Th>
           <Th className="text-right">Agentes activos</Th>
           <Th>Estado</Th>
+          {hasActions && <Th>Acciones</Th>}
         </TheadRow>
       </thead>
       <tbody>
@@ -120,6 +130,36 @@ export function ActivitiesTable({
               <td className={CELL}>
                 <StatusBadge isEnabled={activity.is_enabled} />
               </td>
+
+              {hasActions && (
+                <td className={CELL}>
+                  <div className="flex items-center gap-3">
+                    {/* El nombre accesible lleva la actividad: una columna de botones que dicen
+                        todos "Editar" no se distingue con un lector de pantalla. */}
+                    {onEdit !== undefined && (
+                      <button
+                        type="button"
+                        onClick={() => onEdit(activity)}
+                        aria-label={`Editar ${activity.name}`}
+                        className="text-[13px] font-medium text-[var(--accent-700)] hover:underline"
+                      >
+                        Editar
+                      </button>
+                    )}
+
+                    {onToggleStatus !== undefined && (
+                      <button
+                        type="button"
+                        onClick={() => onToggleStatus(activity)}
+                        aria-label={`${activity.is_enabled ? "Desactivar" : "Activar"} ${activity.name}`}
+                        className="text-[13px] font-medium text-[var(--accent-700)] hover:underline"
+                      >
+                        {activity.is_enabled ? "Desactivar" : "Activar"}
+                      </button>
+                    )}
+                  </div>
+                </td>
+              )}
             </tr>
           );
         })}
