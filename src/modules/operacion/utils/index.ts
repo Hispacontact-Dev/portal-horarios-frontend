@@ -39,6 +39,17 @@ export {
 } from "./agentsFilters";
 export type { AgentClientFilters, AgentStatusFilter } from "./agentsFilters";
 export {
+  ACTIVITY_STATUS_FILTER_LABELS,
+  ACTIVITY_STATUS_FILTERS,
+  countAgentsByActivity,
+  DEFAULT_ACTIVITY_STATUS_FILTER,
+  filterActivities,
+  isActivityStatusFilter,
+  matchesActivitySearch,
+  sortActivitiesByName,
+} from "./activitiesFilters";
+export type { ActivityClientFilters, ActivityStatusFilter } from "./activitiesFilters";
+export {
   agentFormFieldForServerMessage,
   buildAgentCreate,
   EMPTY_AGENT_FORM_VALUES,

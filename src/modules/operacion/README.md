@@ -8,7 +8,9 @@ y `hooks/`, T-007) los **permisos por rol** (`utils/permissions.ts`, T-008), la 
 franjas** (`engine/slots.ts`, `engine/week.ts`, `engine/time.ts` y `utils/format.ts`, T-010), la
 **biblioteca de componentes compartidos** (`components/shared/`, T-011) y el **maestro de
 agentes** (`pages/AgentesView.tsx` con `components/agents/`): la lista con sus filtros (T-013 y
-T-014), el alta individual (T-015) y la edición con aviso de impacto (T-016).
+T-014), el alta individual (T-015) y la edición con aviso de impacto (T-016). La **campaña activa**
+es del módulo entero (`store/OpsCampaignProvider.tsx`, T-022), y el **catálogo de actividades**
+(`pages/ActividadesView.tsx` con `components/activities/`, T-023) se lee por campaña.
 
 El backend ya expone **las treinta y ocho rutas del módulo**: las etapas 1 a 6 del Anexo A más la
 cobertura, entregadas entre el 2026-11-27 y el 2026-12-01. El contrato quedó acordado en

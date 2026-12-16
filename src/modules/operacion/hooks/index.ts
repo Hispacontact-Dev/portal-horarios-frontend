@@ -10,6 +10,8 @@ export { useAgents } from "./useAgents";
 export type { UseAgentsOptions } from "./useAgents";
 export { useAgentsFilters } from "./useAgentsFilters";
 export type { AgentsFilters, AgentsFiltersState } from "./useAgentsFilters";
+export { useActivitiesFilters } from "./useActivitiesFilters";
+export type { ActivitiesFilters, ActivitiesFiltersState } from "./useActivitiesFilters";
 export { useAgentForm } from "./useAgentForm";
 export type { AgentFormConfirmation, AgentFormState, UseAgentFormOptions } from "./useAgentForm";
 export { useAgentActivityImpact, IMPACT_WEEKS_AHEAD } from "./useAgentActivityImpact";
