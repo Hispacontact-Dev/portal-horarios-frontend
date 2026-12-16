@@ -15,6 +15,9 @@ import {
 /**
  * Los filtros del maestro de agentes, guardados en la URL (T-014).
  *
+ * La campaña no está acá: es el alcance del módulo entero y vive en `OpsCampaignProvider` (T-022),
+ * que escribe `?campana` en esta misma URL y suelta la actividad al cambiarla.
+ *
  * **La URL es la única persistencia.** "Los filtros se conservan al recargar" se cumple así y no
  * con almacenamiento propio: lo único que el frontend guarda por su cuenta es la sesión, y de paso
  * la pantalla queda compartible —un enlace a "los inactivos de Ventas" es un enlace.
@@ -35,14 +38,6 @@ const QUERY_DEBOUNCE_MS = 300;
 const MAX_QUERY_LENGTH = 80;
 
 export interface AgentsFilters {
-  /**
-   * La campaña elegida, tal como vino de la URL.
-   *
-   * Es una elección cruda: puede nombrar una campaña que ya no está en el catálogo —una
-   * deshabilitada entre dos cargas, o un enlace viejo—, así que resolverla contra el catálogo es de
-   * la vista, que es la que lo tiene.
-   */
-  campaignId: string | null;
   status: AgentStatusFilter;
   activityId: string | null;
   /** El texto de búsqueda ya aplicado, sin espacios en los bordes. */
@@ -61,18 +56,18 @@ export interface AgentsFiltersState {
    */
   draftQuery: string;
   setDraftQuery: (value: string) => void;
-  setCampaign: (campaignId: string) => void;
   setStatus: (status: AgentStatusFilter) => void;
   setActivity: (activityId: string | null) => void;
   /**
    * Si hay algo puesto además de la campaña.
    *
-   * La campaña no cuenta: es el alcance de la consulta y siempre hay una elegida, así que contarla
-   * dejaría el botón de limpiar siempre encendido y diría que el maestro está filtrado cuando lo
-   * único que pasa es que se está mirando una campaña.
+   * La campaña no entra: desde T-022 es el alcance del módulo entero —la elige el selector de la
+   * cabecera y la resuelve `OpsCampaignProvider`—, no un filtro de esta pantalla. Contarla dejaría
+   * el botón de limpiar siempre encendido y diría que el maestro está filtrado cuando lo único que
+   * pasa es que se está mirando una campaña.
    */
   hasFilters: boolean;
-  /** Vuelve estado, actividad y búsqueda al valor por omisión. Conserva la campaña. */
+  /** Vuelve estado, actividad y búsqueda al valor por omisión. No toca la campaña del módulo. */
   clear: () => void;
 }
 
@@ -100,7 +95,6 @@ export function useAgentsFilters(): AgentsFiltersState {
     const current = new URLSearchParams(params);
     const status = current.get("estado");
     return {
-      campaignId: current.get("campana"),
       // Un `estado` que no es ninguno de los tres cae en el por omisión: la URL la escribe
       // cualquiera, y un valor inservible no puede dejar la lista sin filtro de estado.
       status: isAgentStatusFilter(status) ? status : DEFAULT_AGENT_STATUS_FILTER,
@@ -151,10 +145,6 @@ export function useAgentsFilters(): AgentsFiltersState {
     statusQuery: agentStatusQuery(filters.status),
     draftQuery,
     setDraftQuery,
-    // Cambiar de campaña suelta la actividad: las actividades pertenecen a una campaña (no hay
-    // actividad sin campaña), así que la elegida no existe en la siguiente y dejaría la lista vacía
-    // con el control en blanco. El estado y la búsqueda sí sobreviven: valen en cualquier campaña.
-    setCampaign: (campaignId) => navigate({ campana: campaignId || null, actividad: null }),
     // El por omisión no se escribe en la URL: así el enlace más corto es el de la vista como se
     // abre, y `?estado=active` no aparece sin que nadie lo haya elegido.
     setStatus: (status) =>

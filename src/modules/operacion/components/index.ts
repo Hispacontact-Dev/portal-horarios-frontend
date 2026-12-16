@@ -1,6 +1,7 @@
 // Componentes del módulo.
 export { OpsSidebar } from "./layout/OpsSidebar";
 export { OpsPageHeader } from "./layout/OpsPageHeader";
+export { OpsCampaignSelector } from "./layout/OpsCampaignSelector";
 export { OpsSectionAccess } from "./layout/OpsSectionAccess";
 export { AgentMultiSelect } from "./shared/AgentMultiSelect";
 export { AgentsFilters } from "./agents/AgentsFilters";

@@ -21,8 +21,8 @@ import { useAgents } from "../hooks/useAgents";
 import { useAgentsFilters, type AgentsFiltersState } from "../hooks/useAgentsFilters";
 import { useAgentsTable } from "../hooks/useAgentsTable";
 import { useCampaignActivities } from "../hooks/useCampaignActivities";
-import { useCampaigns } from "../hooks/useCampaigns";
 import { useOpsPermissions } from "../hooks/useOpsPermissions";
+import { useOpsCampaign } from "../store/OpsCampaignProvider";
 import type { Agent } from "../types/agent";
 import type { Campaign } from "../types/campaign";
 import { filterAgents, type AgentStatusFilter } from "../utils/agentsFilters";
@@ -45,7 +45,6 @@ import { opsSectionByKey } from "../utils/sections";
 // Identidad estable para los estados sin datos: un `[]` nuevo por render invalidaría los `useMemo`
 // del filtro, del orden y del recorte en cada pasada. Mismo recurso que `AgentMultiSelect`.
 const NO_AGENTS: readonly Agent[] = [];
-const NO_CAMPAIGNS: readonly Campaign[] = [];
 
 /**
  * El copy del vacío cuando la consulta no trajo a nadie, armado con los dos filtros que viajaron.
@@ -230,9 +229,6 @@ function AgentsPanel({
     <>
       <section className="panel anim-up px-[22px] py-5" style={{ animationDelay: ".1s" }}>
         <AgentsFilters
-          campaigns={campaigns}
-          campaignId={campaign.id}
-          onCampaignChange={filters.setCampaign}
           status={filters.filters.status}
           onStatusChange={filters.setStatus}
           activities={activities}
@@ -364,19 +360,11 @@ function AgentsPanel({
 
 export function AgentesView() {
   const section = opsSectionByKey("agentes");
-  const { state: campaignsState, retry: retryCampaigns } = useCampaigns();
+  const { campaigns, state: campaignsState, campaign: selected } = useOpsCampaign();
   const filters = useAgentsFilters();
   const { canWrite } = useOpsPermissions();
   const [isCreateOpen, setCreateOpen] = useState(false);
   const [isTemplateOpen, setTemplateOpen] = useState(false);
-
-  const campaigns: readonly Campaign[] =
-    campaignsState.status === "success" ? campaignsState.data : NO_CAMPAIGNS;
-
-  // La campaña de la URL se resuelve contra el catálogo en vez de confiarse: un enlace viejo o una
-  // campaña deshabilitada entre dos cargas caen en la primera del catálogo, en vez de dejar la
-  // vista muda. Por eso la elección cruda queda en el hook y la resuelta se pasa hacia abajo.
-  const selected = campaigns.find((it) => it.id === filters.filters.campaignId) ?? campaigns[0] ?? null;
 
   // El líder consulta el maestro pero no lo edita (matriz de T-008): sin permiso de escritura no
   // hay botón, igual que no hay endpoint que le conteste. Sin campaña resuelta tampoco: el alta es
@@ -401,24 +389,22 @@ export function AgentesView() {
         }
       />
 
+      {/* Sin campaña activa no hay maestro que consultar. El error del catálogo no se repite acá:
+          lo muestra el selector de la cabecera, con su reintento, que es de quien es la lectura.
+          El vacío sí, porque acá explica por qué esta pantalla no tiene nada que mostrar: una
+          campaña retirada de la operación no es sobre la que se consulta el maestro. No es que el
+          backend lo impida —`GET /agentes` filtra por campaña sin mirar si está habilitada, y su
+          422 es solo para un id mal formado—, es que no hay nada que hacer ahí. */}
       {selected === null ? (
-        <section className="panel anim-up px-[22px] py-5" style={{ animationDelay: ".1s" }}>
-          {campaignsState.status === "loading" && (
-            <OpsSkeleton rows={1} label="Cargando campañas…" />
-          )}
-
-          {campaignsState.status === "error" && (
-            <ErrorState message={campaignsState.error.message} onRetry={retryCampaigns} />
-          )}
-
-          {/* `useCampaigns` deja afuera las deshabilitadas, y el combo hereda ese recorte: una
-              campaña retirada de la operación no es sobre la que se consulta el maestro. No es que
-              el backend lo impida —`GET /agentes` filtra por campaña sin mirar si está habilitada,
-              y su 422 es solo para un id mal formado—, es que no hay nada que hacer ahí. */}
-          {campaignsState.status === "empty" && (
-            <EmptyState message="Todavía no hay campañas habilitadas. El maestro de agentes se consulta por campaña." />
-          )}
-        </section>
+        (campaignsState.status === "loading" || campaignsState.status === "empty") && (
+          <section className="panel anim-up px-[22px] py-5" style={{ animationDelay: ".1s" }}>
+            {campaignsState.status === "loading" ? (
+              <OpsSkeleton rows={1} label="Cargando campañas…" />
+            ) : (
+              <EmptyState message="Todavía no hay campañas habilitadas. El maestro de agentes se consulta por campaña." />
+            )}
+          </section>
+        )
       ) : (
         <AgentsPanel
           campaigns={campaigns}

@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { notFound } from "next/navigation";
-import { OpsSectionAccess, OpsSidebar } from "@ops/components";
-import { OpsDataProvider } from "@ops/store";
+import { Spinner } from "@/components/ui/Spinner";
+import { OpsCampaignSelector, OpsSectionAccess, OpsSidebar } from "@ops/components";
+import { OpsCampaignProvider, OpsDataProvider } from "@ops/store";
 import { isOpsModuleEnabled } from "@ops/utils";
 
 // Grupo de rutas propio: el módulo de operación trae su layout y su menú, así que no
@@ -18,7 +19,16 @@ export default function OperacionLayout({ children }: { children: ReactNode }) {
         {/* El menú queda por fuera del guard: una sub-pestaña sin permiso muestra su estado de
             acceso denegado, pero el chasis del módulo sigue en pie (T-008). */}
         <main className="flex min-w-0 flex-col gap-[22px] px-9 py-7">
-          <OpsSectionAccess>{children}</OpsSectionAccess>
+          {/* La campaña activa envuelve a las sub-pestañas, no a cada vista: es el alcance del
+              módulo entero, así que elegirla una vez vale para todas (T-022). El Suspense lo exige
+              `useSearchParams`, que es de donde el proveedor lee la elección: el fallback es el
+              mismo spinner que ya usaba la sub-pestaña de Agentes por el mismo motivo. */}
+          <Suspense fallback={<Spinner />}>
+            <OpsCampaignProvider>
+              <OpsCampaignSelector />
+              <OpsSectionAccess>{children}</OpsSectionAccess>
+            </OpsCampaignProvider>
+          </Suspense>
         </main>
       </div>
     </OpsDataProvider>

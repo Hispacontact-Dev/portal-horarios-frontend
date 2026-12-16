@@ -58,3 +58,28 @@ export function opsSectionByKey(key: OpsSectionKey): OpsSection {
   if (!found) throw new Error(`Sub-pestaña desconocida del módulo de operación: ${key}`);
   return found;
 }
+
+/**
+ * Si la sub-pestaña trabaja sobre una campaña elegida (T-022).
+ *
+ * `mi-horario` es la única que no: es el portal del agente, que consulta lo suyo con
+ * `GET /mi-horario` —el backend resuelve su campaña por la sesión— y nunca elige ninguna. De acá
+ * sale si el selector del módulo se muestra y si hace falta pedir el catálogo de campañas; al rol
+ * `agente` `GET /campanas` le contesta 403 (`require_ops_read`), así que pedirlo ahí sería pedir
+ * un error.
+ */
+export function sectionUsesCampaign(key: OpsSectionKey): boolean {
+  return key !== "mi-horario";
+}
+
+/**
+ * La sub-pestaña a la que pertenece una ruta, o `null` si no es de ninguna.
+ *
+ * `null` es el caso de la base del módulo (`/operacion`), que no tiene pantalla propia: redirige a
+ * la primera sub-pestaña. Sin sección no hay campaña que resolver.
+ */
+export function opsSectionOfPath(pathname: string): OpsSection | null {
+  return (
+    OPS_SECTIONS.find((it) => pathname === it.path || pathname.startsWith(`${it.path}/`)) ?? null
+  );
+}

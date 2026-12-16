@@ -41,7 +41,7 @@ desde `@ops/pages`.
 | `hooks/` | Hooks del módulo, sobre `useAsyncResource` / `useAsyncAction` | Estado global |
 | `mocks/` | Las fixtures y el mock de las rutas, detrás de `NEXT_PUBLIC_OPS_MOCKS` | Datos de ejemplo fuera de acá: ningún componente ni servicio los conoce |
 | `pages/` | Vistas de página, una por sub-pestaña | `export default` de ruta (eso es de `src/app/`) |
-| `store/` | Reducers del módulo con `useReducer` (p. ej. el borrador de la grilla) | Redux, Zustand, Jotai: **ninguna librería de estado** (AGENTS.md) |
+| `store/` | Estado del módulo con `useReducer` y contexto: la caché de datos (T-007), el borrador de la grilla y la campaña activa (T-022) | Redux, Zustand, Jotai: **ninguna librería de estado** (AGENTS.md) |
 | `theme/` | La paleta de actividades, el cálculo de contraste y el estilo de cada celda | Un hex escrito en cualquier otro lado del módulo |
 | `types/` | Esquemas de `zod` + el tipo derivado de cada uno; reflejan el contrato del backend | Tipos moldeados para que la UI compile; un tipo declarado aparte de su esquema |
 | `utils/` | Utilidades puras (rutas del módulo, matriz de permisos, feature flag, formato) | Lógica de cobertura → `engine/` |
@@ -157,6 +157,31 @@ actividades de otra campaña. Son datos de referencia —nombre, color, `counts_
 información de personas, y acotarlo exigía sacar `check_campaign_scope` de `ops_program_service`
 para no cerrar un ciclo de imports. La restricción por campaña sigue intacta donde importa, que es
 `GET /programacion` y `GET /mi-horario`.
+
+## La campaña activa (T-022)
+
+El módulo entero trabaja sobre una campaña, así que se elige **una vez** en la cabecera y no una vez
+por pantalla. Antes cada vista tenía la suya —Agentes la leía de la URL, Programación la guardaba en
+un `useState` local—, y cambiarla en una no significaba nada en la otra.
+
+| Pieza | Dónde | Qué hace |
+|---|---|---|
+| El proveedor | `store/OpsCampaignProvider.tsx` | Lee `?campana`, la resuelve contra el catálogo y la expone con `useOpsCampaign()`. Montado en el layout, envolviendo las sub-pestañas |
+| El selector | `components/layout/OpsCampaignSelector.tsx` | El combo de la cabecera, con los estados reales del catálogo (carga, error con reintento, sin campañas). No decide nada |
+| El alcance | `utils/sections.ts` | `sectionUsesCampaign` y `opsSectionOfPath`: qué sub-pestaña trabaja sobre una campaña |
+
+Tres cosas que se decidieron acá:
+
+- **La URL es la única persistencia.** Lo único que este frontend guarda por su cuenta es la sesión
+  (AGENTS.md) y el backend no expone preferencias de usuario, así que "persistir la elección por
+  usuario" se cumple con `?campana=<id>`: recargar la conserva y el enlace es compartible. Recordarla
+  entre visitas, sin query en la URL, queda pendiente de un endpoint que no existe.
+- **Al cambiar de campaña se sueltan los filtros dependientes.** Hoy es uno: la actividad pertenece a
+  una campaña, así que la elegida no existe en la siguiente. La lista vive en el proveedor
+  (`CAMPAIGN_DEPENDENT_PARAMS`) para que una sub-pestaña nueva no tenga que acordarse de limpiar.
+- **`mi-horario` queda afuera**, y con él el rol `agente`: el portal del agente no elige campaña —la
+  suya sale de `/mi-horario`— y `GET /campanas` le contesta 403, así que ahí ni se pide el catálogo
+  ni se muestra el selector.
 
 ## Modelo de datos (`types/`)
 

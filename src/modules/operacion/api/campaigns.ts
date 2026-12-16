@@ -1,8 +1,9 @@
 // Campañas: el catálogo del que cuelga todo lo demás del módulo. Sin campaña no hay filtro, y sin
 // filtro ninguna sub-pestaña puede pedir datos.
 //
-// Contrato: `backlog/ANEXO-A-T005-CONTRATO-API.md` §4. Ninguno de estos endpoints existe todavía
-// en el backend (C-02), así que hoy responden 404 y la pantalla muestra ese estado real.
+// Contrato: `backlog/ANEXO-A-T005-CONTRATO-API.md` §4. El backend ya expone las tres rutas
+// (`src/api/routes/ops_campaigns.py`, montado en `src/api/router.py`), así que C-02 quedó cerrado;
+// el `PATCH …/disable` y el `…/enable` existen allá pero todavía no tienen quién los llame acá.
 
 import { z } from "zod";
 
