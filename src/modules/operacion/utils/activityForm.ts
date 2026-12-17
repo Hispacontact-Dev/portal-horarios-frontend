@@ -4,6 +4,13 @@
 // Va acá y no en el hook por la misma razón que `agentForm.ts`: son reglas que se prueban con
 // valores, sin montar React ni tocar la red. El hook (`useActivityForm`) les pone estado y envío.
 
+import {
+  colorDistance,
+  meetsContrastFloor,
+  parseHexColor,
+  MIN_TEXT_CONTRAST,
+  SIMILAR_COLOR_DISTANCE,
+} from "../theme/contrast";
 import { ACTIVITY_PALETTE } from "../theme/palette";
 import type { Activity, ActivityCreate, ActivityUpdate } from "../types/activity";
 
@@ -47,6 +54,22 @@ export const EMPTY_ACTIVITY_FORM_VALUES: ActivityFormValues = {
 
 /** La regla de escritura del hex, la misma que `hexColorSchema` aplica antes de salir a la red. */
 const HEX_PATTERN = /^#[0-9a-f]{6}$/i;
+
+/**
+ * El valor que entiende un `<input type="color">`: siempre un `#rrggbb` pintable.
+ *
+ * El control nativo no acepta otra cosa —un hex a medio tipear, o la forma corta `#abc`, le llegan
+ * como negro—, así que mientras el campo de texto va por la mitad el selector muestra el color por
+ * omisión en vez de saltar al negro y de vuelta. **No cambia lo que se guarda:** lo que se guarda
+ * es siempre lo que dice el campo de texto, que es el que valida `validateActivityForm`.
+ *
+ * Vive acá y no en el componente para que la regla del hex completo siga siendo una sola
+ * (`HEX_PATTERN`) y no se duplique en la vista.
+ */
+export function activityColorForPicker(color: string): string {
+  const value = color.trim().toLowerCase();
+  return HEX_PATTERN.test(value) ? value : DEFAULT_ACTIVITY_COLOR;
+}
 
 /**
  * Si dos nombres de actividad son el mismo para el backend.
@@ -197,4 +220,96 @@ const SERVER_MESSAGE_FIELDS: ReadonlyArray<{ field: ActivityFormField; pattern: 
 export function activityFormFieldForServerMessage(message: string): ActivityFormField | null {
   const match = SERVER_MESSAGE_FIELDS.find((it) => it.pattern.test(message));
   return match?.field ?? null;
+}
+
+/**
+ * Lo que conviene mirar antes de guardar, sin impedir guardar (T-025).
+ *
+ * Es una categoría distinta de `ActivityFormErrors`, y la diferencia no es de tono sino de efecto:
+ * un error corta el envío porque el backend lo iba a rechazar igual; una advertencia no, porque el
+ * backend acepta cualquier `#RRGGBB` y el único que puede juzgar si un color de marca vale la pena
+ * es quien configura la campaña. Lo que la tarea pide es que nadie guarde un color ilegible **sin
+ * haberlo visto advertido**, no que no pueda guardarlo.
+ *
+ * Por eso tampoco cuelgan del campo como los errores: van juntas al lado de la vista previa, que es
+ * donde se ve el problema del que hablan.
+ */
+export interface ActivityColorWarning {
+  /** Para la clave de React y para poder distinguirlas sin comparar el texto. */
+  kind: "contrast" | "similar";
+  message: string;
+}
+
+/**
+ * La actividad de la campaña cuyo color más se confunde con el que se está eligiendo.
+ *
+ * Devuelve la **más parecida** y no la primera que cruce el umbral: si hay dos cerca, la que
+ * importa nombrar es la que peor se va a distinguir. Un `color` vacío —los documentos guardados
+ * antes de que el backend validara el formato— no entra en la comparación: en la grilla esa
+ * actividad se pinta con el neutro de respaldo, así que no se confunde con ningún color elegido.
+ *
+ * **No filtra por `is_enabled`**, igual que la comprobación del nombre repetido: una actividad
+ * retirada del catálogo sigue pintada en las celdas que ya se programaron con ella, y ahí la
+ * confusión es la misma.
+ */
+function mostSimilarSibling(
+  color: string,
+  siblings: readonly Activity[],
+  editingId?: string,
+): Activity | undefined {
+  const rgb = parseHexColor(color);
+  if (rgb === null) return undefined;
+
+  let closest: { activity: Activity; distance: number } | undefined;
+  for (const sibling of siblings) {
+    if (sibling.id === editingId) continue;
+    const other = parseHexColor(sibling.color);
+    if (other === null) continue;
+    const distance = colorDistance(rgb, other);
+    if (distance >= SIMILAR_COLOR_DISTANCE) continue;
+    if (closest === undefined || distance < closest.distance) {
+      closest = { activity: sibling, distance };
+    }
+  }
+  return closest?.activity;
+}
+
+/**
+ * Las advertencias del color elegido: que no se lea, y que se confunda con otra actividad.
+ *
+ * Las dos pueden salir a la vez —un gris medio es ilegible y además se parece a cualquier otro
+ * gris— y no se excluyen: son dos problemas distintos de la misma celda.
+ *
+ * Un hex mal escrito no genera ninguna: eso ya es error del campo y lo dice `validateActivityForm`.
+ */
+export function activityColorWarnings(
+  values: ActivityFormValues,
+  { siblings, editingId }: ValidateActivityOptions,
+): ActivityColorWarning[] {
+  const color = values.color.trim();
+
+  // Un hex incompleto o en forma corta (`#abc`) ya es **error** del campo: lo dice `HEX_PATTERN` en
+  // `validateActivityForm`, que exige las seis cifras porque es lo que acepta el backend. Advertir
+  // encima sobre su contraste sería decir dos cosas distintas del mismo problema, y la forma corta
+  // sí parsea, así que sin esta guarda la advertencia saldría igual.
+  if (!HEX_PATTERN.test(color)) return [];
+
+  const warnings: ActivityColorWarning[] = [];
+
+  if (!meetsContrastFloor(color)) {
+    warnings.push({
+      kind: "contrast",
+      message: `Con este color el nombre no llega al contraste mínimo (${MIN_TEXT_CONTRAST}:1) ni en claro ni en oscuro: la celda va a costar de leer en la grilla.`,
+    });
+  }
+
+  const similar = mostSimilarSibling(color, siblings, editingId);
+  if (similar !== undefined) {
+    warnings.push({
+      kind: "similar",
+      message: `Es casi el mismo color que «${similar.name}»: en la grilla las dos actividades se van a confundir.`,
+    });
+  }
+
+  return warnings;
 }

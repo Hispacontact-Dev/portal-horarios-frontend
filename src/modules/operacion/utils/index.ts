@@ -50,6 +50,8 @@ export {
 } from "./activitiesFilters";
 export type { ActivityClientFilters, ActivityStatusFilter } from "./activitiesFilters";
 export {
+  activityColorForPicker,
+  activityColorWarnings,
   activityFormFieldForServerMessage,
   buildActivityCreate,
   buildActivityUpdate,
@@ -61,6 +63,7 @@ export {
   valuesFromActivity,
 } from "./activityForm";
 export type {
+  ActivityColorWarning,
   ActivityFormErrors,
   ActivityFormField,
   ActivityFormValues,

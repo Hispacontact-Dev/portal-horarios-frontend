@@ -12,6 +12,11 @@ export {
   contrastRatioOf,
   textOn,
   darken,
+  MIN_TEXT_CONTRAST,
+  bestTextContrast,
+  meetsContrastFloor,
+  colorDistance,
+  SIMILAR_COLOR_DISTANCE,
 } from "./contrast";
 export type { RgbColor } from "./contrast";
 export {
