@@ -64,6 +64,25 @@ export {
   valuesFromActivity,
 } from "./activityForm";
 export {
+  buildCampaignSlotsUpdate,
+  campaignSlotsFieldForServerMessage,
+  campaignSlotsImpact,
+  campaignSlotsSummary,
+  DEFAULT_CAMPAIGN_SLOTS,
+  hasCampaignSlotsChanges,
+  INVALID_RANGE_MESSAGE,
+  SLOT_MINUTES_OPTIONS,
+  validateCampaignSlotsForm,
+  valuesFromCampaign,
+} from "./campaignSlotsForm";
+export type {
+  CampaignSlotsFormErrors,
+  CampaignSlotsFormField,
+  CampaignSlotsFormValues,
+  CampaignSlotsImpact,
+  CampaignSlotsSummary,
+} from "./campaignSlotsForm";
+export {
   absenceStatusFormFieldForServerMessage,
   buildAbsenceStatusCreate,
   buildAbsenceStatusUpdate,

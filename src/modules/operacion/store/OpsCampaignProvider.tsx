@@ -42,6 +42,14 @@ export interface OpsCampaignContextValue {
   state: AsyncResourceState<Campaign[]>;
   retry: () => void;
   /**
+   * Vuelve a pedir el catálogo esté como esté, para después de guardar una campaña (T-028).
+   *
+   * Es distinto de `retry`, que solo dispara desde el estado de error: acá el catálogo no falló,
+   * quedó viejo. De esto depende que el rango nuevo aparezca en la cabecera y en la programación sin
+   * recargar la página.
+   */
+  refresh: () => void;
+  /**
    * La campaña activa, ya resuelta contra el catálogo. `null` mientras no hay catálogo.
    *
    * Resuelta y no cruda: la elección de la URL puede nombrar una campaña que no está —un enlace
@@ -83,7 +91,7 @@ export function OpsCampaignProvider({ children }: { children: ReactNode }) {
   const isScoped =
     section !== null && sectionUsesCampaign(section.key) && canRead(section.key);
 
-  const { state, retry } = useCampaigns(isScoped);
+  const { state, retry, refresh } = useCampaigns(isScoped);
   const campaigns = state.status === "success" ? state.data : NO_CAMPAIGNS;
 
   const chosenId = searchParams.get(CAMPAIGN_PARAM);
@@ -123,8 +131,8 @@ export function OpsCampaignProvider({ children }: { children: ReactNode }) {
   }, [staleChoice, campaign, setCampaign]);
 
   const value = useMemo<OpsCampaignContextValue>(
-    () => ({ campaigns, state, retry, campaign, setCampaign, isScoped }),
-    [campaigns, state, retry, campaign, setCampaign, isScoped],
+    () => ({ campaigns, state, retry, refresh, campaign, setCampaign, isScoped }),
+    [campaigns, state, retry, refresh, campaign, setCampaign, isScoped],
   );
 
   return <OpsCampaignContext.Provider value={value}>{children}</OpsCampaignContext.Provider>;

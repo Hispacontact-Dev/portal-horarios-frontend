@@ -10,7 +10,7 @@ import { OpsAccessDenied } from "./OpsAccessDenied";
 /**
  * Guard de las sub-pestañas, en un solo lugar (T-008).
  *
- * Va dentro del layout del módulo, así que cubre las nueve sub-pestañas y las que vengan sin tocar
+ * Va dentro del layout del módulo, así que cubre las diez sub-pestañas y las que vengan sin tocar
  * ningún `page.tsx`: la sección sale de la ruta, igual que el menú decide cuál está activa.
  *
  * Es conveniencia de UX, no autoridad —la cookie de sesión es editable por JavaScript y lo que de
