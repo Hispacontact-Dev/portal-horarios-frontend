@@ -39,3 +39,25 @@ export async function updateAbsenceStatus(
     errorCopy: { 409: DUPLICATE_NAME_MESSAGE },
   });
 }
+
+/**
+ * Saca un estado del catálogo, o lo vuelve a poner. Sin cuerpo —la operación la dice la ruta— y
+ * devuelve el estado con su `is_enabled` nuevo. Mismo par que `setActivityEnabled`.
+ *
+ * Va por `PATCH` y no por el `PUT`: `AbsenceStatusUpdate` no admite `is_enabled`, porque retirar un
+ * estado no es editar su configuración.
+ *
+ * **Deshabilitar no limpia nada.** Las franjas ya programadas con este estado siguen en pie: el
+ * backend solo da vuelta la bandera (`ops_catalog_service._set_enabled`). Lo que cambia es que deja
+ * de ofrecerse de acá en adelante, y la leyenda de la grilla lo sigue mostrando marcado como
+ * deshabilitado para que lo ya programado se pueda leer.
+ */
+export async function setAbsenceStatusEnabled(
+  statusId: string,
+  isEnabled: boolean,
+): Promise<AbsenceStatus> {
+  const operation = isEnabled ? "enable" : "disable";
+  return opsFetch(`/estados-programacion/${statusId}/${operation}`, absenceStatusSchema, {
+    method: "PATCH",
+  });
+}

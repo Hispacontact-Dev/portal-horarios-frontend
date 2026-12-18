@@ -52,10 +52,27 @@ function update(statusId: string, body: unknown): AbsenceStatus {
   return replace(absenceStatuses, { ...current, ...input, ...auditOnUpdate() });
 }
 
+// Retirar un estado del catálogo solo da vuelta la bandera: las franjas ya programadas con él no se
+// tocan, igual que en el backend (`ops_catalog_service._set_enabled`). Lo que cambia es que deja de
+// ofrecerse.
+function setEnabled(statusId: string, isEnabled: boolean): AbsenceStatus {
+  const { absenceStatuses } = store();
+  const current = findOr404(absenceStatuses, statusId, NOT_FOUND);
+  if (current.is_enabled === isEnabled) return current;
+
+  return replace(absenceStatuses, { ...current, is_enabled: isEnabled, ...auditOnUpdate() });
+}
+
 export const ABSENCE_STATUS_ROUTES: OpsMockRoute[] = [
   route("GET", /^\/estados-programacion$/, () => store().absenceStatuses),
   route("POST", /^\/estados-programacion$/, (request) => create(request.body)),
   route("PUT", /^\/estados-programacion\/([^/]+)$/, (request) =>
     update(request.params[0], request.body),
+  ),
+  route("PATCH", /^\/estados-programacion\/([^/]+)\/disable$/, (request) =>
+    setEnabled(request.params[0], false),
+  ),
+  route("PATCH", /^\/estados-programacion\/([^/]+)\/enable$/, (request) =>
+    setEnabled(request.params[0], true),
   ),
 ];

@@ -16,6 +16,15 @@ export { useActivityForm } from "./useActivityForm";
 export type { ActivityFormState, UseActivityFormOptions } from "./useActivityForm";
 export { useActivityStatusToggle } from "./useActivityStatusToggle";
 export type { ActivityStatusToggleState } from "./useActivityStatusToggle";
+export { useAbsenceStatuses } from "./useAbsenceStatuses";
+export type { AbsenceStatusesState } from "./useAbsenceStatuses";
+export { useAbsenceStatusForm } from "./useAbsenceStatusForm";
+export type {
+  AbsenceStatusFormState,
+  UseAbsenceStatusFormOptions,
+} from "./useAbsenceStatusForm";
+export { useAbsenceStatusToggle } from "./useAbsenceStatusToggle";
+export type { AbsenceStatusToggleState } from "./useAbsenceStatusToggle";
 export { useAgentForm } from "./useAgentForm";
 export type { AgentFormConfirmation, AgentFormState, UseAgentFormOptions } from "./useAgentForm";
 export { useAgentActivityImpact, IMPACT_WEEKS_AHEAD } from "./useAgentActivityImpact";
