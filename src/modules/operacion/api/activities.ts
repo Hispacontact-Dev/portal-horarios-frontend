@@ -6,10 +6,22 @@
 
 import { z } from "zod";
 
-import { activitySchema, type Activity, type ActivityCreate, type ActivityUpdate } from "../types/activity";
-import { opsFetch } from "./client";
+import {
+  activityOrderSchema,
+  activitySchema,
+  type Activity,
+  type ActivityCreate,
+  type ActivityUpdate,
+} from "../types/activity";
+import { opsFetch, parseOpsPayload } from "./client";
 
 const DUPLICATE_NAME_MESSAGE = "Ya existe una actividad con ese nombre en la campaña";
+const ORDER_PATH = "/campanas/{campaign_id}/actividades/orden";
+// El 422 del reorden no es un campo mal escrito: es una lista que no describe el catálogo completo
+// (falta alguna, sobra alguna o hay una repetida). El backend detalla cuál en `detail`, que
+// `detailMessage()` aplana; este copy es el respaldo cuando no viene nada legible.
+const ORDER_MISMATCH_MESSAGE =
+  "El orden que se intentó guardar no coincide con las actividades de la campaña";
 
 export async function listActivities(campaignId: string, signal?: AbortSignal): Promise<Activity[]> {
   return opsFetch(`/campanas/${campaignId}/actividades`, z.array(activitySchema), { signal });
@@ -61,4 +73,34 @@ export async function setActivityEnabled(
     activitySchema,
     { method: "PATCH" },
   );
+}
+
+/**
+ * Guarda el orden del catálogo de una campaña (T-026). La posición de cada id **es** su
+ * `sort_order`: el backend numera 0, 1, 2… y devuelve el catálogo entero ya reordenado.
+ *
+ * **La lista tiene que traer todas las actividades de la campaña**, deshabilitadas incluidas, o el
+ * backend contesta 422 diciendo cuáles faltan, sobran o se repiten. Por eso quien llama ordena
+ * sobre el catálogo completo y no sobre una vista filtrada: un subconjunto no describe un orden.
+ *
+ * Es una operación propia y no `sort_order` dentro del `PUT` porque reordenar toca varias
+ * actividades a la vez: un `PUT` por fila dejaría el catálogo a medio ordenar si una falla. Acá el
+ * backend lo aplica en una sola transacción, todo o nada.
+ *
+ * Devuelve el catálogo completo —y no `204`— para poder confirmar el resultado sin una lectura
+ * extra, y para tener contra qué volver si el optimismo de la pantalla no coincide.
+ */
+export async function reorderActivities(
+  campaignId: string,
+  activityIds: readonly string[],
+): Promise<Activity[]> {
+  // Se valida antes de salir a la red: una lista vacía es un error de quien llama, no del backend,
+  // y conviene que se vea con el campo señalado en vez de volver como un 422 genérico.
+  const payload = parseOpsPayload(activityOrderSchema, { activity_ids: activityIds }, ORDER_PATH);
+
+  return opsFetch(`/campanas/${campaignId}/actividades/orden`, z.array(activitySchema), {
+    method: "PATCH",
+    body: payload,
+    errorCopy: { 422: ORDER_MISMATCH_MESSAGE },
+  });
 }

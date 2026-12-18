@@ -21,6 +21,7 @@ import { OpsSkeleton } from "../components/shared/OpsSkeleton";
 import { useAbsenceStatuses } from "../hooks/useAbsenceStatuses";
 import { useActivitiesFilters, type ActivitiesFiltersState } from "../hooks/useActivitiesFilters";
 import { useAgents } from "../hooks/useAgents";
+import { useActivityReorder } from "../hooks/useActivityReorder";
 import { useCampaignActivities } from "../hooks/useCampaignActivities";
 import { useOpsPermissions } from "../hooks/useOpsPermissions";
 import { useOpsCampaign } from "../store/OpsCampaignProvider";
@@ -31,7 +32,7 @@ import type { Campaign } from "../types/campaign";
 import {
   countAgentsByActivity,
   filterActivities,
-  sortActivitiesByName,
+  sortActivitiesByOrder,
   type ActivityStatusFilter,
 } from "../utils/activitiesFilters";
 import { opsSectionByKey } from "../utils/sections";
@@ -39,9 +40,8 @@ import { opsSectionByKey } from "../utils/sections";
 /**
  * El catálogo de actividades de la campaña activa: consultarlo (T-023) y mantenerlo (T-024).
  *
- * El selector de color es T-025 y el orden configurable T-026 —que es también quien tiene que traer
- * el campo de orden, porque hoy ni el contrato ni el backend lo tienen, así que esta tabla sale
- * alfabética y sin columna de orden.
+ * El selector de color es T-025 y el orden configurable es T-026: la tabla sale en el `sort_order`
+ * que configuró Planeación y las asas para cambiarlo viven en la primera columna.
  *
  * El reparto del trabajo no es una preferencia: `GET /campanas/{id}/actividades` devuelve el
  * catálogo entero de la campaña, deshabilitadas incluidas y sin parámetros, así que el estado y la
@@ -119,11 +119,20 @@ function ActivitiesPanel({
 
   const agentCounts = useMemo(() => countAgentsByActivity(agents), [agents]);
 
+  // El orden se guarda sobre el catálogo **completo** de la campaña: `PATCH …/actividades/orden`
+  // exige todas las actividades y una lista recortada vuelve como 422. Por eso el hook recibe
+  // `activities` y no `rows`, y por eso reordenar se apaga cuando hay filtros puestos: lo que se ve
+  // no es el catálogo entero, así que arrastrar una fila no describiría un orden completo.
+  const reorder = useActivityReorder(campaign.id, activities);
+  const canReorder = canWrite && !filters.hasFilters;
+
   // Primero el filtro y después el orden: ordenar copia el arreglo, así que hacerlo sobre lo ya
-  // recortado es menos trabajo y da el mismo resultado.
+  // recortado es menos trabajo y da el mismo resultado. Se filtra sobre `reorder.activities` —y no
+  // sobre el catálogo de la caché— para que el movimiento se vea apenas se suelta la fila, sin
+  // esperar a que conteste el backend.
   const rows = useMemo(
-    () => sortActivitiesByName(filterActivities(activities, filters.clientFilters)),
-    [activities, filters.clientFilters],
+    () => sortActivitiesByOrder(filterActivities(reorder.activities, filters.clientFilters)),
+    [reorder.activities, filters.clientFilters],
   );
 
   // El catálogo llegó y la campaña no tiene ninguna configurada. No es lo mismo que el vacío por
@@ -187,7 +196,8 @@ function ActivitiesPanel({
           </h2>
           <p className="text-[12px] text-[var(--neutral-700)]">
             Las actividades se configuran por campaña. La muestra de color es la que después se ve en
-            la grilla de programación.
+            la grilla de programación, y el orden de esta tabla es el que usa la leyenda de la
+            grilla.
           </p>
         </header>
 
@@ -204,15 +214,55 @@ function ActivitiesPanel({
             {rows.length === 0 ? (
               <EmptyState message={buildFilteredEmptyMessage(filters.filters)} />
             ) : (
-              <ActivitiesTable
-                rows={rows}
-                agentCounts={agentCounts}
-                countsLoading={agentsState.status === "loading"}
-                countsFailed={agentsState.status === "error"}
-                {...(canWrite
-                  ? { onEdit: setEditing, onToggleStatus: setTogglingStatus }
-                  : {})}
-              />
+              <>
+                {/* El aviso va arriba de la tabla y no reemplaza nada: el orden ya volvió al que
+                    estaba, así que lo que hay que contar es que el guardado no quedó, con la tabla
+                    todavía a la vista. */}
+                {reorder.error !== null && (
+                  <div
+                    role="alert"
+                    className="mb-3 flex items-start justify-between gap-3 rounded border border-[var(--divider)] bg-[var(--accent-100)] px-3 py-2"
+                  >
+                    <p className="text-[12px] text-[var(--text)]">
+                      No se pudo guardar el orden: {reorder.error.message}. La tabla volvió al orden
+                      anterior.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={reorder.dismissError}
+                      className="shrink-0 text-[12px] font-medium text-[var(--accent-700)] hover:underline"
+                    >
+                      Entendido
+                    </button>
+                  </div>
+                )}
+
+                {/* Se dice solo a quien podría reordenar y hoy no puede: con el catálogo recortado
+                    por un filtro, mover una fila no describe un orden completo. */}
+                {canWrite && filters.hasFilters && (
+                  <p className="mb-3 text-[12px] text-[var(--neutral-700)]">
+                    Para cambiar el orden, limpiá los filtros: el orden vale para todas las
+                    actividades de la campaña.
+                  </p>
+                )}
+
+                <ActivitiesTable
+                  rows={rows}
+                  agentCounts={agentCounts}
+                  countsLoading={agentsState.status === "loading"}
+                  countsFailed={agentsState.status === "error"}
+                  {...(canWrite
+                    ? { onEdit: setEditing, onToggleStatus: setTogglingStatus }
+                    : {})}
+                  {...(canReorder
+                    ? {
+                        onMove: reorder.move,
+                        onDropOn: reorder.moveTo,
+                        isReordering: reorder.isSubmitting,
+                      }
+                    : {})}
+                />
+              </>
             )}
           </>
         )}

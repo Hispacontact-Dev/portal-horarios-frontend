@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -36,6 +36,7 @@ import { useOpsCampaign } from "../store/OpsCampaignProvider";
 import type { CoverageTable } from "../types/coverage";
 import type { Weekday } from "../types/primitives";
 import type { WeekPublicationState } from "../types/publication";
+import { sortActivitiesByOrder } from "../utils/activitiesFilters";
 import { opsSectionByKey } from "../utils/sections";
 
 // El mismo rango que `/horarios` del portal de Junta. El backend no publica límites de navegación
@@ -185,6 +186,9 @@ function WeekPanel({ campaignId, weekStart }: WeekPanelProps) {
     loaded,
   );
   const { activities } = useCampaignActivities(campaignId);
+  // Ordenado una vez acá y no dentro de la leyenda: igual que `ActivitiesTable`, el componente
+  // recibe la lista como la va a pintar y no decide el orden.
+  const legendActivities = useMemo(() => sortActivitiesByOrder(activities), [activities]);
   // El catálogo de estados no depende de la campaña ni de la semana, así que se pide una vez y sin
   // caché: es la misma lectura que hace la pantalla del agente. Un catálogo que no cargó deja la
   // leyenda sin su grupo de estados, no la pantalla sin programación.
@@ -406,7 +410,14 @@ function WeekPanel({ campaignId, weekStart }: WeekPanelProps) {
         )}
       </section>
 
-      {week !== null && <ProgramCellLegend activities={activities} statuses={statuses} />}
+      {/* La leyenda sale en el orden que Planeación configuró en el catálogo (T-026), y no en el que
+          vino la respuesta, que cambia entre pedidos.
+          La paleta (T-057) y la tabla de cobertura (T-073) todavía no existen; cuando se construyan
+          tienen que leer el mismo `sort_order`, porque `engine/coverage.ts` hoy no ordena sus filas
+          por él: solo filtra las que suman. */}
+      {week !== null && (
+        <ProgramCellLegend activities={legendActivities} statuses={statuses} />
+      )}
 
       {coverage !== null && date !== null && (
         <CoverageBlock campaignId={campaignId} date={date} computed={coverage} />
