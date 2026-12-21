@@ -1,26 +1,44 @@
 "use client";
 
-import { useId } from "react";
+import { useEffect, useId } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { ErrorState } from "@/components/ui/ErrorState";
 
 import { useActivityStatusToggle } from "../../hooks/useActivityStatusToggle";
+import { useActivityUsage } from "../../hooks/useActivityUsage";
 import type { Activity } from "../../types/activity";
+import { ActivityUsageNotice } from "./ActivityUsageNotice";
 
 /**
- * Lo que cambia al retirar una actividad del catálogo, o al volver a ofrecerla (T-024).
+ * Lo que cambia al retirar una actividad del catálogo, o al volver a ofrecerla (T-024), con lo que
+ * esa actividad ya tiene programado (T-029, punto 2 del desglose).
  *
  * **La confirmación existe porque la acción no se ve donde se pulsa**: lo que cambia está en la
  * grilla de programación y en la paleta, no en esta tabla. Confirman los dos sentidos, porque
  * volver a ofrecer una actividad también cambia lo que Planeación va a encontrar al programar.
  *
+ * **Desactivar no se bloquea nunca.** El primer punto de T-029 es justamente que una actividad en
+ * uso se inactive en vez de eliminarse: inactivar *es* la salida sin pérdida, así que negarla no
+ * tendría a dónde mandar a nadie. Lo que sí hace falta es que el número esté a la vista antes, y por
+ * eso el botón espera a que la revisión termine.
+ *
  * El hook de la escritura vive acá adentro a propósito: el `Modal` no renderiza nada cerrado, así
  * que cerrar y volver a abrir deja el error de un intento anterior atrás, sin tener que limpiarlo.
+ * La revisión de la programación aprovecha lo mismo: se dispara al montar y no hay nada que limpiar
+ * al cerrar.
  */
 interface ActivityStatusConfirmationProps {
   campaignId: string;
   activity: Activity;
+  /**
+   * Cuántos agentes activos la tienen habilitada, o `null` si no se pudo afirmar.
+   *
+   * Llega derivado de la vista y no se pide acá: es el mismo cruce del maestro con
+   * `allowed_activity_ids` que ya alimenta la columna de la tabla, y pedirlo de nuevo sería una
+   * segunda lectura de lo mismo cada vez que se abre el diálogo.
+   */
+  enabledAgents: number | null;
   /** Se llama con la actividad que contestó el backend, ya con su `is_enabled` nuevo. */
   onToggled: (activity: Activity) => void;
   onCancel: () => void;
@@ -29,12 +47,22 @@ interface ActivityStatusConfirmationProps {
 export function ActivityStatusConfirmation({
   campaignId,
   activity,
+  enabledAgents,
   onToggled,
   onCancel,
 }: ActivityStatusConfirmationProps) {
   const titleId = useId();
   const { isSubmitting, error, toggle } = useActivityStatusToggle(campaignId, activity, onToggled);
   const isDisabling = activity.is_enabled;
+
+  // Solo al retirarla del catálogo: volver a ofrecerla no deja ninguna celda apuntando a algo que
+  // dejó de estar, así que no hay nada que contar antes de confirmar.
+  const { isChecking, usage, check } = useActivityUsage(campaignId);
+  useEffect(() => {
+    if (isDisabling) void check(activity.id);
+    // Una vez, al abrir: el diálogo se monta por actividad y `check` cancela lo anterior si cambia.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activity.id, isDisabling]);
 
   return (
     <div
@@ -68,6 +96,15 @@ export function ActivityStatusConfirmation({
                 Sigue en el catálogo, con el filtro &quot;Inactivas&quot;, y se puede volver a
                 activar cuando haga falta.
               </p>
+
+              {/* Cuánto hay en juego, que es lo que el aviso de T-029 viene a poner a la vista. */}
+              <div className="border-t border-[var(--divider)] pt-3">
+                <ActivityUsageNotice
+                  isChecking={isChecking}
+                  usage={usage}
+                  enabledAgents={enabledAgents}
+                />
+              </div>
             </>
           ) : (
             <>
@@ -86,7 +123,9 @@ export function ActivityStatusConfirmation({
           <Button type="button" variant="secondary" onClick={onCancel} disabled={isSubmitting}>
             Volver
           </Button>
-          <Button type="button" onClick={toggle} disabled={isSubmitting}>
+          {/* Espera la revisión: desactivar sin haber visto el número sería el aviso que T-029 pide,
+              puesto donde no llega a leerse. No la bloquea, la demora. */}
+          <Button type="button" onClick={toggle} disabled={isSubmitting || isChecking}>
             {isSubmitting
               ? isDisabling
                 ? "Desactivando…"

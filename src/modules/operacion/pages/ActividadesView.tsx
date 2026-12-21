@@ -289,6 +289,14 @@ function ActivitiesPanel({
           <ActivityStatusConfirmation
             campaignId={campaign.id}
             activity={togglingStatus}
+            // `null` mientras el maestro viaja o si falló: un cero ahí diría "ningún agente la tiene
+            // habilitada", que es una afirmación que todavía no se puede hacer. Mismo criterio que
+            // la columna de la tabla.
+            enabledAgents={
+              agentsState.status === "loading" || agentsState.status === "error"
+                ? null
+                : (agentCounts[togglingStatus.id] ?? 0)
+            }
             onToggled={handleToggled}
             onCancel={() => setTogglingStatus(null)}
           />

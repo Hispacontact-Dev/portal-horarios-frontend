@@ -13,7 +13,11 @@ export type { AgentsFilters, AgentsFiltersState } from "./useAgentsFilters";
 export { useActivitiesFilters } from "./useActivitiesFilters";
 export type { ActivitiesFilters, ActivitiesFiltersState } from "./useActivitiesFilters";
 export { useActivityForm } from "./useActivityForm";
-export type { ActivityFormState, UseActivityFormOptions } from "./useActivityForm";
+export type {
+  ActivityFormConfirmation,
+  ActivityFormState,
+  UseActivityFormOptions,
+} from "./useActivityForm";
 export { useActivityReorder } from "./useActivityReorder";
 export type { ActivityReorderState } from "./useActivityReorder";
 export { useCampaignSlotsForm } from "./useCampaignSlotsForm";
@@ -32,6 +36,8 @@ export type { AbsenceStatusToggleState } from "./useAbsenceStatusToggle";
 export { useAgentForm } from "./useAgentForm";
 export type { AgentFormConfirmation, AgentFormState, UseAgentFormOptions } from "./useAgentForm";
 export { useAgentActivityImpact, IMPACT_WEEKS_AHEAD } from "./useAgentActivityImpact";
+export { useActivityUsage } from "./useActivityUsage";
+export type { ActivityUsage, ActivityUsageState } from "./useActivityUsage";
 export type { AgentActivityImpact, AgentActivityImpactState } from "./useAgentActivityImpact";
 export { useAgentStatusToggle, nextAgentStatus } from "./useAgentStatusToggle";
 export type { AgentStatusToggleState } from "./useAgentStatusToggle";
