@@ -56,3 +56,5 @@ export { useAgentBulkFile } from "./useAgentBulkFile";
 export type { AgentBulkFileState, UseAgentBulkFileOptions } from "./useAgentBulkFile";
 export { useAgentBulkSubmit, AGENT_BULK_BATCH_SIZE } from "./useAgentBulkSubmit";
 export type { AgentBulkSubmitState } from "./useAgentBulkSubmit";
+export { useActivityClone } from "./useActivityClone";
+export type { ActivityCloneOutcome, ActivityCloneState, CloneSource } from "./useActivityClone";

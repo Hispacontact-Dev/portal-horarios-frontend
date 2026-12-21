@@ -1,10 +1,17 @@
-// Mock de `/campanas/{id}/actividades`. Contrato: `backlog/ANEXO-A-T005-CONTRATO-API.md` §4.
+// Mock de `/campanas/{id}/actividades` y de `/plantilla-actividades`. Contrato:
+// `backlog/ANEXO-A-T005-CONTRATO-API.md` §4.
 
+import { z } from "zod";
+
+import { sameActivityName } from "../../utils/activityForm";
 import {
+  activityBulkRowSchema,
   activityCreateSchema,
   activityOrderSchema,
   activityUpdateSchema,
   type Activity,
+  type ActivityBulkResult,
+  type ActivityTemplateRow,
 } from "../../types/activity";
 import { mockError, parseMockBody, route, type OpsMockRoute } from "../http";
 import {
@@ -24,6 +31,79 @@ const NOT_FOUND = "La actividad no existe";
 // e `InvalidActivityOrderError`): un error probado contra el mock tiene que leerse igual contra el
 // backend real, que es el motivo de que esta carpeta exista.
 const CAMPAIGN_NOT_FOUND = "No existe una campaña con ese id";
+
+/**
+ * La plantilla inicial del producto, copiada de `ops_catalog_service._ACTIVITY_TEMPLATE`.
+ *
+ * Es una fixture y por eso vive acá: el backend es el dueño de esta lista y la expone por
+ * `GET /plantilla-actividades`. Si allá cambia, acá queda vieja —es el riesgo de todo mock— y lo que
+ * lo delata es la vista previa mostrando otra cosa que el backend real.
+ */
+const ACTIVITY_TEMPLATE: readonly (readonly [string, string])[] = [
+  ["WhatsApp", "#16a34a"],
+  ["Teléfono", "#2563eb"],
+  ["Salientes", "#0ea5e9"],
+  ["Envíos", "#f59e0b"],
+  ["Pagos", "#a855f7"],
+  ["Santos/Trello", "#ef4444"],
+  ["Odoo", "#db2777"],
+  ["Etiquetas/Otros", "#64748b"],
+];
+
+/** La plantilla numerada de corrido, como la devuelve `get_activity_template`. */
+function activityTemplate(): ActivityTemplateRow[] {
+  return ACTIVITY_TEMPLATE.map(([name, color], sort_order) => ({
+    name,
+    color,
+    counts_for_coverage: true,
+    sort_order,
+  }));
+}
+
+/**
+ * Alta en lote del catálogo de una campaña (T-030): da de alta fila por fila, **sin todo o nada**.
+ *
+ * Replica el reparto del backend (`bulk_create_activities`): la campaña se valida **una vez y antes
+ * que las filas** —una campaña que no sirve es el problema del lote entero y vuelve como 422—, y a
+ * partir de ahí cada fila se valida con las mismas reglas del alta individual. El nombre repetido
+ * —contra lo guardado o contra otra fila del mismo lote, porque las creadas se van sumando al
+ * catálogo— sale en `skipped` con 200 y no voltea el resto.
+ */
+function bulkCreate(campaignId: string, body: unknown): ActivityBulkResult {
+  const { rows } = parseMockBody(z.object({ rows: z.array(activityBulkRowSchema) }), body);
+  requireUsableCampaign(campaignId);
+
+  const { activities } = store();
+  const created: Activity[] = [];
+  const skipped: ActivityBulkResult["skipped"] = [];
+
+  for (const row of rows) {
+    const name = row.name.trim();
+    // La misma regla que el índice único del backend, tomada de donde ya está declarada en vez de
+    // escribirla por tercera vez: insensible a mayúsculas y sensible a tildes.
+    if (activitiesOf(campaignId).some((it) => sameActivityName(it.name, name))) {
+      skipped.push({ row_number: row.row_number, reason: DUPLICATE_NAME });
+      continue;
+    }
+
+    // Queda numerada a continuación del catálogo y en el orden en que viajó, igual que el alta
+    // individual: la fila no manda `sort_order` y lo pone quien guarda.
+    const entry: Activity = {
+      id: nextId("act"),
+      campaign_id: campaignId,
+      name,
+      color: row.color,
+      counts_for_coverage: row.counts_for_coverage,
+      sort_order: nextSortOrder(campaignId),
+      is_enabled: true,
+      ...auditOnCreate(),
+    };
+    activities.push(entry);
+    created.push(entry);
+  }
+
+  return { created, skipped };
+}
 
 // La actividad existe dentro de su campaña, así que lo primero es que la campaña de la ruta sirva:
 // pedir las actividades de una campaña inventada es un 422, no una lista vacía.
@@ -148,6 +228,9 @@ function setEnabled(campaignId: string, activityId: string, isEnabled: boolean):
 }
 
 export const ACTIVITY_ROUTES: OpsMockRoute[] = [
+  // No cuelga de `/campanas`: la plantilla todavía no pertenece a ninguna, y por eso sus filas van
+  // sin `id` y sin `campaign_id`.
+  route("GET", /^\/plantilla-actividades$/, () => activityTemplate()),
   // Sale ordenado por `sort_order` y desempata por nombre, igual que el backend
   // (`list_activities` con `sort_keys`): el orden del catálogo es del backend, no de quien pinta.
   route("GET", /^\/campanas\/([^/]+)\/actividades$/, (request) =>
@@ -157,6 +240,10 @@ export const ACTIVITY_ROUTES: OpsMockRoute[] = [
   ),
   route("POST", /^\/campanas\/([^/]+)\/actividades$/, (request) =>
     create(request.params[0], request.body),
+  ),
+  // El lote de T-030: no choca con el alta de arriba, que cierra el patrón en `actividades$`.
+  route("POST", /^\/campanas\/([^/]+)\/actividades\/carga-masiva$/, (request) =>
+    bulkCreate(request.params[0], request.body),
   ),
   // Antes que cualquier ruta que capture un id, igual que en el backend: `/orden` no es el id de
   // una actividad, y `mocks/resolve.ts` se queda con el primer patrón que coincide.

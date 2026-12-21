@@ -154,3 +154,14 @@ export type {
   AgentBulkFailureOrigin,
   AgentBulkFailuresInput,
 } from "./agentBulkFailures";
+export {
+  buildClonePlan,
+  candidatesFromCampaign,
+  candidatesFromTemplate,
+} from "./activityClone";
+export type {
+  CloneCandidate,
+  CloneOmission,
+  CloneOmissionReason,
+  ClonePlan,
+} from "./activityClone";
