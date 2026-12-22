@@ -67,3 +67,8 @@ export type {
 } from "./useShiftTemplatesFilters";
 export { useShiftTemplateToggle } from "./useShiftTemplateToggle";
 export type { ShiftTemplateToggleState } from "./useShiftTemplateToggle";
+export { useShiftTemplateForm } from "./useShiftTemplateForm";
+export type {
+  ShiftTemplateFormState,
+  UseShiftTemplateFormOptions,
+} from "./useShiftTemplateForm";
