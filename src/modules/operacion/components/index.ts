@@ -28,3 +28,6 @@ export { WeekSelector } from "./shared/WeekSelector";
 export { WeekStateBadge } from "./shared/WeekStateBadge";
 export { ProgramCellLegend } from "./program/ProgramCellLegend";
 export { AgentBulkReview } from "./agents/AgentBulkReview";
+export { ShiftTemplatesFilters } from "./shifts/ShiftTemplatesFilters";
+export { ShiftTemplatesTable } from "./shifts/ShiftTemplatesTable";
+export { ShiftTemplateStatusConfirmation } from "./shifts/ShiftTemplateStatusConfirmation";
