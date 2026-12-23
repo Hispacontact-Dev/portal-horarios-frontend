@@ -20,18 +20,26 @@ import {
  * **La duración no es un campo, es una resta**: sale de `start` y `end` en el cliente, porque
  * guardarla junto a su origen serían dos fuentes de verdad (`types/shift.ts`).
  *
- * **No hay columna de "cuántos agentes lo usan"**, y no es un olvido. El contrato no trae el conteo,
- * y a diferencia de las actividades —donde sale de cruzar `allowed_activity_ids`, que es una
- * relación realmente guardada— el turno asignado se guarda por agente-día con horas literales, sin
- * referencia a la plantilla. Contarlo por coincidencia de horario sería una inferencia, no un dato:
- * el ítem del desglose de T-031 necesita primero ese campo en `ShiftTemplateOut`.
+ * **La columna de agentes es un dato del servidor, no una inferencia** (T-034). `agents_using` lo
+ * cuenta el backend cruzando el `template_id` de cada agente-día; acá no se podría deducir, porque
+ * la asignación guarda horas literales y dos plantillas distintas pueden ser las dos 07:00–15:00.
+ * Son agentes distintos y de hoy en adelante: lo dice una vez el panel que envuelve la tabla, que es
+ * donde va lo que vale para todas las filas.
  *
- * **Tampoco hay columna de campaña**: la plantilla no tiene `campaign_id` y vale para todas.
+ * **No hay columna de campaña**: el frontend todavía no expone el `campaign_id` de la plantilla, que
+ * el backend estrenó con T-032.
  */
 interface ShiftTemplatesTableProps {
   rows: readonly ShiftTemplate[];
   /** Pide sacar de circulación una plantilla, o reponerla. Sin esto, la fila no ofrece acciones. */
   onToggleStatus?: (template: ShiftTemplate) => void;
+  /**
+   * Pide duplicar una plantilla (T-034). Sin esto, la fila no ofrece la acción.
+   *
+   * Se ofrece también en las inactivas: duplicar no la repone —la copia nace activa y aparte—, y una
+   * plantilla retirada es justo de donde conviene partir para rehacerla con otra jornada.
+   */
+  onDuplicate?: (template: ShiftTemplate) => void;
 }
 
 const MUTED_CELL = "text-[12px] text-[var(--neutral-700)]";
@@ -66,10 +74,27 @@ function DurationCell({ template }: { template: ShiftTemplate }) {
   return <span>{formatShiftDuration(minutes)}</span>;
 }
 
-export function ShiftTemplatesTable({ rows, onToggleStatus }: ShiftTemplatesTableProps) {
+/**
+ * El conteo de uso escrito entero, para el `title` de la celda.
+ *
+ * Mismo criterio que el diálogo de desactivar: la ventana ("de hoy en adelante") es parte del dato,
+ * no una aclaración opcional, porque el cero no distingue "no lo usa nadie" de "no hay asignaciones
+ * contables" (ver `agents_using` en `types/shift.ts`).
+ */
+function agentsUsingLabel(agentsUsing: number): string {
+  if (agentsUsing === 0) return "Ningún agente lo tiene asignado de hoy en adelante";
+  if (agentsUsing === 1) return "1 agente lo tiene asignado de hoy en adelante";
+  return `${agentsUsing} agentes lo tienen asignado de hoy en adelante`;
+}
+
+export function ShiftTemplatesTable({
+  rows,
+  onToggleStatus,
+  onDuplicate,
+}: ShiftTemplatesTableProps) {
   // Sin permiso de escritura la columna entera no existe, en vez de quedar vacía: una columna de
   // encabezado sin celdas debajo promete acciones que no hay (matriz de T-008).
-  const hasActions = onToggleStatus !== undefined;
+  const hasActions = onToggleStatus !== undefined || onDuplicate !== undefined;
 
   return (
     <Table>
@@ -80,8 +105,9 @@ export function ShiftTemplatesTable({ rows, onToggleStatus }: ShiftTemplatesTabl
           <Th>Salida</Th>
           <Th>Duración</Th>
           <Th>Días de programación</Th>
+          <Th className="w-[90px] text-right">Agentes</Th>
           <Th>Disponibilidad</Th>
-          {hasActions && <Th>Acciones</Th>}
+          {hasActions && <Th className="w-[160px]">Acciones</Th>}
         </TheadRow>
       </thead>
       <tbody>
@@ -110,6 +136,17 @@ export function ShiftTemplatesTable({ rows, onToggleStatus }: ShiftTemplatesTabl
               </span>
             </td>
 
+            {/* El número pelado y no "3 agentes": la columna ya lo rotula, y repetir el sustantivo
+                en cada fila impide comparar de arriba abajo, que es para lo que está la columna. El
+                cero se escribe igual —no es una celda vacía—, porque "ninguno de hoy en adelante" es
+                un dato y es justo el que decide si un turno se puede retirar. */}
+            <td className={`${CELL} text-right tabular-nums`}>
+              {/* El `title` dice la ventana que el número no puede: un "0" pelado se lee como "no lo
+                  usa nadie", y lo que el conteo sabe es "ninguno de hoy en adelante". El párrafo de
+                  la cabecera lo explica una vez; esto lo deja al alcance de la fila. */}
+              <span title={agentsUsingLabel(template.agents_using)}>{template.agents_using}</span>
+            </td>
+
             <td className={CELL}>
               <StatusBadge isEnabled={template.is_enabled} />
             </td>
@@ -118,14 +155,29 @@ export function ShiftTemplatesTable({ rows, onToggleStatus }: ShiftTemplatesTabl
               <td className={CELL}>
                 {/* El nombre accesible lleva el turno: una columna de botones que dicen todos
                     "Desactivar" no se distingue con un lector de pantalla. */}
-                <button
-                  type="button"
-                  onClick={() => onToggleStatus(template)}
-                  aria-label={`${template.is_enabled ? "Desactivar" : "Activar"} ${template.name}`}
-                  className="text-[13px] font-medium text-[var(--accent-700)] hover:underline"
-                >
-                  {template.is_enabled ? "Desactivar" : "Activar"}
-                </button>
+                <div className="flex flex-wrap items-center gap-3">
+                  {onDuplicate !== undefined && (
+                    <button
+                      type="button"
+                      onClick={() => onDuplicate(template)}
+                      aria-label={`Duplicar ${template.name}`}
+                      className="text-[13px] font-medium text-[var(--accent-700)] hover:underline"
+                    >
+                      Duplicar
+                    </button>
+                  )}
+
+                  {onToggleStatus !== undefined && (
+                    <button
+                      type="button"
+                      onClick={() => onToggleStatus(template)}
+                      aria-label={`${template.is_enabled ? "Desactivar" : "Activar"} ${template.name}`}
+                      className="text-[13px] font-medium text-[var(--accent-700)] hover:underline"
+                    >
+                      {template.is_enabled ? "Desactivar" : "Activar"}
+                    </button>
+                  )}
+                </div>
               </td>
             )}
           </tr>

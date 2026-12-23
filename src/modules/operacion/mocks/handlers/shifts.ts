@@ -14,7 +14,7 @@ import {
 } from "../../types/shift";
 import { mockError, parseMockBody, route, type OpsMockRoute } from "../http";
 import type { MockShiftAssignment } from "../assignments";
-import { weekdayOfDate } from "../seed/shifts";
+import { weekdayOfDate, type StoredShiftTemplate } from "../seed/shifts";
 import {
   assertUniqueName,
   auditOnCreate,
@@ -28,19 +28,45 @@ import {
 const DUPLICATE_NAME = "Ya existe una plantilla de turno con ese nombre";
 const NOT_FOUND = "La plantilla de turno no existe";
 
+/**
+ * La plantilla con su conteo de uso, igual que lo arma el backend (`_with_agents_using`).
+ *
+ * Cuenta **agentes distintos** —el mismo agente asignado veinte días es un agente— y solo **de hoy
+ * en adelante**: lo que sirve para decidir si retirar un turno es quién lo tiene programado, no
+ * quién lo tuvo. Una asignación guardada sin `template_id` no cuenta para nadie, que es lo que pasa
+ * con todo lo anterior a T-032.
+ *
+ * No se guarda en el store: es derivado, y guardarlo al lado de las asignaciones serían dos fuentes
+ * de verdad que se pueden contradecir.
+ */
+function withAgentsUsing(template: StoredShiftTemplate): ShiftTemplate {
+  // En UTC, que es con lo que cuenta el backend (`_utcnow().date()`). Con la fecha local, entre las
+  // 19:00 y la medianoche en Colombia el mock contaría un día distinto del servidor.
+  const today = new Date().toISOString().slice(0, 10);
+  const agentIds = new Set(
+    store()
+      .shiftAssignments.filter((it) => it.template_id === template.id && it.date >= today)
+      .map((it) => it.agent_id),
+  );
+
+  return { ...template, agents_using: agentIds.size };
+}
+
 function create(body: unknown): ShiftTemplate {
   const input = parseMockBody(shiftTemplateCreateSchema, body);
   const { shiftTemplates } = store();
   assertUniqueName(shiftTemplates, input.name, DUPLICATE_NAME);
 
-  const created: ShiftTemplate = {
+  const created: StoredShiftTemplate = {
     id: nextId("sh"),
     ...input,
     is_enabled: true,
     ...auditOnCreate(),
   };
   shiftTemplates.push(created);
-  return created;
+  // Nace sin asignaciones, así que el conteo va a dar cero. Se arma igual con el mismo recurso que
+  // el resto: el alta responde la entidad completa, y el cero lo tiene que calcular, no suponer.
+  return withAgentsUsing(created);
 }
 
 function update(templateId: string, body: unknown): ShiftTemplate {
@@ -54,7 +80,7 @@ function update(templateId: string, body: unknown): ShiftTemplate {
   // Editar la plantilla NO reescribe lo ya asignado: el brief §6 pide que un turno se pueda
   // modificar sin reconstruir la programación, y por eso la asignación guarda su propio
   // `start`/`end` en vez de apuntar acá.
-  return replace(shiftTemplates, { ...current, ...input, ...auditOnUpdate() });
+  return withAgentsUsing(replace(shiftTemplates, { ...current, ...input, ...auditOnUpdate() }));
 }
 
 /**
@@ -68,11 +94,13 @@ function update(templateId: string, body: unknown): ShiftTemplate {
 function setEnabled(templateId: string, isEnabled: boolean): ShiftTemplate {
   const { shiftTemplates } = store();
   const current = findOr404(shiftTemplates, templateId, NOT_FOUND);
-  if (current.is_enabled === isEnabled) return current;
+  if (current.is_enabled === isEnabled) return withAgentsUsing(current);
 
   // Deshabilitar no borra ni toca lo asignado: los turnos ya asignados son agente-día con sus
   // propias horas (brief §6), así que la plantilla retirada solo deja de ofrecerse.
-  return replace(shiftTemplates, { ...current, is_enabled: isEnabled, ...auditOnUpdate() });
+  return withAgentsUsing(
+    replace(shiftTemplates, { ...current, is_enabled: isEnabled, ...auditOnUpdate() }),
+  );
 }
 
 /**
@@ -166,7 +194,8 @@ function assign(body: unknown): ShiftAssignmentResult {
 }
 
 export const SHIFT_ROUTES: OpsMockRoute[] = [
-  route("GET", /^\/turnos$/, () => store().shiftTemplates),
+  // El conteo se arma en la lectura, no se guarda: es la misma decisión del backend.
+  route("GET", /^\/turnos$/, () => store().shiftTemplates.map(withAgentsUsing)),
   route("POST", /^\/turnos$/, (request) => create(request.body)),
   route("PUT", /^\/turnos\/([^/]+)$/, (request) => update(request.params[0], request.body)),
   route("PATCH", /^\/turnos\/([^/]+)\/disable$/, (request) => setEnabled(request.params[0], false)),
