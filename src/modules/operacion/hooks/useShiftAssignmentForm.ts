@@ -5,7 +5,7 @@ import { useState } from "react";
 import type { ClassifiedError } from "@/lib/api/errors";
 import { useAsyncAction } from "@/lib/hooks/useAsyncAction";
 
-import { assignShift } from "../api/shifts";
+import { assignShift, createShiftTemplate } from "../api/shifts";
 import type { Agent } from "../types/agent";
 import type { IsoDate, Weekday } from "../types/primitives";
 import type { ShiftTemplate } from "../types/shift";
@@ -14,8 +14,10 @@ import {
   assignmentOperatingRangeWarning,
   assignmentWeeklyHours,
   buildShiftAssignmentInput,
+  buildTemplateFromAssignment,
   contractedHoursNotice,
   EMPTY_SHIFT_ASSIGNMENT_FORM_VALUES,
+  selectedTemplateId,
   shiftAssignmentOutcome,
   validateShiftAssignmentForm,
   type ShiftAssignmentFormErrors,
@@ -23,7 +25,11 @@ import {
   type ShiftAssignmentFormValues,
   type ShiftAssignmentOutcome,
 } from "../utils/shiftAssignmentForm";
-import { toggleWeekday, type OperatingRange } from "../utils/shiftTemplateForm";
+import {
+  shiftTemplateFormFieldForServerMessage,
+  toggleWeekday,
+  type OperatingRange,
+} from "../utils/shiftTemplateForm";
 
 /**
  * La asignación individual de un turno (T-036): lo que se eligió, lo que falta, el envío y lo que
@@ -61,6 +67,13 @@ export interface UseShiftAssignmentFormOptions {
   operatingRange: OperatingRange | null;
   /** Se llama cuando el lote dejó el turno asignado en al menos un día. */
   onAssigned: () => void;
+  /**
+   * Se llama apenas el "guardar como plantilla" creó la plantilla, antes de asignarla.
+   *
+   * Es para que quien tiene la biblioteca cargada la vuelva a pedir: el selector del panel pasa a
+   * mostrar esa plantilla como elegida, y sin recargar sería un id que no está entre las opciones.
+   */
+  onTemplateCreated: () => void;
 }
 
 export interface ShiftAssignmentFormState {
@@ -80,6 +93,8 @@ export interface ShiftAssignmentFormState {
   outcome: ShiftAssignmentOutcome | null;
   /** La jornada que se envió, para describirla junto al resultado. */
   submitted: ShiftAssignmentFormValues | null;
+  /** La plantilla que este panel creó al asignar, o `null` si la jornada no se guardó. */
+  createdTemplate: ShiftTemplate | null;
   setField: <K extends ShiftAssignmentFormField>(
     field: K,
     value: ShiftAssignmentFormValues[K],
@@ -99,6 +114,7 @@ export function useShiftAssignmentForm({
   templates,
   operatingRange,
   onAssigned,
+  onTemplateCreated,
 }: UseShiftAssignmentFormOptions): ShiftAssignmentFormState {
   const [values, setValues] = useState<ShiftAssignmentFormValues>(
     EMPTY_SHIFT_ASSIGNMENT_FORM_VALUES,
@@ -109,12 +125,62 @@ export function useShiftAssignmentForm({
   // envío, así que lo que se describe en el resultado tiene que ser la jornada que viajó.
   const [submitted, setSubmitted] = useState<ShiftAssignmentFormValues | null>(null);
 
-  const { state, submit: send } = useAsyncAction(assignShift);
+  // La plantilla que este panel acaba de crear, o `null`. Sirve para decirlo en el resultado y para
+  // que un reintento no la cree de nuevo.
+  const [createdTemplate, setCreatedTemplate] = useState<ShiftTemplate | null>(null);
 
-  // El servidor no cuelga ningún error de un campo: los motivos de negocio vuelven en `skipped`, no
-  // como error, y lo que sí falla —permiso, red, rango de fechas— es del envío entero. Por eso no
-  // hay un `…FormFieldForServerMessage` como en el alta de la plantilla.
+  /**
+   * El envío, que son una o dos llamadas.
+   *
+   * Con "guardar como plantilla" primero se crea la plantilla y después se asigna con su id, porque
+   * el backend no tiene una llamada que haga las dos cosas. **Los valores se actualizan apenas la
+   * plantilla entra**, antes de esperar la asignación: si la asignación falla, la plantilla ya existe
+   * en la biblioteca, y dejar la casilla marcada haría que el reintento intentara crearla otra vez y
+   * chocara con su propio 409. Después de crearla, el panel está en el mismo estado que si la
+   * plantilla se hubiera elegido del selector.
+   *
+   * **`retry` de `useAsyncAction` no se expone con este `submitFn`, y no es un olvido:** reenviaría
+   * los argumentos del envío fallido, con `saveAsTemplate` todavía en `true`, así que volvería a
+   * crear la plantilla y chocaría con su propio 409. El reintento es volver a apretar el botón, que
+   * arma el cuerpo con los valores ya actualizados. Si alguien conecta `retry` acá, rompe esa
+   * garantía.
+   */
+  const { state, submit: send } = useAsyncAction(
+    async ({ values: sent, weekStart }: { values: ShiftAssignmentFormValues; weekStart: IsoDate }) => {
+      let templateId = selectedTemplateId(sent);
+
+      if (sent.saveAsTemplate) {
+        const created = await createShiftTemplate(buildTemplateFromAssignment(sent));
+        templateId = created.id;
+        setCreatedTemplate(created);
+        setValues((prev) => ({
+          ...prev,
+          templateId: created.id,
+          saveAsTemplate: false,
+          templateName: "",
+        }));
+        onTemplateCreated();
+      }
+
+      return assignShift(buildShiftAssignmentInput(agent.id, sent, weekStart, templateId));
+    },
+  );
+
   const serverError = state.status === "error" ? state.error : null;
+
+  // De la asignación, el servidor no cuelga ningún error de un campo: los motivos de negocio vuelven
+  // en `skipped`, y lo que falla —permiso, red, rango de fechas— es del envío entero. El único que
+  // sí cuelga de un campo viene de la otra llamada: el 409 del nombre repetido de `POST /turnos`,
+  // que acá es `templateName`. Se reconoce con el mismo patrón que usa la biblioteca.
+  const serverNameError =
+    serverError !== null && shiftTemplateFormFieldForServerMessage(serverError.message) === "name"
+      ? serverError.message
+      : null;
+
+  // Los del cliente pisan a los del servidor: si alguien corrigió el nombre después del 409, lo que
+  // hay que decirle es lo que falta ahora, no lo que estaba repetido antes.
+  const errors: ShiftAssignmentFormErrors =
+    serverNameError === null ? clientErrors : { templateName: serverNameError, ...clientErrors };
 
   function clearFieldError(field: ShiftAssignmentFormField) {
     setClientErrors((prev) => {
@@ -141,6 +207,10 @@ export function useShiftAssignmentForm({
     // El error del orden cuelga de la salida pero lo puede arreglar la entrada: corregir una sin que
     // se vaya el mensaje de la otra dejaría el panel señalando algo que ya está bien.
     if (field === "start") clearFieldError("end");
+
+    // Destildar "guardar como plantilla" se lleva el error del nombre: el campo deja de existir, y
+    // su mensaje quedaría señalando algo que ya no se pide.
+    if (field === "saveAsTemplate" && value === false) clearFieldError("templateName");
   }
 
   function selectTemplate(templateId: string) {
@@ -152,7 +222,15 @@ export function useShiftAssignmentForm({
       return;
     }
 
-    setValues((prev) => applyShiftTemplate(prev, template));
+    // Elegir una plantilla apaga "guardar como plantilla" y suelta el nombre: la jornada ya está en
+    // la biblioteca, así que guardarla otra vez crearía un duplicado. Y como el bloque de la casilla
+    // solo se muestra con jornada a medida, dejarla prendida la escondería prendida: el envío
+    // crearía una plantilla con un nombre que nadie ve, o fallaría por un campo invisible.
+    setValues((prev) => ({
+      ...applyShiftTemplate(prev, template),
+      saveAsTemplate: false,
+      templateName: "",
+    }));
     setClientErrors({});
   }
 
@@ -163,13 +241,18 @@ export function useShiftAssignmentForm({
   }
 
   function submit(weekStart: IsoDate) {
-    const found = validateShiftAssignmentForm(values);
+    const found = validateShiftAssignmentForm(values, { siblings: templates });
     setClientErrors(found);
     // Nada sale a la red si falta algo: el 422 que volvería no diría más de lo que ya se sabe acá.
     if (Object.keys(found).length > 0) return;
 
     const sent = values;
-    void send(buildShiftAssignmentInput(agent.id, sent, weekStart)).then((result) => {
+    // La plantilla creada es de **este** envío. Sin limpiarla, un envío que ya no guarda nada —por
+    // ejemplo el reintento después de que la asignación falló— seguiría diciendo "se guardó en la
+    // biblioteca como X" sobre una jornada que no es la que se guardó.
+    setCreatedTemplate(null);
+
+    void send({ values: sent, weekStart }).then((result) => {
       // `undefined` es el envío que falló o se canceló: el error ya quedó en el estado de
       // `useAsyncAction` y los valores se conservan para corregir sin volver a elegir todo.
       if (result === undefined) return;
@@ -188,18 +271,22 @@ export function useShiftAssignmentForm({
     setClientErrors({});
     setOutcome(null);
     setSubmitted(null);
+    // La plantilla creada no se "deshace" —quedó en la biblioteca—, pero deja de ser lo que este
+    // envío acaba de hacer: la siguiente asignación tiene su propio resultado.
+    setCreatedTemplate(null);
   }
 
   return {
     values,
-    errors: clientErrors,
-    formError: serverError,
+    errors,
+    formError: serverNameError === null ? serverError : null,
     warning: assignmentOperatingRangeWarning(values, operatingRange),
     hoursNotice: contractedHoursNotice(values, agent.weekly_contracted_hours),
     weeklyHours: assignmentWeeklyHours(values),
     isSubmitting: state.status === "submitting",
     outcome,
     submitted,
+    createdTemplate,
     setField,
     selectTemplate,
     toggleDay,

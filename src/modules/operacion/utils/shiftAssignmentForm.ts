@@ -25,9 +25,15 @@ import type {
   ShiftAssignmentInput,
   ShiftAssignmentResult,
   ShiftTemplate,
+  ShiftTemplateCreate,
 } from "../types/shift";
 import { formatOpsDayLabel } from "./format";
-import { isTimeOfDay, type OperatingRange } from "./shiftTemplateForm";
+import {
+  buildShiftTemplateCreate,
+  isTimeOfDay,
+  shiftTemplateNameError,
+  type OperatingRange,
+} from "./shiftTemplateForm";
 import { shiftTemplateDurationMinutes } from "./shiftTemplatesFilters";
 
 const MINUTES_PER_HOUR = 60;
@@ -49,12 +55,32 @@ export interface ShiftAssignmentFormValues {
   start: string;
   end: string;
   weekdays: readonly Weekday[];
+  /**
+   * La jornada a medida además se guarda en la biblioteca (T-033).
+   *
+   * Solo tiene sentido con `templateId` en `""`: una jornada que ya salió de una plantilla no se
+   * vuelve a guardar. Son dos llamadas —`POST /turnos` y después `POST /asignaciones-turno` con el
+   * id nuevo—, porque el backend no tiene ninguna que haga las dos cosas.
+   */
+  saveAsTemplate: boolean;
+  /** El nombre de esa plantilla. Solo se valida y solo viaja con `saveAsTemplate` en `true`. */
+  templateName: string;
 }
 
 export type ShiftAssignmentFormField = keyof ShiftAssignmentFormValues;
 
 /** Un mensaje por campo con problema. Un campo sin entrada es un campo sin error. */
 export type ShiftAssignmentFormErrors = Partial<Record<ShiftAssignmentFormField, string>>;
+
+export interface ValidateShiftAssignmentOptions {
+  /**
+   * La biblioteca ya cargada, para avisar del nombre repetido antes de salir a la red.
+   *
+   * Es un adelanto del 409, no un reemplazo: entre dos pestañas la biblioteca cargada puede estar
+   * vieja, y ahí la última palabra la tiene el servidor.
+   */
+  siblings: readonly ShiftTemplate[];
+}
 
 /**
  * Con qué valores nace el panel.
@@ -68,6 +94,11 @@ export const EMPTY_SHIFT_ASSIGNMENT_FORM_VALUES: ShiftAssignmentFormValues = {
   start: "",
   end: "",
   weekdays: ["monday", "tuesday", "wednesday", "thursday", "friday"],
+  // Desmarcado: el caso que T-033 viene a cubrir es el turno que **no** entra a la biblioteca
+  // ("un turno personalizado no ensucia la biblioteca"), así que guardarlo es lo que se pide a
+  // propósito, no lo que pasa por omisión.
+  saveAsTemplate: false,
+  templateName: "",
 };
 
 /**
@@ -80,11 +111,24 @@ export const EMPTY_SHIFT_ASSIGNMENT_FORM_VALUES: ShiftAssignmentFormValues = {
  * El horario fuera de la operación de la campaña **no** se valida: el backend lo acepta, así que acá
  * avisa (ver `assignmentOperatingRangeWarning`). Las horas contratadas tampoco: ver
  * `contractedHoursNotice`.
+ *
+ * Con "guardar como plantilla" marcado se agrega el nombre, con las mismas reglas que el alta de la
+ * biblioteca: son el mismo `POST /turnos`. Se reusan de `shiftTemplateForm` en vez de copiarlas
+ * para que el largo máximo y el criterio de nombre repetido no puedan quedar distintos en las dos
+ * pantallas que crean plantillas.
  */
 export function validateShiftAssignmentForm(
   values: ShiftAssignmentFormValues,
+  { siblings }: ValidateShiftAssignmentOptions,
 ): ShiftAssignmentFormErrors {
   const errors: ShiftAssignmentFormErrors = {};
+
+  if (values.saveAsTemplate) {
+    // El `if` y no una asignación directa: `errors.templateName = undefined` deja la clave puesta, y
+    // quien cuenta los errores con `Object.keys` leería un formulario incompleto.
+    const nameError = shiftTemplateNameError(values.templateName, siblings);
+    if (nameError !== null) errors.templateName = nameError;
+  }
 
   if (!isTimeOfDay(values.start)) {
     errors.start = "La hora de entrada es obligatoria";
@@ -187,6 +231,26 @@ export function assignmentOperatingRangeWarning(
   );
 }
 
+/**
+ * El cuerpo de `POST /turnos` para el "guardar como plantilla", armado con la jornada del panel.
+ *
+ * Es el mismo `buildShiftTemplateCreate` del alta de la biblioteca: lo único que cambia es de dónde
+ * sale el nombre. No manda `breaks` ni `campaign_id` —los dos son opcionales en el backend
+ * (`ShiftTemplateCreate`)—, así que la plantilla nace sin descansos intradía y **global**, que es lo
+ * que el panel puede prometer: su jornada no los tiene y la campaña del agente no es el alcance del
+ * turno. Configurarlos es el alta de la biblioteca, no este atajo.
+ */
+export function buildTemplateFromAssignment(
+  values: ShiftAssignmentFormValues,
+): ShiftTemplateCreate {
+  return buildShiftTemplateCreate({
+    name: values.templateName,
+    start: values.start,
+    end: values.end,
+    weekdays: values.weekdays,
+  });
+}
+
 /** Los valores con las horas y los días copiados de una plantilla de la biblioteca. */
 export function applyShiftTemplate(
   values: ShiftAssignmentFormValues,
@@ -201,6 +265,16 @@ export function applyShiftTemplate(
   };
 }
 
+/**
+ * El id que el selector tiene elegido, en la forma del contrato: `null` cuando es a medida.
+ *
+ * El formulario usa `""` para "ninguna plantilla" porque es lo que un `<select>` puede tener como
+ * valor; el contrato usa `null`. La traducción vive acá y no en el componente.
+ */
+export function selectedTemplateId(values: ShiftAssignmentFormValues): string | null {
+  return values.templateId === "" ? null : values.templateId;
+}
+
 /** El domingo de la semana que arranca en `weekStart`, que es el `end_date` del cuerpo. */
 export function weekEndOf(weekStart: IsoDate): IsoDate {
   return toISODate(addDays(parseISODate(weekStart), DAYS_PER_WEEK - 1));
@@ -211,14 +285,20 @@ export function weekEndOf(weekStart: IsoDate): IsoDate {
  *
  * `agent_ids` con un solo elemento: lo individual y lo masivo son la misma llamada, y lo individual
  * es un lote de un agente (Anexo A §4).
+ *
+ * `templateId` entra por parámetro y no sale de `values` porque no siempre es el que el selector
+ * muestra: con "guardar como plantilla" es el de la plantilla recién creada, que todavía no estaba
+ * en los valores cuando se apretó el botón. `null` es el turno personalizado de T-033.
  */
 export function buildShiftAssignmentInput(
   agentId: string,
   values: ShiftAssignmentFormValues,
   weekStart: IsoDate,
+  templateId: string | null,
 ): ShiftAssignmentInput {
   return {
     agent_ids: [agentId],
+    template_id: templateId,
     start: values.start,
     end: values.end,
     // En orden de semana y no en el que se fueron tocando, igual que el alta de la plantilla: el

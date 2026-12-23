@@ -190,6 +190,7 @@ export {
   isTimeOfDay,
   operatingRangeWarning,
   shiftTemplateFormFieldForServerMessage,
+  shiftTemplateNameError,
   toggleWeekday,
   validateShiftTemplateForm,
 } from "./shiftTemplateForm";
@@ -203,6 +204,8 @@ export type {
 export {
   EMPTY_SHIFT_ASSIGNMENT_FORM_VALUES,
   applyShiftTemplate,
+  buildTemplateFromAssignment,
+  selectedTemplateId,
   assignmentOperatingRangeWarning,
   assignmentWeeklyHours,
   buildShiftAssignmentInput,
@@ -218,4 +221,5 @@ export type {
   ShiftAssignmentFormField,
   ShiftAssignmentFormValues,
   ShiftAssignmentOutcome,
+  ValidateShiftAssignmentOptions,
 } from "./shiftAssignmentForm";

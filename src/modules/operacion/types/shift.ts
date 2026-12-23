@@ -47,6 +47,22 @@ export const shiftAssignmentInputSchema = shiftSchema.extend({
   agent_ids: z.array(z.string()).min(1, "Hay que elegir al menos un agente"),
   start_date: isoDateSchema,
   end_date: isoDateSchema,
+  /**
+   * De qué plantilla salió la jornada, o `null` si no salió de ninguna.
+   *
+   * `null` **es** el turno personalizado de T-033: la jornada se cargó para este agente y esta
+   * semana sin pasar por la biblioteca.
+   *
+   * Con id es trazabilidad y no la fuente de la jornada: el backend guarda `start` y `end`
+   * literales igual (`ops_schedule_service.assign_shift`), que es lo que hace que editar o retirar
+   * una plantilla no reescriba ninguna semana ya programada (brief §6). De ese id sale el conteo de
+   * uso de la biblioteca (`agents_using`).
+   *
+   * Obligatorio acá aunque el backend lo tenga opcional (`template_id: str | None = None`): que el
+   * llamador tenga que decir `null` es lo que evita que una asignación salida de la biblioteca viaje
+   * sin trazar por olvido, que es exactamente lo que pasó mientras el campo no existía.
+   */
+  template_id: z.string().nullable(),
 });
 
 export type ShiftAssignmentInput = z.infer<typeof shiftAssignmentInputSchema>;
