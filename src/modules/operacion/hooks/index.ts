@@ -72,3 +72,8 @@ export type {
   ShiftTemplateFormState,
   UseShiftTemplateFormOptions,
 } from "./useShiftTemplateForm";
+export { useShiftAssignmentForm } from "./useShiftAssignmentForm";
+export type {
+  ShiftAssignmentFormState,
+  UseShiftAssignmentFormOptions,
+} from "./useShiftAssignmentForm";
