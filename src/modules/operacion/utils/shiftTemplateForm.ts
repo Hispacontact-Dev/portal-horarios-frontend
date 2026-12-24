@@ -1,5 +1,11 @@
-// Lógica pura del alta de un turno (T-032): qué se considera completo, cuándo el nombre ya está
-// tomado y cuándo la jornada se sale del horario de la campaña que se está mirando.
+// Lógica pura del alta y la edición de un turno (T-032, T-035): qué se considera completo, cuándo
+// el nombre ya está tomado y cuándo la jornada se sale del horario de la campaña que se está
+// mirando.
+//
+// **El alta y la edición comparten estas reglas enteras**, porque el backend las impone a las dos
+// igual (`ShiftTemplateCreate` y `ShiftTemplateUpdate` validan lo mismo en el servicio). Lo único
+// que cambia es que al editar la plantilla no compite consigo misma por el nombre: de ahí el
+// `excludeId`.
 //
 // Va acá y no en el hook por la misma razón que `absenceStatusForm.ts`: son reglas que se prueban
 // con valores, sin montar React ni tocar la red. El hook (`useShiftTemplateForm`) les pone estado y
@@ -10,9 +16,11 @@
 // convierte el chequeo contra el horario de la campaña en un aviso y no en un error: ver
 // `operatingRangeWarning`.
 //
-// **Los descansos intradía del desglose de T-032 no están acá**, y no es un olvido: `breaks`,
-// `lunch` o equivalentes no existen en `ShiftTemplateCreate` del backend ni en `shiftSchema` del
-// módulo. Son un campo que falta en el modelo, no un control que falte en el formulario.
+// **Los descansos intradía del desglose de T-032 no están acá.** El backend ya los acepta
+// (`breaks` en `ShiftTemplateCreate` / `ShiftTemplateUpdate`), pero `shiftSchema` del módulo
+// todavía no los modela, así que el formulario no tiene de dónde sacarlos ni dónde guardarlos.
+// Modelarlos quedó fuera del alcance acordado de T-035: es un campo que falta en el módulo, no un
+// control que falte en el formulario. Mismo caso que `campaign_id`.
 
 import { WEEKDAY_ORDER } from "@/lib/utils/constants";
 
@@ -138,21 +146,24 @@ function sameShiftTemplateName(a: string, b: string): boolean {
 /**
  * Lo que está mal en el nombre de una plantilla, o `null` si sirve.
  *
- * Está suelto del resto de la validación porque hay **dos** pantallas que crean plantillas con el
- * mismo `POST /turnos`: el alta de la biblioteca (T-032) y el "guardar como plantilla" del panel de
- * asignación (T-033). Teniendo las reglas en un solo lugar, el largo máximo y el criterio de nombre
- * repetido no pueden quedar distintos entre las dos.
+ * Está suelto del resto de la validación porque hay **tres** pantallas que lo necesitan con el mismo
+ * criterio: el alta de la biblioteca (T-032), el "guardar como plantilla" del panel de asignación
+ * (T-033) y la edición (T-035). Teniendo las reglas en un solo lugar, el largo máximo y el criterio
+ * de nombre repetido no pueden quedar distintos entre las tres.
  */
 export function shiftTemplateNameError(
   rawName: string,
   siblings: readonly ShiftTemplate[],
+  excludeId?: string,
 ): string | null {
   const name = rawName.trim();
   if (name === "") return "El nombre del turno es obligatorio";
   if (name.length > MAX_SHIFT_TEMPLATE_NAME_LENGTH) {
     return `El nombre no puede pasar de ${MAX_SHIFT_TEMPLATE_NAME_LENGTH} caracteres`;
   }
-  if (siblings.some((it) => sameShiftTemplateName(it.name, name))) {
+  // La plantilla que se está editando no compite consigo misma: sin esto, guardar un cambio de
+  // horario sin tocar el nombre daría "ya existe un turno con ese nombre", que es ella.
+  if (siblings.some((it) => it.id !== excludeId && sameShiftTemplateName(it.name, name))) {
     return "Ya existe un turno con ese nombre";
   }
   return null;
@@ -166,6 +177,8 @@ export interface ValidateShiftTemplateOptions {
    * estar vieja, y ahí la última palabra la sigue teniendo el servidor.
    */
   siblings: readonly ShiftTemplate[];
+  /** El id de la plantilla que se está editando, para que no choque con su propio nombre (T-035). */
+  excludeId?: string;
 }
 
 /**
@@ -181,11 +194,11 @@ export interface ValidateShiftTemplateOptions {
  */
 export function validateShiftTemplateForm(
   values: ShiftTemplateFormValues,
-  { siblings }: ValidateShiftTemplateOptions,
+  { siblings, excludeId }: ValidateShiftTemplateOptions,
 ): ShiftTemplateFormErrors {
   const errors: ShiftTemplateFormErrors = {};
 
-  const nameError = shiftTemplateNameError(values.name, siblings);
+  const nameError = shiftTemplateNameError(values.name, siblings, excludeId);
   if (nameError !== null) errors.name = nameError;
 
   if (!isTimeOfDay(values.start)) {
@@ -260,6 +273,26 @@ export function buildShiftTemplateCreate(values: ShiftTemplateFormValues): Shift
     // los mismos días se guarden igual.
     weekdays: WEEKDAY_ORDER.filter((day) => values.weekdays.includes(day)),
   };
+}
+
+/**
+ * Si lo tipeado cambia la **jornada** de la plantilla, y no solo su nombre (T-035).
+ *
+ * El nombre queda afuera a propósito: es lo único que la edición puede cambiar sin que haya nada
+ * que propagar, porque la asignación guarda horas y días literales y no el nombre del turno. Con
+ * esto el formulario sabe cuándo ofrecer la propagación y cuándo decir que no hay nada que
+ * reprogramar.
+ */
+export function shiftChangedFromTemplate(
+  values: ShiftTemplateFormValues,
+  template: ShiftTemplate,
+): boolean {
+  if (values.start !== template.start || values.end !== template.end) return true;
+  // Comparación por contenido y en orden de semana: los dos lados ya vienen ordenados por
+  // `valuesFromShiftTemplate` y `toggleWeekday`, pero la respuesta del servidor no promete orden.
+  const current = WEEKDAY_ORDER.filter((day) => template.weekdays.includes(day));
+  const next = WEEKDAY_ORDER.filter((day) => values.weekdays.includes(day));
+  return current.length !== next.length || current.some((day, index) => day !== next[index]);
 }
 
 /**

@@ -38,7 +38,15 @@ export async function updateShiftTemplate(
   templateId: string,
   input: ShiftTemplateUpdate,
 ): Promise<ShiftTemplate> {
-  return opsFetch(`/turnos/${templateId}`, shiftTemplateSchema, { method: "PUT", body: input });
+  return opsFetch(`/turnos/${templateId}`, shiftTemplateSchema, {
+    method: "PUT",
+    body: input,
+    // El mismo copy que el alta, y por el mismo motivo: el 409 es el nombre repetido, y el
+    // formulario lo cuelga del campo buscando "ese nombre"
+    // (`shiftTemplateFormFieldForServerMessage`). Con el texto del servidor, que no promete esa
+    // frase, el mensaje quedaría suelto como error del formulario.
+    errorCopy: { 409: "Ya existe una plantilla de turno con ese nombre" },
+  });
 }
 
 /**

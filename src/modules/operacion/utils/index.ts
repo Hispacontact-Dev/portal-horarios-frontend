@@ -189,6 +189,7 @@ export {
   hasWeekday,
   isTimeOfDay,
   operatingRangeWarning,
+  shiftChangedFromTemplate,
   shiftTemplateFormFieldForServerMessage,
   shiftTemplateNameError,
   suggestedCopyName,
@@ -203,6 +204,32 @@ export type {
   ShiftTemplateFormValues,
   ValidateShiftTemplateOptions,
 } from "./shiftTemplateForm";
+export {
+  PROPAGATION_WEEKS,
+  emptyPropagationValues,
+  mergeShiftAssignmentResults,
+  propagationRangeOf,
+  propagationWeekStarts,
+  shiftPropagationOutcome,
+  summarizePropagation,
+  validatePropagation,
+  weekShiftPropagation,
+} from "./shiftTemplatePropagation";
+export type {
+  AgentOutsideActivities,
+  DatePropagation,
+  PropagationRange,
+  ShiftPropagationOutcome,
+  ShiftPropagationSummary,
+  ShiftPropagationTarget,
+  ShiftTemplatePropagationErrors,
+  ShiftTemplatePropagationField,
+  ShiftTemplatePropagationValues,
+  ShiftTemplateScope,
+  SkippedDateCount,
+  SkippedReasonCount,
+  WeekShiftPropagation,
+} from "./shiftTemplatePropagation";
 export {
   EMPTY_SHIFT_ASSIGNMENT_FORM_VALUES,
   applyShiftTemplate,
