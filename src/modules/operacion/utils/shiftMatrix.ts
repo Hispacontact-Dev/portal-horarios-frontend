@@ -112,6 +112,24 @@ export function buildShiftMatrix(
 }
 
 /**
+ * La misma matriz con otras filas, y sus conteos rehechos sobre esas filas.
+ *
+ * Es lo que usa el filtro de T-041: recortar las filas sin recalcular dejaría la cabecera contando
+ * huecos de agentes que no están en pantalla, que es lo mismo que mentir con un número.
+ */
+export function matrixWithRows(
+  matrix: ShiftMatrix,
+  rows: readonly ShiftMatrixRow[],
+): ShiftMatrix {
+  return {
+    dates: matrix.dates,
+    rows: [...rows],
+    missingDays: rows.reduce((total, row) => total + row.missingDays, 0),
+    agentsWithGaps: rows.filter((row) => row.missingDays > 0).length,
+  };
+}
+
+/**
  * El cuerpo que corrige un solo agente-día.
  *
  * Es la misma llamada de la asignación individual y la masiva, con el rango reducido a un día: el

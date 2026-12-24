@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
+import { Switch } from "@/components/ui/Switch";
 import { Toast } from "@/components/ui/Toast";
 import { useToast } from "@/lib/hooks/useToast";
 
@@ -12,15 +13,23 @@ import { OpsPageHeader } from "../components/layout/OpsPageHeader";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
 import { WeekSelector } from "../components/shared/WeekSelector";
 import { ShiftMatrixTable } from "../components/shifts/ShiftMatrixTable";
+import { useAgents } from "../hooks/useAgents";
 import { useOpsPermissions } from "../hooks/useOpsPermissions";
 import { useShiftMatrix } from "../hooks/useShiftMatrix";
 import { useShiftTemplates } from "../hooks/useShiftTemplates";
 import { useWeekNavigation } from "../hooks/useWeekNavigation";
 import { useOpsCampaign } from "../store/OpsCampaignProvider";
 import type { IsoDate } from "../types/primitives";
+import type { Agent } from "../types/agent";
 import type { ShiftTemplate } from "../types/shift";
 import { formatOpsDayLabel } from "../utils/format";
 import { opsSectionByKey } from "../utils/sections";
+import {
+  buildHoursSummaries,
+  countUnknownContracts,
+  rowsWithHoursDifference,
+} from "../utils/shiftHoursSummary";
+import { matrixWithRows } from "../utils/shiftMatrix";
 import { sortShiftTemplatesByName } from "../utils/shiftTemplatesFilters";
 
 /**
@@ -44,6 +53,10 @@ const NOTICE_CLASS =
   "border border-[var(--divider)] bg-[var(--accent-100)] px-3 py-2 text-[12px] text-[var(--text)]";
 const MUTED_CLASS = "text-[12px] text-[var(--neutral-700)]";
 
+// Identidad estable para el maestro sin datos: un `[]` nuevo por render rehaceria el resumen de
+// horas en cada pasada. Mismo recurso que `NO_TEMPLATES` en `useShiftTemplates`.
+const NO_AGENTS: readonly Agent[] = [];
+
 interface MatrixPanelProps {
   campaignId: string;
   weekStart: string;
@@ -66,12 +79,58 @@ function MatrixPanel({ campaignId, weekStart, canWrite }: MatrixPanelProps) {
     error: templatesError,
   } = useShiftTemplates();
   const toast = useToast();
+  // El maestro de la campaña: de acá salen las horas contratadas, que `GET /programacion` no manda
+  // (sus filas traen `agent_id` y `full_name` y nada más). Solo los activos, que son los mismos que
+  // la programación devuelve.
+  const agents = useAgents({ campaignId, status: "active" });
+  // Mostrar solo a quienes no coinciden con su contrato (T-041).
+  const [onlyWithDifference, setOnlyWithDifference] = useState(false);
 
   // Solo las activas: una plantilla retirada "deja de ofrecerse para asignar" (C-11).
   const options = useMemo(
     () => sortShiftTemplatesByName(templates.filter((it) => it.is_enabled)),
     [templates],
   );
+
+  // Lo último que se leyó del maestro, también mientras revalida: `useAsyncResource` conserva los
+  // datos de la lectura anterior, y descartarlos haría que las columnas de contrato y diferencia
+  // parpadearan a guiones en cada recarga.
+  const agentsFailed = agents.state.status === "error";
+  const agentList = agentsFailed ? NO_AGENTS : (agents.state.data ?? NO_AGENTS);
+  /**
+   * No se conoce ningún contrato: el maestro falló, o es la primera lectura y todavía viaja.
+   *
+   * Es lo que apaga el filtro, y no solo su interruptor: sin contratos, "solo agentes con diferencia"
+   * no recortaría a los que se apartan sino a nadie, y la pantalla terminaría diciendo que ninguno
+   * se aparta cuando lo que pasa es que no se sabe.
+   */
+  const contractsUnknown = agentsFailed || agents.state.data === null;
+
+  const summaries = useMemo(
+    () => (matrix.matrix === null ? {} : buildHoursSummaries(matrix.matrix, agentList)),
+    [matrix.matrix, agentList],
+  );
+
+  // Cuántos agentes de la semana tienen diferencia, antes de recortar nada: es el número que el
+  // interruptor promete y tiene que seguir siendo el mismo con el filtro puesto.
+  const differenceCount = useMemo(
+    () => (matrix.matrix === null ? 0 : rowsWithHoursDifference(matrix.matrix, summaries).length),
+    [matrix.matrix, summaries],
+  );
+
+  const unknownContracts = useMemo(() => countUnknownContracts(summaries), [summaries]);
+
+  // El filtro solo está en pie si hay contratos con que comparar: puesto y sin contratos, recortaría
+  // la tabla a cero filas y diría que nadie se aparta.
+  const filterActive = onlyWithDifference && !contractsUnknown;
+
+  // Con el filtro puesto, los conteos de la cabecera se rehacen sobre las filas visibles: contar
+  // huecos de agentes que no están en pantalla sería mentir con un número.
+  const visibleMatrix = useMemo(() => {
+    if (matrix.matrix === null) return null;
+    if (!filterActive) return matrix.matrix;
+    return matrixWithRows(matrix.matrix, rowsWithHoursDifference(matrix.matrix, summaries));
+  }, [matrix.matrix, summaries, filterActive]);
 
   const isPublished = matrix.weekState === "published";
   const restsFailed = matrix.restsError !== null;
@@ -96,11 +155,11 @@ function MatrixPanel({ campaignId, weekStart, canWrite }: MatrixPanelProps) {
     return <ErrorState message={matrix.error.message} onRetry={matrix.reload} />;
   }
 
-  if (matrix.matrix === null) {
+  if (visibleMatrix === null) {
     return <EmptyState message="Todavía no hay semana cargada." />;
   }
 
-  const { matrix: data } = matrix;
+  const data = visibleMatrix;
 
   return (
     <div className="flex flex-col gap-3">
@@ -110,7 +169,11 @@ function MatrixPanel({ campaignId, weekStart, canWrite }: MatrixPanelProps) {
         </h2>
         {data.rows.length > 0 && (
           <p className={MUTED_CLASS}>
-            {data.rows.length === 1 ? "1 agente activo" : `${data.rows.length} agentes activos`}
+            {/* Con el filtro puesto, las filas no son "los agentes activos" sino los que se apartan
+                del contrato, y los conteos de abajo son de esas filas. */}
+            {filterActive
+              ? `${data.rows.length === 1 ? "1 agente" : `${data.rows.length} agentes`} con diferencia`
+              : `${data.rows.length === 1 ? "1 agente activo" : `${data.rows.length} agentes activos`}`}
             {data.missingDays === 0
               ? " · todos los días tienen turno"
               : ` · ${restsFailed ? "hasta " : ""}${
@@ -124,6 +187,38 @@ function MatrixPanel({ campaignId, weekStart, canWrite }: MatrixPanelProps) {
               : " Los días de descanso no cuentan como días sin turno."}
           </p>
         )}
+        {/* El texto va como hermano del `Switch` y repite su `label`, que es como el chasis arma
+            este control: el botón lleva el nombre accesible y el `span` lo hace visible. */}
+        <div className="mt-1 flex flex-wrap items-center gap-2.5">
+          <Switch
+            checked={filterActive}
+            label="Solo agentes con diferencia"
+            disabled={contractsUnknown}
+            onChange={() => setOnlyWithDifference((it) => !it)}
+          />
+          <span className="text-[13px] text-[var(--neutral-700)]">
+            Solo agentes con diferencia
+          </span>
+          {/* Lo que el conteo puede afirmar y nada más: sin contratos no es que ninguno se aparte,
+              es que no se sabe, y con algunos sin contrato conocido el cero tampoco es "todos al
+              día". `role="status"` porque pasa de "leyendo" a una cifra sin que nadie lo pida. */}
+          <span className={MUTED_CLASS} role="status">
+            {agentsFailed
+              ? "· no se pudo leer lo contratado"
+              : contractsUnknown
+                ? "· leyendo las horas contratadas…"
+                : `· ${
+                    differenceCount === 0
+                      ? "ninguno se aparta de lo contratado"
+                      : `${differenceCount === 1 ? "1 agente se aparta" : `${differenceCount} agentes se apartan`} de lo contratado`
+                  }${
+                    unknownContracts === 0
+                      ? ""
+                      : ` (${unknownContracts === 1 ? "1 agente" : `${unknownContracts} agentes`} sin contrato conocido)`
+                  }`}
+          </span>
+        </div>
+
         {/* El límite del contrato, dicho donde se nota: `GET /programacion` manda la jornada sin
             decir de qué plantilla salió, así que la matriz no puede marcar los personalizados. */}
         <p className={MUTED_CLASS}>
@@ -131,11 +226,25 @@ function MatrixPanel({ campaignId, weekStart, canWrite }: MatrixPanelProps) {
           o se cargó a mano: la programación no informa de qué turno viene. Corregir una celda
           reemplaza la jornada que ese día tenga, sea cual sea.
         </p>
+        {/* De qué horas se habla, dicho una vez: son las de la jornada asignada y no las de las
+            actividades programadas, que son otro número y las cuenta la grilla (T-065). */}
+        <p className={MUTED_CLASS}>
+          Las horas son las de la jornada asignada —entrada a salida, sin descontar break ni
+          almuerzo— y se comparan contra las contratadas de la semana, que son semanales: el día
+          muestra su jornada y no se compara con nada.
+        </p>
       </header>
 
       {isPublished && (
         <p className={NOTICE_CLASS} role="status">
           Esta semana está publicada: se puede mirar, pero no corregir desde acá.
+        </p>
+      )}
+
+      {agents.state.status === "error" && (
+        <p className={NOTICE_CLASS} role="status">
+          No se pudo leer el maestro de agentes, así que las horas contratadas y la diferencia quedan
+          sin mostrar. {agents.state.error.message}
         </p>
       )}
 
@@ -179,13 +288,20 @@ function MatrixPanel({ campaignId, weekStart, canWrite }: MatrixPanelProps) {
       )}
 
       {data.rows.length === 0 ? (
-        <EmptyState message="La campaña no tiene agentes activos en esta semana." />
+        <EmptyState
+          message={
+            matrix.matrix !== null && matrix.matrix.rows.length === 0
+              ? "La campaña no tiene agentes activos en esta semana."
+              : "Ningún agente se aparta de sus horas contratadas esta semana."
+          }
+        />
       ) : (
-        // Ocho columnas no entran a ancho de laptop: la tabla se desplaza en vez de desbordar el
+        // Doce columnas no entran a ancho de laptop: la tabla se desplaza en vez de desbordar el
         // panel. Mismo recurso que el maestro de agentes y la biblioteca.
         <div className="overflow-x-auto">
           <ShiftMatrixTable
             matrix={data}
+            summaries={summaries}
             templates={options}
             isAssigning={matrix.isAssigning}
             {...(canEditCells ? { onAssign } : {})}

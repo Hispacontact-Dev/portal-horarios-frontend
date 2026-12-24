@@ -10,6 +10,11 @@ import { weekdayOf } from "@/lib/utils/week";
 import type { IsoDate } from "../../types/primitives";
 import type { ShiftTemplate } from "../../types/shift";
 import { formatOpsDate, formatOpsDayLabel } from "../../utils/format";
+import { formatHours } from "../../utils/shiftAssignmentForm";
+import {
+  formatHoursDifference,
+  type AgentHoursSummary,
+} from "../../utils/shiftHoursSummary";
 import { templateCoversDate, type ShiftMatrix, type ShiftMatrixCell } from "../../utils/shiftMatrix";
 import { formatShiftDuration, shiftTemplateDurationMinutes } from "../../utils/shiftTemplatesFilters";
 
@@ -29,6 +34,14 @@ import { formatShiftDuration, shiftTemplateDurationMinutes } from "../../utils/s
  */
 interface ShiftMatrixTableProps {
   matrix: ShiftMatrix;
+  /**
+   * El resumen de horas de cada agente, indexado por `agent_id` (T-041).
+   *
+   * Entra ya calculado y no se deriva acá: la tabla no sabe de contratos ni de maestros, solo pinta
+   * lo que le pasan. Una fila sin entrada —o con el contrato en `null`— muestra un guion en vez de
+   * una diferencia inventada.
+   */
+  summaries: Record<string, AgentHoursSummary>;
   /** Los turnos activos de la biblioteca: es lo que la celda puede elegir. */
   templates: readonly ShiftTemplate[];
   /**
@@ -79,8 +92,77 @@ function cellLabel(cell: ShiftMatrixCell): string {
   return `${cell.shift.start}–${cell.shift.end}`;
 }
 
+/**
+ * El dato que no se conoce.
+ *
+ * La raya sola la lee el lector de pantalla como "raya", que no dice nada: el texto va al lado, para
+ * el lector y no para la vista. **No nombra la causa**: puede ser que el agente no esté en el maestro
+ * o que el maestro todavía esté viajando, y la pantalla lo explica arriba, donde sí lo sabe.
+ */
+function NoData() {
+  return (
+    <>
+      <span aria-hidden="true" className={MUTED}>
+        —
+      </span>
+      <span className="sr-only">Sin dato</span>
+    </>
+  );
+}
+
+/**
+ * Las tres celdas del resumen de horas de una fila (T-041).
+ *
+ * **La diferencia se dice con palabras**, no solo con color: "de más" y "de menos" distinguen el
+ * exceso del déficit para quien no ve el matiz del texto, y el color queda como refuerzo.
+ *
+ * Sin resumen —o sin contrato conocido— van guiones: el agente está en la programación pero no en el
+ * maestro que se leyó, y una diferencia calculada contra un contrato que no se conoce sería un
+ * número inventado.
+ */
+function HoursCells({ summary }: { summary: AgentHoursSummary | undefined }) {
+  if (summary === undefined) {
+    return (
+      <>
+        <td className={`${CELL} text-right`}>
+          <NoData />
+        </td>
+        <td className={`${CELL} text-right`}>
+          <NoData />
+        </td>
+        <td className={`${CELL} text-right`}>
+          <NoData />
+        </td>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <td className={`${CELL} text-right tabular-nums`}>{formatHours(summary.scheduledHours)}</td>
+
+      <td className={`${CELL} text-right tabular-nums`}>
+        {summary.contractedHours === null ? <NoData /> : formatHours(summary.contractedHours)}
+      </td>
+
+      <td className={`${CELL} text-right tabular-nums`}>
+        {summary.difference === null ? (
+          <NoData />
+        ) : summary.kind === "match" ? (
+          <span className={MUTED}>Al día</span>
+        ) : (
+          <span className="text-[var(--accent-800)]">
+            {formatHoursDifference(summary.difference)} {summary.kind === "excess" ? "de más" : "de menos"}
+          </span>
+        )}
+      </td>
+    </>
+  );
+}
+
 export function ShiftMatrixTable({
   matrix,
+  summaries,
   templates,
   onAssign,
   isAssigning = false,
@@ -116,7 +198,7 @@ export function ShiftMatrixTable({
     <Table>
       <thead>
         <TheadRow>
-          {/* Ocho columnas no entran a ancho de laptop: el nombre queda fijo para no perder de quién
+          {/* Doce columnas no entran a ancho de laptop: el nombre queda fijo para no perder de quién
               es la fila al desplazarse. */}
           <Th className="sticky left-0 z-10 w-[220px] bg-[var(--bg)]">Agente</Th>
           {matrix.dates.map((date) => (
@@ -125,6 +207,13 @@ export function ShiftMatrixTable({
             </Th>
           ))}
           <Th className="w-[110px] text-right">Días sin turno</Th>
+          <Th className="w-[130px] text-right" title="Horas de la jornada asignada en la semana">
+            Horas asignadas
+          </Th>
+          <Th className="w-[130px] text-right" title="Horas contratadas por semana">
+            Contratadas (sem.)
+          </Th>
+          <Th className="w-[140px] text-right">Diferencia</Th>
         </TheadRow>
       </thead>
       <tbody>
@@ -206,6 +295,8 @@ export function ShiftMatrixTable({
             {/* El número pelado: la columna ya lo rotula, y así se compara de arriba abajo, que es
                 para lo que está. El cero también se escribe. */}
             <td className={`${CELL} text-right tabular-nums`}>{row.missingDays}</td>
+
+            <HoursCells summary={summaries[row.agentId]} />
           </tr>
         ))}
       </tbody>
