@@ -273,3 +273,14 @@ export type {
   ShiftBulkAssignmentValues,
   ShiftPatternGroup,
 } from "./shiftBulkAssignment";
+export {
+  buildMatrixAssignmentInput,
+  buildShiftMatrix,
+  templateCoversDate,
+} from "./shiftMatrix";
+export type {
+  ShiftMatrix,
+  ShiftMatrixCell,
+  ShiftMatrixCellKind,
+  ShiftMatrixRow,
+} from "./shiftMatrix";

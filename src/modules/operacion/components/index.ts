@@ -36,3 +36,4 @@ export { ShiftTemplatePropagationPreview } from "./shifts/ShiftTemplatePropagati
 export { ShiftAssignmentForm } from "./shifts/ShiftAssignmentForm";
 export { ShiftBulkAssignmentForm } from "./shifts/ShiftBulkAssignmentForm";
 export { ShiftBulkAssignmentReview } from "./shifts/ShiftBulkAssignmentReview";
+export { ShiftMatrixTable } from "./shifts/ShiftMatrixTable";
