@@ -34,3 +34,5 @@ export { ShiftTemplateStatusConfirmation } from "./shifts/ShiftTemplateStatusCon
 export { ShiftTemplateForm } from "./shifts/ShiftTemplateForm";
 export { ShiftTemplatePropagationPreview } from "./shifts/ShiftTemplatePropagationPreview";
 export { ShiftAssignmentForm } from "./shifts/ShiftAssignmentForm";
+export { ShiftBulkAssignmentForm } from "./shifts/ShiftBulkAssignmentForm";
+export { ShiftBulkAssignmentReview } from "./shifts/ShiftBulkAssignmentReview";

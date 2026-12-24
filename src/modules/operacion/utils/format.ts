@@ -72,3 +72,18 @@ export function formatSlotLabel(slot: Slot): string {
 export function formatTimeRangeLabel(range: TimeRange): string {
   return `${range.start}–${range.end}`;
 }
+
+/** El conteo con su sustantivo: "1 agente", "5 agentes". */
+export function agentsLabel(count: number): string {
+  return count === 1 ? "1 agente" : `${count} agentes`;
+}
+
+/**
+ * La palabra que concuerda con el conteo: con uno solo el sujeto es singular.
+ *
+ * Está acá y no en cada pantalla porque la concordancia es la misma en todas, y el informe de un
+ * lote la necesita en cada línea: "1 agente pasa" y "3 agentes pasan" salen del mismo conteo.
+ */
+export function agree(count: number, singular: string, plural: string): string {
+  return count === 1 ? singular : plural;
+}

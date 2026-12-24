@@ -11,6 +11,7 @@ import { useToast } from "@/lib/hooks/useToast";
 
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
+import { ShiftBulkAssignmentForm } from "../components/shifts/ShiftBulkAssignmentForm";
 import { ShiftTemplateForm } from "../components/shifts/ShiftTemplateForm";
 import { ShiftTemplateStatusConfirmation } from "../components/shifts/ShiftTemplateStatusConfirmation";
 import { ShiftTemplatesFilters } from "../components/shifts/ShiftTemplatesFilters";
@@ -40,9 +41,9 @@ import {
  * catálogo de estados de programación.
  *
  * El alta es T-032 y entra por el botón de la cabecera; duplicar (T-034) y editar (T-035) entran por
- * la fila y reusan ese mismo formulario, precargado. Lo que esta pantalla **no** hace, porque es de
- * otra tarea abierta: asignar el turno (T-037, la masiva; la individual vive en el maestro de
- * agentes).
+ * la fila y reusan ese mismo formulario, precargado. La asignación masiva (T-037) también entra por
+ * la fila, pero con panel propio: escribe la programación y no la biblioteca. La asignación
+ * individual sigue viviendo en el maestro de agentes (T-036).
  */
 
 // El adjetivo en singular, que es como entra en el copy del vacío. Las etiquetas del control están
@@ -80,6 +81,9 @@ export function TurnosView() {
   const [duplicating, setDuplicating] = useState<ShiftTemplate | null>(null);
   // La plantilla que se está editando (T-035), o `null`. Mismo formulario otra vez, con otro envío.
   const [editing, setEditing] = useState<ShiftTemplate | null>(null);
+  // La plantilla que se está asignando a varios agentes (T-037), o `null`. Panel propio: no es un
+  // modo del formulario de la plantilla, porque no escribe la plantilla sino la programación.
+  const [assigning, setAssigning] = useState<ShiftTemplate | null>(null);
 
   // El líder consulta la biblioteca pero no la configura (matriz de T-008): sin permiso de escritura
   // la fila no ofrece acciones, igual que no hay endpoint que le conteste.
@@ -158,6 +162,26 @@ export function TurnosView() {
     );
   }
 
+  function closeAssignment() {
+    setAssigning(null);
+    // Recarga cierre como cierre, igual que la edición: el lote puede haber escrito antes de que
+    // alguien cierre con Esc o con el fondo, y el conteo de la columna "Agentes" ya sería otro. Una
+    // lectura de más es más barata que una fila que miente.
+    reload();
+  }
+
+  /**
+   * El lote dejó al menos un agente asignado (T-037).
+   *
+   * Vuelve a pedir la biblioteca para que el conteo de "Agentes" quede al día, y **no muestra
+   * ningún aviso**: el panel sigue abierto con el informe completo —cuántos quedaron asignados, a
+   * quiénes se salteó y por qué—, y un toast al lado solo repetiría en una línea lo que ya está en
+   * pantalla con su detalle.
+   */
+  function handleAssigned() {
+    reload();
+  }
+
   function handleToggled(template: ShiftTemplate) {
     setTogglingStatus(null);
     // Vuelve a pedir la biblioteca, que es lo que hace que el cambio aparezca sin recargar la
@@ -232,6 +256,7 @@ export function TurnosView() {
                         onToggleStatus: setTogglingStatus,
                         onDuplicate: setDuplicating,
                         onEdit: setEditing,
+                        onAssign: setAssigning,
                       }
                     : {})}
                 />
@@ -253,6 +278,20 @@ export function TurnosView() {
             onCancel={closeForm}
             {...(duplicating === null ? {} : { source: duplicating })}
             {...(editing === null ? {} : { template: editing })}
+          />
+        )}
+      </Modal>
+
+      {/* La asignación masiva escribe la programación, no la biblioteca: panel aparte, con su propia
+          revisión antes de confirmar. */}
+      <Modal isOpen={assigning !== null} onClose={closeAssignment}>
+        {assigning !== null && (
+          <ShiftBulkAssignmentForm
+            templates={templates}
+            campaignId={campaign?.id ?? null}
+            source={assigning}
+            onAssigned={handleAssigned}
+            onClose={closeAssignment}
           />
         )}
       </Modal>

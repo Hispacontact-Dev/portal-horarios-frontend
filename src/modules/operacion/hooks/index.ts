@@ -83,3 +83,9 @@ export type {
   ShiftAssignmentFormState,
   UseShiftAssignmentFormOptions,
 } from "./useShiftAssignmentForm";
+export { useShiftBulkAssignment } from "./useShiftBulkAssignment";
+export type {
+  ShiftBulkApplied,
+  ShiftBulkAssignmentState,
+  ShiftBulkPreview,
+} from "./useShiftBulkAssignment";

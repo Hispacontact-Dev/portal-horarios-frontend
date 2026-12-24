@@ -10,7 +10,7 @@ import type {
   ShiftPropagationPreview,
 } from "../../hooks/useShiftTemplatePropagation";
 import type { Weekday } from "../../types/primitives";
-import { formatOpsDate, formatOpsDayLabel } from "../../utils/format";
+import { agentsLabel, agree, formatOpsDate, formatOpsDayLabel } from "../../utils/format";
 import { formatWeekdayList } from "../../utils/shiftAssignmentForm";
 import {
   shiftPropagationOutcome,
@@ -73,15 +73,6 @@ const SECTION_TITLE_CLASS = "text-[13px] font-semibold text-[var(--text)]";
 
 function shiftLabel(shift: ShiftLabel): string {
   return `${shift.start}–${shift.end} · ${formatWeekdayList(shift.weekdays)}`;
-}
-
-function agentsLabel(count: number): string {
-  return count === 1 ? "1 agente" : `${count} agentes`;
-}
-
-/** El verbo que concuerda con el conteo: con un agente el sujeto es singular. */
-function agree(count: number, singular: string, plural: string): string {
-  return count === 1 ? singular : plural;
 }
 
 /** Lo que le pasa a una fecha, escrito con los tres conteos que de verdad tienen algo. */
