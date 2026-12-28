@@ -12,7 +12,7 @@ import type { Agent } from "../../types/agent";
 import type { Campaign } from "../../types/campaign";
 import type { Rest } from "../../types/rest";
 import type { Weekday } from "../../types/primitives";
-import type { ShiftTemplate } from "../../types/shift";
+import type { ShiftBreak, ShiftTemplate } from "../../types/shift";
 import type { MockShiftAssignment } from "../assignments";
 import type { SeedWeek } from "./weeks";
 
@@ -44,12 +44,46 @@ interface ShiftTemplateSeed {
   end: string;
   weekdays: Weekday[];
   is_enabled?: boolean;
+  /** Sin descansos intradía cuando no se declara, igual que el default del backend. */
+  breaks?: ShiftBreak[];
 }
 
 const SEEDS: ShiftTemplateSeed[] = [
-  { id: "sh_manana", name: "Mañana", start: "07:00", end: "15:00", weekdays: WORKWEEK },
-  { id: "sh_intermedio", name: "Intermedio", start: "09:00", end: "17:00", weekdays: WORKWEEK },
-  { id: "sh_tarde", name: "Tarde", start: "12:00", end: "20:00", weekdays: WORKWEEK },
+  {
+    id: "sh_manana",
+    name: "Mañana",
+    start: "07:00",
+    end: "15:00",
+    weekdays: WORKWEEK,
+    // El break de 15 minutos **no** es múltiplo de la franja de 30: es el caso que la grilla tiene
+    // que resolver redondeando a la franja que ocupa (T-039), y con descansos de media hora no
+    // aparecería nunca.
+    breaks: [
+      { kind: "break", start: "10:00", duration_minutes: 15 },
+      { kind: "lunch", start: "12:00", duration_minutes: 60 },
+    ],
+  },
+  {
+    id: "sh_intermedio",
+    name: "Intermedio",
+    start: "09:00",
+    end: "17:00",
+    weekdays: WORKWEEK,
+    breaks: [{ kind: "lunch", start: "13:00", duration_minutes: 60 }],
+  },
+  {
+    id: "sh_tarde",
+    name: "Tarde",
+    start: "12:00",
+    end: "20:00",
+    weekdays: WORKWEEK,
+    breaks: [
+      { kind: "lunch", start: "15:00", duration_minutes: 60 },
+      { kind: "break", start: "18:00", duration_minutes: 30 },
+    ],
+  },
+  // Sin descansos a propósito: aplicarla a la grilla tiene que dar un día de jornada entera sin
+  // ausencias, que es el otro caso que la pantalla maneja.
   { id: "sh_fin_semana", name: "Fin de semana", start: "08:00", end: "16:00", weekdays: WEEKEND },
   // Deshabilitada y además fuera del rango operativo de "Soporte Claro" (termina 20:30): sirve para
   // los dos casos que las pantallas tienen que manejar, una plantilla retirada y una que no cabe.
@@ -73,6 +107,7 @@ export const SEED_SHIFT_TEMPLATES: StoredShiftTemplate[] = SEEDS.map((seed) => (
   start: seed.start,
   end: seed.end,
   weekdays: seed.weekdays,
+  breaks: seed.breaks ?? [],
   created_at: CREATED_AT,
   created_by: CREATED_BY,
   updated_at: null,

@@ -22,6 +22,7 @@ import {
 
 import { listAbsenceStatuses } from "../api/absenceStatuses";
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
+import { ProgramApplyShift } from "../components/program/ProgramApplyShift";
 import { ProgramCellLegend } from "../components/program/ProgramCellLegend";
 import { dayKey } from "../engine";
 import { useCampaignActivities } from "../hooks/useCampaignActivities";
@@ -31,6 +32,7 @@ import { useProgramSave } from "../hooks/useProgramSave";
 import { usePublishWeek } from "../hooks/usePublishWeek";
 import { useCoverageCheck } from "../hooks/useCoverageCheck";
 import { useProgramSelectors } from "../hooks/useProgramSelectors";
+import { useProgramShiftApply } from "../hooks/useProgramShiftApply";
 import { useWeekProgram } from "../hooks/useWeekProgram";
 import { useOpsCampaign } from "../store/OpsCampaignProvider";
 import type { CoverageTable } from "../types/coverage";
@@ -203,6 +205,13 @@ function WeekPanel({ campaignId, weekStart }: WeekPanelProps) {
   // no se deshabilitan: un botón gris sin explicación deja al Líder preguntándose qué le falta.
   const { canWrite } = useOpsPermissions();
   const canEdit = canWrite("programacion");
+  // Solo los estados en circulación se ofrecen para programar un descanso: uno retirado del catálogo
+  // no es una opción. Se filtra acá y no dentro del control, por el mismo criterio que el orden de la
+  // leyenda: el componente recibe la lista como la va a pintar.
+  const enabledStatuses = statuses.filter((status) => status.is_enabled);
+  // Se le pasa la semana **ya mezclada con el borrador**: reaplicar un turno tiene que partir de lo
+  // que se está editando, no de lo último que contestó el servidor.
+  const shiftApply = useProgramShiftApply(week, setDaySegments);
 
   const [chosenDate, setChosenDate] = useState<string | null>(null);
   const dates = week === null ? [] : datesInRange(week.week_start, week.week_end);
@@ -367,6 +376,22 @@ function WeekPanel({ campaignId, weekStart }: WeekPanelProps) {
                             <span className="text-[12px] text-[var(--neutral-700)]">—</span>
                           ) : (
                             <span className="flex items-center gap-2">
+                              {/* Aplicar el turno a un solo agente-día. Repetirlo agente por agente
+                                  es el "varios" del desglose de T-039; "toda la campaña" es el botón
+                                  del panel de arriba. */}
+                              <button
+                                type="button"
+                                onClick={() => shiftApply.applyToDays([day])}
+                                disabled={shiftApply.blockedBy !== null || day.shift === null}
+                                title={
+                                  day.shift === null
+                                    ? "Este agente no tiene jornada ese día: descansa o no tiene turno asignado"
+                                    : (shiftApply.blockedBy ?? undefined)
+                                }
+                                className="text-[12px] text-[var(--accent-700)] underline disabled:opacity-45 disabled:no-underline"
+                              >
+                                Aplicar turno
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => setDaySegments(day, [])}
@@ -409,6 +434,29 @@ function WeekPanel({ campaignId, weekStart }: WeekPanelProps) {
           </>
         )}
       </section>
+
+      {/* El control de aplicar va debajo de la tabla y solo para quien edita: es una escritura, igual
+          que el resto de la columna de borrador. Necesita el día elegido, así que no aparece hasta
+          que la semana cargó. */}
+      {canEdit && week !== null && date !== null && (
+        <ProgramApplyShift
+          choices={shiftApply.choices}
+          onChoose={shiftApply.setChoice}
+          templates={shiftApply.templates}
+          templatesLoading={shiftApply.templatesLoading}
+          templatesError={shiftApply.templatesError}
+          template={shiftApply.template}
+          statuses={enabledStatuses}
+          blockedBy={shiftApply.blockedBy}
+          lastResult={shiftApply.lastResult}
+          agentCount={week.agents.length}
+          onApplyAll={() =>
+            shiftApply.applyToDays(
+              week.agents.flatMap((agent) => agent.days.filter((it) => it.date === date)),
+            )
+          }
+        />
+      )}
 
       {/* La leyenda sale en el orden que Planeación configuró en el catálogo (T-026), y no en el que
           vino la respuesta, que cambia entre pedidos.
