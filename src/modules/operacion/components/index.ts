@@ -38,3 +38,4 @@ export { ShiftAssignmentForm } from "./shifts/ShiftAssignmentForm";
 export { ShiftBulkAssignmentForm } from "./shifts/ShiftBulkAssignmentForm";
 export { ShiftBulkAssignmentReview } from "./shifts/ShiftBulkAssignmentReview";
 export { ShiftMatrixTable } from "./shifts/ShiftMatrixTable";
+export { ShiftWeekIssuesPanel } from "./shifts/ShiftWeekIssuesPanel";

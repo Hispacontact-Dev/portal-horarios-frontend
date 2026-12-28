@@ -16,7 +16,7 @@
 // el mismo cuerpo.
 
 import { WEEKDAY_LABELS, WEEKDAY_ORDER } from "@/lib/utils/constants";
-import { addDays, parseISODate, toISODate } from "@/lib/utils/week";
+import { addDays, parseISODate, toISODate, weekdayOf } from "@/lib/utils/week";
 
 import { DAYS_PER_WEEK } from "../engine/week";
 import { minutesOf } from "../engine/time";
@@ -228,6 +228,40 @@ export function assignmentOperatingRangeWarning(
     `Esta jornada se sale de la operación de ${range.campaignName} ` +
     `(${range.operatingStart} a ${range.operatingEnd}). Se asigna igual: la semana va a quedar con ` +
     `franjas fuera del horario de la campaña.`
+  );
+}
+
+/**
+ * El aviso de los días marcados en los que el agente descansa, o `null` si no se pisa ninguno.
+ *
+ * **Avisa y no bloquea**, porque no hay nada que arreglar: el descanso le gana al turno (brief §7) y
+ * el resto de la semana se asigna igual. Lo que evita es la sorpresa: hoy esos días se descubren
+ * recién en el resultado, donde `assign_shift` los devuelve en `skipped`, después de haber mandado.
+ *
+ * Con **todos** los días marcados en descanso el texto cambia de tono: ahí el envío no va a escribir
+ * nada, y decir "esos días no se van a asignar" dejaría creer que algún otro sí.
+ *
+ * Toma fechas y no días de la semana porque es lo que devuelve `GET /descansos`; la conversión a día
+ * vive acá, que es donde está la regla.
+ */
+export function assignmentRestDaysWarning(
+  values: ShiftAssignmentFormValues,
+  restDates: readonly IsoDate[],
+): string | null {
+  const resting = new Set(restDates.map((date) => weekdayOf(date)));
+  const clash = WEEKDAY_ORDER.filter((day) => values.weekdays.includes(day) && resting.has(day));
+  if (clash.length === 0) return null;
+
+  if (clash.length === values.weekdays.length) {
+    return (
+      `Todos los días marcados son de descanso (${formatWeekdayList(clash)}): ` +
+      `el descanso le gana al turno, así que este envío no va a asignar ninguno.`
+    );
+  }
+
+  return (
+    `Descansa el ${formatWeekdayList(clash)}: esos días no se van a asignar porque el descanso le ` +
+    `gana al turno. El resto de los días marcados sí.`
   );
 }
 

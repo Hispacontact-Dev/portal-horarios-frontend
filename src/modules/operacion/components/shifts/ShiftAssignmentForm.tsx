@@ -11,11 +11,13 @@ import { SuccessState } from "@/components/ui/SuccessState";
 import { Switch } from "@/components/ui/Switch";
 import { WEEKDAY_LABELS, WEEKDAY_ORDER } from "@/lib/utils/constants";
 
+import { useAgentRestDays } from "../../hooks/useAgentRestDays";
 import { useShiftAssignmentForm } from "../../hooks/useShiftAssignmentForm";
 import { useShiftTemplates } from "../../hooks/useShiftTemplates";
 import { useWeekNavigation } from "../../hooks/useWeekNavigation";
 import type { Agent } from "../../types/agent";
 import {
+  assignmentRestDaysWarning,
   formatHours,
   formatWeekdayList,
   type ShiftAssignmentOutcome,
@@ -190,6 +192,14 @@ export function ShiftAssignmentForm({
     // quedó vieja: sin esto sería un id que no está entre las opciones.
     onTemplateCreated: library.reload,
   });
+  // Los descansos de esa semana, para avisar antes de mandar que un día marcado no se va a asignar
+  // (T-040). Se leen acá y no dentro de `useShiftAssignmentForm` porque la semana es de este panel:
+  // el hook recibe la jornada y recién sabe el lunes al enviarlo.
+  const rests = useAgentRestDays(agent.campaign_id, week.weekStart, agent.id);
+  // Mientras la lectura viaja no se afirma nada: el aviso aparece recién con los descansos en mano.
+  const restWarning = rests.isLoading
+    ? null
+    : assignmentRestDaysWarning(form.values, rests.dates);
   const baseId = useId();
 
   const titleId = `${baseId}-title`;
@@ -464,6 +474,23 @@ export function ShiftAssignmentForm({
           {form.warning !== null && (
             <p role="status" className={NOTICE_CLASS}>
               {form.warning}
+            </p>
+          )}
+
+          {/* El solape con el descanso, dicho antes del envío (T-040). También informa y no bloquea:
+              el descanso le gana al turno y el resto de la semana se asigna igual. */}
+          {restWarning !== null && (
+            <p role="status" className={NOTICE_CLASS}>
+              {restWarning}
+            </p>
+          )}
+
+          {/* Lo que no se pudo mirar no se calla: sin los descansos leídos, que no salga el aviso no
+              quiere decir que no haya ningún día de descanso entre los marcados. */}
+          {rests.error !== null && (
+            <p role="status" className={NOTICE_CLASS}>
+              No se pudieron leer los descansos de la semana, así que no se puede avisar si alguno de
+              los días marcados es de descanso. {rests.error.message}
             </p>
           )}
 

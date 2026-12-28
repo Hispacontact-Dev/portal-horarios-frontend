@@ -13,6 +13,7 @@ import { OpsPageHeader } from "../components/layout/OpsPageHeader";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
 import { WeekSelector } from "../components/shared/WeekSelector";
 import { ShiftMatrixTable } from "../components/shifts/ShiftMatrixTable";
+import { ShiftWeekIssuesPanel } from "../components/shifts/ShiftWeekIssuesPanel";
 import { useAgents } from "../hooks/useAgents";
 import { useOpsPermissions } from "../hooks/useOpsPermissions";
 import { useShiftMatrix } from "../hooks/useShiftMatrix";
@@ -21,6 +22,7 @@ import { useWeekNavigation } from "../hooks/useWeekNavigation";
 import { useOpsCampaign } from "../store/OpsCampaignProvider";
 import type { IsoDate } from "../types/primitives";
 import type { Agent } from "../types/agent";
+import type { Campaign } from "../types/campaign";
 import type { ShiftTemplate } from "../types/shift";
 import { formatOpsDayLabel } from "../utils/format";
 import { opsSectionByKey } from "../utils/sections";
@@ -30,7 +32,9 @@ import {
   rowsWithHoursDifference,
 } from "../utils/shiftHoursSummary";
 import { matrixWithRows } from "../utils/shiftMatrix";
+import type { OperatingRange } from "../utils/shiftTemplateForm";
 import { sortShiftTemplatesByName } from "../utils/shiftTemplatesFilters";
+import { buildShiftWeekIssues } from "../utils/shiftWeekIssues";
 
 /**
  * La matriz semanal de turnos: ver la semana completa y corregir el turno de un día (T-038).
@@ -58,7 +62,14 @@ const MUTED_CLASS = "text-[12px] text-[var(--neutral-700)]";
 const NO_AGENTS: readonly Agent[] = [];
 
 interface MatrixPanelProps {
-  campaignId: string;
+  /**
+   * La campaña que se está mirando, entera y no solo su id.
+   *
+   * De ella sale también el horario operativo contra el que T-040 compara las jornadas, y por eso
+   * entra el objeto: el panel se monta recién con la campaña resuelta, así que esa regla siempre
+   * tiene contra qué comparar —al revés que en los formularios de turno, donde el rango es nulable.
+   */
+  campaign: Campaign;
   weekStart: string;
   /** El rol puede configurar turnos (matriz de T-008). Sin esto, la matriz es de solo lectura. */
   canWrite: boolean;
@@ -71,7 +82,18 @@ interface MatrixPanelProps {
  * armar, que es lo que haría una petición con `campaign_id` vacío. Mismo recurso que `WeekPanel` en
  * la pantalla de programación.
  */
-function MatrixPanel({ campaignId, weekStart, canWrite }: MatrixPanelProps) {
+function MatrixPanel({ campaign, weekStart, canWrite }: MatrixPanelProps) {
+  const campaignId = campaign.id;
+  // El mismo objeto que el formulario de la biblioteca le pasa a su aviso, así que las dos pantallas
+  // comparan contra lo mismo. Memorizado porque es dependencia del cálculo de los hallazgos.
+  const operatingRange = useMemo<OperatingRange>(
+    () => ({
+      campaignName: campaign.name,
+      operatingStart: campaign.operating_start,
+      operatingEnd: campaign.operating_end,
+    }),
+    [campaign],
+  );
   const matrix = useShiftMatrix(campaignId, weekStart);
   const {
     templates,
@@ -85,6 +107,8 @@ function MatrixPanel({ campaignId, weekStart, canWrite }: MatrixPanelProps) {
   const agents = useAgents({ campaignId, status: "active" });
   // Mostrar solo a quienes no coinciden con su contrato (T-041).
   const [onlyWithDifference, setOnlyWithDifference] = useState(false);
+  // Mostrar solo a quienes tienen algún hallazgo de las validaciones (T-040).
+  const [onlyWithIssues, setOnlyWithIssues] = useState(false);
 
   // Solo las activas: una plantilla retirada "deja de ofrecerse para asignar" (C-11).
   const options = useMemo(
@@ -124,16 +148,55 @@ function MatrixPanel({ campaignId, weekStart, canWrite }: MatrixPanelProps) {
   // la tabla a cero filas y diría que nadie se aparta.
   const filterActive = onlyWithDifference && !contractsUnknown;
 
-  // Con el filtro puesto, los conteos de la cabecera se rehacen sobre las filas visibles: contar
-  // huecos de agentes que no están en pantalla sería mentir con un número.
-  const visibleMatrix = useMemo(() => {
-    if (matrix.matrix === null) return null;
-    if (!filterActive) return matrix.matrix;
-    return matrixWithRows(matrix.matrix, rowsWithHoursDifference(matrix.matrix, summaries));
-  }, [matrix.matrix, summaries, filterActive]);
-
   const isPublished = matrix.weekState === "published";
   const restsFailed = matrix.restsError !== null;
+
+  /**
+   * Las validaciones de la semana (T-040).
+   *
+   * Se arman sobre la matriz completa y no sobre la filtrada: el panel dice qué tiene la semana, y
+   * recalcularlo con el filtro puesto escondería justo los hallazgos con los que el filtro recorta.
+   */
+  const issues = useMemo(
+    () =>
+      matrix.matrix === null
+        ? null
+        : buildShiftWeekIssues(matrix.matrix, {
+            operatingRange,
+            summaries,
+            restsKnown: !restsFailed,
+            contractsKnown: !contractsUnknown,
+          }),
+    [matrix.matrix, operatingRange, summaries, restsFailed, contractsUnknown],
+  );
+
+  // Mismo cuidado que el filtro de diferencias: puesto sin hallazgos recortaría la tabla a cero filas
+  // y parecería que la campaña no tiene agentes.
+  const issuesFilterActive = onlyWithIssues && issues !== null && issues.agentIds.length > 0;
+
+  // Con un filtro puesto, los conteos de la cabecera se rehacen sobre las filas visibles: contar
+  // huecos de agentes que no están en pantalla sería mentir con un número. Los dos filtros se aplican
+  // juntos y no se excluyen: la diferencia de horas es uno de los hallazgos, así que con los dos
+  // puestos el recorte termina siendo el del filtro de diferencias.
+  const visibleMatrix = useMemo(() => {
+    const full = matrix.matrix;
+    if (full === null) return null;
+    if (!filterActive && !issuesFilterActive) return full;
+
+    const withDifference = filterActive
+      ? new Set(rowsWithHoursDifference(full, summaries).map((row) => row.agentId))
+      : null;
+    const withIssues = issuesFilterActive && issues !== null ? new Set(issues.agentIds) : null;
+
+    return matrixWithRows(
+      full,
+      full.rows.filter(
+        (row) =>
+          (withDifference === null || withDifference.has(row.agentId)) &&
+          (withIssues === null || withIssues.has(row.agentId)),
+      ),
+    );
+  }, [matrix.matrix, summaries, issues, filterActive, issuesFilterActive]);
   // Sin turnos activos no hay nada que elegir: la celda no se ofrece en vez de abrir una lista vacía.
   const canEditCells = canWrite && !isPublished && options.length > 0;
 
@@ -287,9 +350,21 @@ function MatrixPanel({ campaignId, weekStart, canWrite }: MatrixPanelProps) {
         </p>
       )}
 
+      {/* Las validaciones van pegadas a la tabla y debajo de los avisos de lectura: primero por qué
+          falta un dato, después qué se pudo juzgar con los que llegaron. */}
+      {issues !== null && (
+        <ShiftWeekIssuesPanel
+          issues={issues}
+          onlyWithIssues={issuesFilterActive}
+          onToggleOnlyWithIssues={() => setOnlyWithIssues((it) => !it)}
+        />
+      )}
+
       {data.rows.length === 0 ? (
         <EmptyState
           message={
+            // El filtro de hallazgos no entra en este texto: solo se activa con al menos un agente
+            // con hallazgos, así que por sí solo nunca deja la tabla vacía.
             matrix.matrix !== null && matrix.matrix.rows.length === 0
               ? "La campaña no tiene agentes activos en esta semana."
               : "Ningún agente se aparta de sus horas contratadas esta semana."
@@ -346,7 +421,7 @@ export function TurnosMatrizView() {
           <OpsSkeleton rows={8} label="Resolviendo la semana…" />
         ) : (
           <MatrixPanel
-            campaignId={campaign.id}
+            campaign={campaign}
             weekStart={week.weekStart}
             canWrite={canWrite("turnos")}
           />

@@ -238,6 +238,7 @@ export {
   buildTemplateFromAssignment,
   selectedTemplateId,
   assignmentOperatingRangeWarning,
+  assignmentRestDaysWarning,
   assignmentWeeklyHours,
   buildShiftAssignmentInput,
   contractedHoursNotice,
@@ -258,6 +259,7 @@ export {
   MAX_BULK_WEEKS,
   NO_SHIFT_VALUE,
   buildBulkAssignmentInput,
+  bulkOperatingRangeWarning,
   bulkWeeklyHours,
   bulkWeekStarts,
   emptyBulkPattern,
@@ -295,3 +297,11 @@ export {
   rowsWithHoursDifference,
 } from "./shiftHoursSummary";
 export type { AgentHoursSummary, HoursDifferenceKind } from "./shiftHoursSummary";
+export { buildShiftWeekIssues, shiftWeekIssuesLabel } from "./shiftWeekIssues";
+export type {
+  ShiftIssueRule,
+  ShiftIssueSeverity,
+  ShiftWeekIssue,
+  ShiftWeekIssues,
+  ShiftWeekIssuesOptions,
+} from "./shiftWeekIssues";

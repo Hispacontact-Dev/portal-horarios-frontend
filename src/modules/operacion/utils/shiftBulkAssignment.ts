@@ -18,9 +18,12 @@
 import { WEEKDAY_ORDER } from "@/lib/utils/constants";
 import { addWeeks, parseISODate, toISODate } from "@/lib/utils/week";
 
+import { minutesOf } from "../engine/time";
 import { weekStartOf } from "../engine/week";
 import type { IsoDate, Weekday } from "../types/primitives";
 import type { ShiftAssignmentInput, ShiftTemplate } from "../types/shift";
+import { agree } from "./format";
+import type { OperatingRange } from "./shiftTemplateForm";
 import type { PropagationRange } from "./shiftTemplatePropagation";
 import { shiftTemplateDurationMinutes } from "./shiftTemplatesFilters";
 
@@ -153,11 +156,9 @@ export function patternDayCount(pattern: Readonly<Record<Weekday, string>>): num
  * **Solo hacia adelante**, igual que la propagación de T-035: asignarle un turno a una semana ya
  * pasada cambiaría lo que la gente ya trabajó, y es también la ventana que cuenta `agents_using`.
  *
- * El horario fuera de la operación de la campaña **no** se valida ni se avisa acá, y no porque no
- * se pueda: la selección es de una sola campaña (`AgentMultiSelect` la recibe). Es que el panel no
- * recibe su horario operativo, así que el aviso de la asignación individual
- * (`assignmentOperatingRangeWarning`) todavía no tiene con qué compararse. Queda pendiente; el
- * backend tampoco lo rechaza (`assign_shift` no mira la campaña).
+ * El horario fuera de la operación de la campaña **no** se valida acá, igual que en la individual:
+ * el backend no lo rechaza (`assign_shift` no mira la campaña), así que avisa y no bloquea. Ese
+ * aviso es `bulkOperatingRangeWarning`.
  */
 export function validateBulkAssignment(
   values: ShiftBulkAssignmentValues,
@@ -186,6 +187,44 @@ export function validateBulkAssignment(
   }
 
   return errors;
+}
+
+/**
+ * El aviso de los turnos del patrón que se salen del horario operativo de la campaña, o `null`.
+ *
+ * **Avisa y no bloquea**, por el mismo motivo que en la asignación individual: el backend guarda la
+ * jornada igual, así que lo que el aviso dice es que esas semanas van a quedar con franjas fuera de
+ * la operación, que es una decisión de Planeación y no un error.
+ *
+ * Se mira el turno y no el día: una plantilla fuera del horario lo está en todos los días en los que
+ * el patrón la use, así que nombrarla una vez dice todo lo que hay que decir.
+ */
+export function bulkOperatingRangeWarning(
+  groups: readonly ShiftPatternGroup[],
+  range: OperatingRange | null,
+): string | null {
+  if (range === null) return null;
+
+  const outside = groups.filter(
+    (group) =>
+      minutesOf(group.template.start) < minutesOf(range.operatingStart) ||
+      minutesOf(group.template.end) > minutesOf(range.operatingEnd),
+  );
+  if (outside.length === 0) return null;
+
+  const names = outside.map(
+    (group) => `${group.template.name} (${group.template.start}–${group.template.end})`,
+  );
+  const list =
+    names.length === 1
+      ? names[0]
+      : `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}`;
+
+  return (
+    `${list} ${agree(names.length, "se sale", "se salen")} de la operación de ${range.campaignName} ` +
+    `(${range.operatingStart} a ${range.operatingEnd}). El lote se manda igual: esas semanas van a ` +
+    `quedar con franjas fuera del horario de la campaña.`
+  );
 }
 
 /** Los lunes de las semanas que abarca el lote, desde el de la fecha elegida. */

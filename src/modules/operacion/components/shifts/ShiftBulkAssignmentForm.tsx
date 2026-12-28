@@ -17,6 +17,7 @@ import { formatHours } from "../../utils/shiftAssignmentForm";
 import {
   MAX_BULK_WEEKS,
   NO_SHIFT_VALUE,
+  bulkOperatingRangeWarning,
   bulkWeeklyHours,
   emptyBulkValues,
   patternFromTemplate,
@@ -26,6 +27,7 @@ import {
   type ShiftBulkAssignmentField,
   type ShiftBulkAssignmentValues,
 } from "../../utils/shiftBulkAssignment";
+import type { OperatingRange } from "../../utils/shiftTemplateForm";
 import {
   formatShiftDuration,
   shiftTemplateDurationMinutes,
@@ -60,6 +62,13 @@ interface ShiftBulkAssignmentFormProps {
    * lo dice y no deja confirmar.
    */
   campaignId: string | null;
+  /**
+   * El horario operativo de esa campaña, o `null` si no hay ninguna resuelta.
+   *
+   * Solo alimenta el aviso de los turnos que se salen de la operación (T-040): no bloquea el lote,
+   * porque el backend guarda la jornada igual.
+   */
+  operatingRange: OperatingRange | null;
   /** La plantilla desde cuya fila se abrió, para precargar el patrón. */
   source?: ShiftTemplate;
   /** Se llama cuando el lote dejó al menos un agente asignado. No cierra el panel. */
@@ -83,6 +92,7 @@ function templateOptionLabel(template: ShiftTemplate): string {
 export function ShiftBulkAssignmentForm({
   templates,
   campaignId,
+  operatingRange,
   source,
   onAssigned,
   onClose,
@@ -112,6 +122,7 @@ export function ShiftBulkAssignmentForm({
   );
   const groups = useMemo(() => patternGroups(values.pattern, options), [values.pattern, options]);
   const weeklyHours = bulkWeeklyHours(groups);
+  const operatingWarning = bulkOperatingRangeWarning(groups, operatingRange);
   const hasCampaign = campaignId !== null;
 
   function setField<K extends ShiftBulkAssignmentField>(
@@ -324,6 +335,14 @@ export function ShiftBulkAssignmentForm({
                 {weeklyHours !== null && weeklyHours > 0 && (
                   <p className={HINT_CLASS}>
                     Un patrón de {formatHours(weeklyHours)} por semana completa a cada agente.
+                  </p>
+                )}
+
+                {/* Informa y no bloquea, igual que en la asignación individual: el backend no mira
+                    la campaña al guardar la jornada. */}
+                {operatingWarning !== null && (
+                  <p className={NOTICE_CLASS} role="status">
+                    {operatingWarning}
                   </p>
                 )}
               </fieldset>
