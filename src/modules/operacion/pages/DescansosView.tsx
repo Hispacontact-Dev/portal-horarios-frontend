@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
@@ -9,8 +9,12 @@ import { OpsPageHeader } from "../components/layout/OpsPageHeader";
 import { RestMatrixTable } from "../components/rests/RestMatrixTable";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
 import { WeekSelector } from "../components/shared/WeekSelector";
+import { useAbsenceStatuses } from "../hooks/useAbsenceStatuses";
 import { useAgents } from "../hooks/useAgents";
+import { useOpsPermissions } from "../hooks/useOpsPermissions";
+import { useRestAssignment } from "../hooks/useRestAssignment";
 import { useWeekNavigation } from "../hooks/useWeekNavigation";
+import { useWeekProgram } from "../hooks/useWeekProgram";
 import { useWeekRests } from "../hooks/useWeekRests";
 import { useOpsCampaign } from "../store/OpsCampaignProvider";
 import type { IsoDate } from "../types/primitives";
@@ -26,8 +30,9 @@ import { opsSectionByKey } from "../utils/sections";
  * campaña en la cabecera del layout y la semana en el selector—, así que no estrena controles
  * propios: dos selectores de campaña en la misma pantalla serían dos verdades que se contradicen.
  *
- * **Es de solo lectura.** Asignar el descanso es T-043, en lote T-044, moverlo o quitarlo T-045, y el
- * panel de agentes por día T-046. Esta pantalla muestra la semana y la cuenta, nada más.
+ * **Asigna de a un agente-día** (T-043), tocando una celda libre. Lo que no hace: asignar en lote
+ * (T-044), mover un descanso o cambiarle el estado (T-045), el panel de agentes por día (T-046) y la
+ * rotación al copiar una semana (T-047).
  */
 const WEEK_RANGE = 8;
 
@@ -38,6 +43,8 @@ const NOTICE_CLASS =
 interface RestsPanelProps {
   campaignId: string;
   weekStart: IsoDate;
+  /** El rol puede programar descansos (matriz de T-008). Sin esto la matriz es de solo consulta. */
+  canWrite: boolean;
 }
 
 /**
@@ -46,21 +53,62 @@ interface RestsPanelProps {
  * Se monta recién con campaña y semana resueltas, así que los hooks nunca arrancan con una clave a
  * medio armar. Mismo recurso que `MatrixPanel` en la matriz de turnos.
  */
-function RestsPanel({ campaignId, weekStart }: RestsPanelProps) {
+function RestsPanel({ campaignId, weekStart, canWrite }: RestsPanelProps) {
   const rests = useWeekRests(campaignId, weekStart);
   // El maestro de la campaña: de acá salen las filas y los nombres, que la respuesta de descansos no
   // trae (viaja con ids). Solo los activos: a quien está de baja no se le reparte la rotación.
   const agents = useAgents({ campaignId, status: "active" });
+  /**
+   * La semana programada, para saber qué días tienen jornada (T-043).
+   *
+   * Sale de la caché del módulo, que es la misma que usan la grilla y la matriz de turnos: la semana
+   * ya leída se pinta al instante y no se pide dos veces. **No bloquea la matriz**: sin ella los
+   * descansos se ven igual, lo que no se puede es asignar, porque la regla del día sin turno se
+   * quedaría sin con qué decidir.
+   */
+  const program = useWeekProgram(campaignId, weekStart);
+  // El catálogo con el que se registra el descanso. En el backend arranca vacío, así que un catálogo
+  // sin estados es un estado real de la pantalla y no una falla.
+  const statusCatalog = useAbsenceStatuses();
 
   const agentList = agents.state.data;
+  const weekProgram = program.state.data;
 
   const matrix = useMemo(
     () =>
       rests.rests === null || agentList === null
         ? null
-        : buildRestMatrix(weekStart, agentList, rests.rests),
-    [weekStart, agentList, rests.rests],
+        : buildRestMatrix(weekStart, agentList, rests.rests, weekProgram),
+    [weekStart, agentList, rests.rests, weekProgram],
   );
+
+  // Solo los que están en circulación: con un estado retirado el backend contesta 422, así que
+  // ofrecerlo sería ofrecer una escritura que ya se sabe que no entra.
+  const statuses = useMemo(
+    () => statusCatalog.statuses.filter((it) => it.is_enabled),
+    [statusCatalog.statuses],
+  );
+
+  // Las dos lecturas que el guardado deja viejas: la matriz, y la semana de la caché —el descanso
+  // anula la jornada de ese día, así que la grilla y la matriz de turnos también cambian—.
+  const refreshWeek = program.refresh;
+  const reloadRests = rests.reload;
+  const assignment = useRestAssignment({
+    onSaved: useCallback(() => {
+      reloadRests();
+      refreshWeek();
+    }, [reloadRests, refreshWeek]),
+  });
+
+  const isPublished = weekProgram?.state === "published";
+  // La semana publicada no se corrige desde acá, igual que en la matriz de turnos. Sin programación
+  // leída tampoco se ofrece: `restCellBlock` ya frena cada celda, pero sin esto la tabla mostraría
+  // controles que ninguna celda va a aceptar.
+  const canAssign = canWrite && !isPublished && weekProgram !== null && statuses.length > 0;
+  // El catálogo llegó y no tiene ningún estado en circulación. `isLoading` incluido: mientras viaja,
+  // `statuses` está vacío y el aviso diría que no hay estados sin haberlos pedido todavía.
+  const catalogIsEmpty =
+    !statusCatalog.isLoading && statusCatalog.error === null && statuses.length === 0;
 
   if (agents.state.status === "error") {
     // Sin maestro no hay filas ni nombres: a diferencia de la matriz de turnos, acá no es una columna
@@ -102,6 +150,15 @@ function RestsPanel({ campaignId, weekStart }: RestsPanelProps) {
           devuelve los agentes de cada día y no el estado de cada descanso, así que un descanso
           semanal y unas vacaciones se ven igual.
         </p>
+        {/* Cómo se asigna, dicho una vez: la celda vacía es un control y no se nota con solo mirarla.
+            Las dos reglas van acá y no celda por celda, que es donde quedan sus motivos. */}
+        {canAssign && (
+          <p className={MUTED_CLASS}>
+            Tocá un día libre para registrarle el descanso. No se ofrecen los días sin turno
+            asignado ni los que ya tienen uno: por ahora un descanso registrado no se puede cambiar
+            ni mover desde esta pantalla.
+          </p>
+        )}
       </header>
 
       {/* El descanso de alguien que ya no está en el maestro: se dice en vez de descartarlo, porque
@@ -120,10 +177,59 @@ function RestsPanel({ campaignId, weekStart }: RestsPanelProps) {
         </p>
       )}
 
+      {isPublished && (
+        <p className={NOTICE_CLASS} role="status">
+          Esta semana está publicada: se puede mirar, pero no asignar descansos desde acá.
+        </p>
+      )}
+
+      {/* El catálogo con el que se registra el descanso: sin estados no hay con qué asignarlo, y eso
+          se dice en vez de ofrecer una lista vacía. */}
+      {canWrite && !isPublished && statusCatalog.error !== null && (
+        <p className={NOTICE_CLASS} role="status">
+          No se pudo leer el catálogo de estados de programación, así que las celdas no ofrecen con
+          qué registrar el descanso. {statusCatalog.error.message}
+        </p>
+      )}
+
+      {canWrite && !isPublished && catalogIsEmpty && (
+        <p className={NOTICE_CLASS} role="status">
+          No hay estados de programación en circulación: configurá uno para poder registrar
+          descansos.
+        </p>
+      )}
+
+      {/* Sin la semana programada no se puede afirmar qué día tiene turno, que es una de las dos
+          reglas del desglose: se dice y no se ofrece asignar. */}
+      {canWrite && !isPublished && weekProgram === null && (
+        <p className={NOTICE_CLASS} role="status">
+          {program.state.status === "error"
+            ? "No se pudo leer la programación de la semana, así que no se sabe qué días tienen " +
+              `turno y no se puede asignar descanso. ${program.state.error.message}`
+            : "Leyendo la programación de la semana para saber qué días tienen turno…"}
+        </p>
+      )}
+
+      {assignment.error !== null && (
+        <p className={NOTICE_CLASS} role="alert">
+          No se pudo guardar el descanso: {assignment.error.message}
+        </p>
+      )}
+
       {/* Nueve columnas no entran a ancho de laptop: la tabla se desplaza en vez de desbordar el
           panel. Mismo recurso que la matriz de turnos y el maestro de agentes. */}
       <div className="overflow-x-auto">
-        <RestMatrixTable matrix={matrix} />
+        <RestMatrixTable
+          matrix={matrix}
+          statuses={statuses}
+          isSaving={assignment.isSaving}
+          {...(canAssign
+            ? {
+                onAssign: (agentId: string, date: IsoDate, statusId: string) =>
+                  void assignment.assign(agentId, date, statusId),
+              }
+            : {})}
+        />
       </div>
     </div>
   );
@@ -132,6 +238,7 @@ function RestsPanel({ campaignId, weekStart }: RestsPanelProps) {
 export function DescansosView() {
   const section = opsSectionByKey("descansos");
   const { campaign } = useOpsCampaign();
+  const { canWrite } = useOpsPermissions();
   const week = useWeekNavigation({ range: WEEK_RANGE });
 
   return (
@@ -155,7 +262,12 @@ export function DescansosView() {
              con todas las celdas vacías y un aviso de descansos "de agentes dados de baja" que en
              realidad son de la otra campaña. La semana no necesita esto: la comprueban los dos hooks
              contra su lunes. */
-          <RestsPanel key={campaign.id} campaignId={campaign.id} weekStart={week.weekStart} />
+          <RestsPanel
+            key={campaign.id}
+            campaignId={campaign.id}
+            weekStart={week.weekStart}
+            canWrite={canWrite("descansos")}
+          />
         )}
       </section>
     </div>
