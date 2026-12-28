@@ -305,3 +305,5 @@ export type {
   ShiftWeekIssues,
   ShiftWeekIssuesOptions,
 } from "./shiftWeekIssues";
+export { buildRestMatrix } from "./restMatrix";
+export type { RestMatrix, RestMatrixCell, RestMatrixRow } from "./restMatrix";

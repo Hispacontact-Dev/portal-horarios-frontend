@@ -98,3 +98,5 @@ export { useShiftMatrix } from "./useShiftMatrix";
 export type { ShiftMatrixState } from "./useShiftMatrix";
 export { useAgentRestDays } from "./useAgentRestDays";
 export type { AgentRestDaysState } from "./useAgentRestDays";
+export { useWeekRests } from "./useWeekRests";
+export type { WeekRestsState } from "./useWeekRests";
