@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 
+import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Modal } from "@/components/ui/Modal";
@@ -10,6 +11,7 @@ import { useToast } from "@/lib/hooks/useToast";
 
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
+import { ShiftTemplateForm } from "../components/shifts/ShiftTemplateForm";
 import { ShiftTemplateStatusConfirmation } from "../components/shifts/ShiftTemplateStatusConfirmation";
 import { ShiftTemplatesFilters } from "../components/shifts/ShiftTemplatesFilters";
 import { ShiftTemplatesTable } from "../components/shifts/ShiftTemplatesTable";
@@ -19,8 +21,10 @@ import {
   useShiftTemplatesFilters,
   type ShiftTemplatesFilters as ShiftTemplatesFiltersValues,
 } from "../hooks/useShiftTemplatesFilters";
+import { useOpsCampaign } from "../store/OpsCampaignProvider";
 import type { ShiftTemplate } from "../types/shift";
 import { opsSectionByKey } from "../utils/sections";
+import type { OperatingRange } from "../utils/shiftTemplateForm";
 import {
   filterShiftTemplates,
   sortShiftTemplatesByName,
@@ -35,10 +39,9 @@ import {
  * Se puede consultar aunque todavía no haya ninguna campaña habilitada. Mismo criterio que el
  * catálogo de estados de programación.
  *
- * Lo que esta pantalla **no** hace, porque es de otra tarea abierta: crear un turno (T-032),
- * duplicarlo (T-034), editarlo con propagación controlada (T-035) y asignarlo (T-036 y T-037). Por
- * eso la fila ofrece una sola acción y la cabecera no tiene botón de alta: un "Nuevo turno" que no
- * lleva a ningún formulario promete algo que todavía no existe.
+ * El alta es T-032 y entra por el botón de la cabecera. Lo que esta pantalla **no** hace, porque es
+ * de otra tarea abierta: duplicar un turno (T-034), editarlo con propagación controlada (T-035) y
+ * asignarlo (T-036 y T-037). Por eso la fila ofrece una sola acción.
  */
 
 // El adjetivo en singular, que es como entra en el copy del vacío. Las etiquetas del control están
@@ -66,13 +69,30 @@ export function TurnosView() {
   const { templates, isLoading, error, reload } = useShiftTemplates();
   const filters = useShiftTemplatesFilters();
   const { canWrite } = useOpsPermissions();
+  const { campaign } = useOpsCampaign();
   const toast = useToast();
   // La plantilla cuyo cambio de disponibilidad espera confirmación, o `null` si no hay ninguna.
   const [togglingStatus, setTogglingStatus] = useState<ShiftTemplate | null>(null);
+  const [isCreateOpen, setCreateOpen] = useState(false);
 
   // El líder consulta la biblioteca pero no la configura (matriz de T-008): sin permiso de escritura
   // la fila no ofrece acciones, igual que no hay endpoint que le conteste.
   const canToggle = canWrite("turnos");
+
+  // El horario operativo de la campaña que se está mirando, solo para el aviso del formulario. **No
+  // condiciona el alta**: la plantilla no tiene `campaign_id`, así que sin campaña resuelta el turno
+  // se crea igual —al revés que una actividad, que sin campaña no tendría dónde ir.
+  const operatingRange = useMemo<OperatingRange | null>(
+    () =>
+      campaign === null
+        ? null
+        : {
+            campaignName: campaign.name,
+            operatingStart: campaign.operating_start,
+            operatingEnd: campaign.operating_end,
+          },
+    [campaign],
+  );
 
   // Primero el filtro y después el orden: ordenar copia el arreglo, así que hacerlo sobre lo ya
   // recortado es menos trabajo y da el mismo resultado.
@@ -84,6 +104,21 @@ export function TurnosView() {
   // La biblioteca llegó y no tiene ninguna plantilla configurada. No es lo mismo que el vacío por
   // filtros, y no se arregla limpiándolos.
   const emptyLibrary = !isLoading && error === null && templates.length === 0;
+
+  function handleSaved(template: ShiftTemplate) {
+    setCreateOpen(false);
+    // Vuelve a pedir la biblioteca, que es lo que hace que el turno nuevo aparezca sin recargar.
+    reload();
+
+    // Nace activo, así que con el filtro en "Inactivas" la tabla no lo va a mostrar aunque se haya
+    // creado bien. Se avisa en vez de dejar a alguien buscándolo. Mismo criterio que el alta de una
+    // actividad.
+    toast.show(
+      filters.filters.status === "disabled"
+        ? `${template.name} se creó y está activo: no aparece con el estado "Inactivas"`
+        : `${template.name} se agregó a la biblioteca`,
+    );
+  }
 
   function handleToggled(template: ShiftTemplate) {
     setTogglingStatus(null);
@@ -99,7 +134,12 @@ export function TurnosView() {
 
   return (
     <div className="flex flex-col gap-[22px]">
-      <OpsPageHeader section={section} />
+      <OpsPageHeader
+        section={section}
+        action={
+          canToggle ? <Button onClick={() => setCreateOpen(true)}>Nuevo turno</Button> : undefined
+        }
+      />
 
       <section className="panel anim-up px-[22px] py-5" style={{ animationDelay: ".1s" }}>
         <ShiftTemplatesFilters
@@ -130,7 +170,12 @@ export function TurnosView() {
         {error !== null && <ErrorState message={error.message} onRetry={reload} />}
 
         {emptyLibrary && (
-          <EmptyState message="Todavía no hay turnos configurados en la biblioteca." />
+          <div className="flex flex-col items-center gap-3">
+            <EmptyState message="Todavía no hay turnos configurados en la biblioteca." />
+            {/* El vacío es donde se descubre que falta el primer turno, así que el clic va acá
+                además de en la cabecera. */}
+            {canToggle && <Button onClick={() => setCreateOpen(true)}>Crear el primer turno</Button>}
+          </div>
         )}
 
         {!isLoading && error === null && templates.length > 0 && (
@@ -147,8 +192,21 @@ export function TurnosView() {
         )}
       </section>
 
-      {/* `Modal` no renderiza nada cerrado, así que cada confirmación arranca limpia y sin el error
-          de un intento anterior. */}
+      {/* El formulario se monta recién al abrirse —`Modal` no renderiza nada cerrado—, así que cada
+          alta arranca vacía sin tener que limpiar nada a mano. */}
+      <Modal isOpen={isCreateOpen} onClose={() => setCreateOpen(false)}>
+        {isCreateOpen && (
+          <ShiftTemplateForm
+            siblings={templates}
+            operatingRange={operatingRange}
+            onSaved={handleSaved}
+            onCancel={() => setCreateOpen(false)}
+          />
+        )}
+      </Modal>
+
+      {/* Modal propio, y no un paso del formulario: el cambio de disponibilidad se pide desde la
+          fila y no arrastra nada de lo que se haya tipeado en un alta. */}
       <Modal isOpen={togglingStatus !== null} onClose={() => setTogglingStatus(null)}>
         {togglingStatus !== null && (
           <ShiftTemplateStatusConfirmation

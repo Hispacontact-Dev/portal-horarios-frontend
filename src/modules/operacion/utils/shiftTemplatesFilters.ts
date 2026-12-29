@@ -111,9 +111,16 @@ export function sortShiftTemplatesByName(templates: readonly ShiftTemplate[]): S
  * (`ShiftTemplateCreate.check_shift_range`) y el turno nunca cruza la medianoche, pero el esquema
  * `zod` de la respuesta no lo revalida: ante un registro así, lo honesto es no mostrar una duración
  * inventada. Un turno nocturno necesita antes una decisión de producto, no una resta con signo.
+ *
+ * También devuelve `null` con una hora vacía o a medio tipear, que es lo que hace que el formulario
+ * del alta (T-032) pueda llamarla en cada tecla: `minutesOf("")` es `NaN` y ninguna comparación con
+ * `NaN` es cierta.
+ *
+ * Pide la forma y no la entidad —`start` y `end` es todo lo que lee— para que el formulario le pase
+ * sus valores a medio llenar sin tener que fingir una `ShiftTemplate` con id y auditoría inventados.
  */
-export function shiftTemplateDurationMinutes(template: ShiftTemplate): number | null {
-  const minutes = minutesOf(template.end) - minutesOf(template.start);
+export function shiftTemplateDurationMinutes(shift: Pick<ShiftTemplate, "start" | "end">): number | null {
+  const minutes = minutesOf(shift.end) - minutesOf(shift.start);
   return minutes > 0 ? minutes : null;
 }
 
