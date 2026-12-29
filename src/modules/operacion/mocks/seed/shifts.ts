@@ -12,7 +12,7 @@ import type { Agent } from "../../types/agent";
 import type { Campaign } from "../../types/campaign";
 import type { Rest } from "../../types/rest";
 import type { Weekday } from "../../types/primitives";
-import type { ShiftTemplate } from "../../types/shift";
+import type { ShiftBreak, ShiftTemplate } from "../../types/shift";
 import type { MockShiftAssignment } from "../assignments";
 import type { SeedWeek } from "./weeks";
 
@@ -44,25 +44,70 @@ interface ShiftTemplateSeed {
   end: string;
   weekdays: Weekday[];
   is_enabled?: boolean;
+  /** Sin descansos intradía cuando no se declara, igual que el default del backend. */
+  breaks?: ShiftBreak[];
 }
 
 const SEEDS: ShiftTemplateSeed[] = [
-  { id: "sh_manana", name: "Mañana", start: "07:00", end: "15:00", weekdays: WORKWEEK },
-  { id: "sh_intermedio", name: "Intermedio", start: "09:00", end: "17:00", weekdays: WORKWEEK },
-  { id: "sh_tarde", name: "Tarde", start: "12:00", end: "20:00", weekdays: WORKWEEK },
+  {
+    id: "sh_manana",
+    name: "Mañana",
+    start: "07:00",
+    end: "15:00",
+    weekdays: WORKWEEK,
+    // El break de 15 minutos **no** es múltiplo de la franja de 30: es el caso que la grilla tiene
+    // que resolver redondeando a la franja que ocupa (T-039), y con descansos de media hora no
+    // aparecería nunca.
+    breaks: [
+      { kind: "break", start: "10:00", duration_minutes: 15 },
+      { kind: "lunch", start: "12:00", duration_minutes: 60 },
+    ],
+  },
+  {
+    id: "sh_intermedio",
+    name: "Intermedio",
+    start: "09:00",
+    end: "17:00",
+    weekdays: WORKWEEK,
+    breaks: [{ kind: "lunch", start: "13:00", duration_minutes: 60 }],
+  },
+  {
+    id: "sh_tarde",
+    name: "Tarde",
+    start: "12:00",
+    end: "20:00",
+    weekdays: WORKWEEK,
+    breaks: [
+      { kind: "lunch", start: "15:00", duration_minutes: 60 },
+      { kind: "break", start: "18:00", duration_minutes: 30 },
+    ],
+  },
+  // Sin descansos a propósito: aplicarla a la grilla tiene que dar un día de jornada entera sin
+  // ausencias, que es el otro caso que la pantalla maneja.
   { id: "sh_fin_semana", name: "Fin de semana", start: "08:00", end: "16:00", weekdays: WEEKEND },
   // Deshabilitada y además fuera del rango operativo de "Soporte Claro" (termina 20:30): sirve para
   // los dos casos que las pantallas tienen que manejar, una plantilla retirada y una que no cabe.
   { id: "sh_nocturno", name: "Nocturno", start: "14:00", end: "22:00", weekdays: WORKWEEK, is_enabled: false },
 ];
 
-export const SEED_SHIFT_TEMPLATES: ShiftTemplate[] = SEEDS.map((seed) => ({
+/**
+ * La plantilla **como está guardada**, sin el conteo de uso.
+ *
+ * `agents_using` no se almacena ni acá ni en el backend: se cuenta sobre las asignaciones en cada
+ * lectura (`_with_agents_using`). Guardarlo en el store serían dos fuentes de verdad que se
+ * contradicen apenas alguien asigne un turno. Los handlers lo agregan al responder, que es
+ * exactamente lo que hace el servicio.
+ */
+export type StoredShiftTemplate = Omit<ShiftTemplate, "agents_using">;
+
+export const SEED_SHIFT_TEMPLATES: StoredShiftTemplate[] = SEEDS.map((seed) => ({
   id: seed.id,
   name: seed.name,
   is_enabled: seed.is_enabled ?? true,
   start: seed.start,
   end: seed.end,
   weekdays: seed.weekdays,
+  breaks: seed.breaks ?? [],
   created_at: CREATED_AT,
   created_by: CREATED_BY,
   updated_at: null,
@@ -75,7 +120,7 @@ export const SEED_SHIFT_TEMPLATES: ShiftTemplate[] = SEEDS.map((seed) => ({
 const WEEKDAY_ROTATION = ["sh_manana", "sh_intermedio", "sh_tarde"];
 const WEEKEND_TEMPLATE = "sh_fin_semana";
 
-function templatesFor(index: number): ShiftTemplate[] {
+function templatesFor(index: number): StoredShiftTemplate[] {
   const rotation = SEED_SHIFT_TEMPLATES.find(
     (template) => template.id === WEEKDAY_ROTATION[index % WEEKDAY_ROTATION.length],
   );
@@ -84,7 +129,7 @@ function templatesFor(index: number): ShiftTemplate[] {
   return index % 4 === 0 && weekend !== undefined ? [...assigned, weekend] : assigned;
 }
 
-function fitsCampaign(template: ShiftTemplate, campaign: Campaign | undefined): boolean {
+function fitsCampaign(template: StoredShiftTemplate, campaign: Campaign | undefined): boolean {
   if (campaign === undefined) return false;
   // Las horas son "HH:MM" en 24 horas, así que compararlas como texto da el mismo orden que como
   // tiempo. Un turno que se sale del rango operativo no se puede programar en la grilla.
@@ -127,6 +172,10 @@ export function buildSeedShiftAssignments(
           date,
           start: template.start,
           end: template.end,
+          // Lo sembrado sale de la biblioteca, así que lleva su plantilla. El turno personalizado
+          // —`template_id` en `null`— aparece recién cuando alguien lo carga a medida desde el
+          // panel: sembrar uno sería inventar una decisión que nadie tomó.
+          template_id: template.id,
         });
       }
     }

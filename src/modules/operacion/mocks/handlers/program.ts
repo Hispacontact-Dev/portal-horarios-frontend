@@ -2,7 +2,11 @@
 
 import { addDays, parseISODate, toISODate } from "@/lib/utils/week";
 
+import { isAlignedToSlot } from "../../engine/slots";
+import { minutesOf } from "../../engine/time";
+
 import type { Campaign } from "../../types/campaign";
+import type { TimeRange } from "../../types/primitives";
 import {
   dayProgramSaveInputSchema,
   type AgentWeekProgram,
@@ -10,6 +14,7 @@ import {
   type ProgramSegment,
   type WeekProgram,
 } from "../../types/program";
+import type { MockShiftAssignment } from "../assignments";
 import { mockError, parseMockBody, route, type OpsMockRequest, type OpsMockRoute } from "../http";
 import { auditOnUpdate, recordHistory, requireUsableCampaign, store } from "../store";
 import { publicationOf } from "./publications";
@@ -41,10 +46,46 @@ function datesOfWeek(monday: Date): string[] {
  *
  * Una semana fuera de las tres sembradas vuelve entera vacía, que es lo correcto: navegar a la
  * semana +6 no tiene por qué inventar programación.
+ *
+ * **La jornada no sale del día sembrado**: entra por parámetro, derivada de las asignaciones y los
+ * descansos que haya ahora en el store, igual que la arma el backend en cada lectura
+ * (`get_week_program`). Leerla de `dayPrograms` —que se siembra una vez— dejaba la matriz de T-038
+ * mostrando la jornada vieja después de corregir una celda: el `POST` escribe en
+ * `shiftAssignments` y nunca en `dayPrograms`, así que la pantalla avisaba que quedó guardado y la
+ * celda no cambiaba.
  */
-function dayOf(agentId: string, date: string, programs: readonly DayProgram[]): DayProgram {
+function dayOf(
+  agentId: string,
+  date: string,
+  programs: readonly DayProgram[],
+  shift: TimeRange | null,
+): DayProgram {
   const found = programs.find((it) => it.agent_id === agentId && it.date === date);
-  return found ?? { agent_id: agentId, date, shift: null, segments: [], updated_at: null };
+  return {
+    agent_id: agentId,
+    date,
+    shift,
+    segments: found?.segments ?? [],
+    updated_at: found?.updated_at ?? null,
+  };
+}
+
+/**
+ * La jornada de un agente-día tal como la lee el backend: la asignación guardada, salvo que ese día
+ * tenga descanso.
+ *
+ * El descanso le gana al turno y lo anula sin borrarlo (`get_week_program`: "el descanso anula la
+ * jornada"), que es por qué un día de descanso y un día sin turno llegan los dos como `null`.
+ */
+function shiftOf(
+  agentId: string,
+  date: string,
+  assignments: readonly MockShiftAssignment[],
+  resting: ReadonlySet<string>,
+): TimeRange | null {
+  if (resting.has(`${agentId}|${date}`)) return null;
+  const found = assignments.find((it) => it.agent_id === agentId && it.date === date);
+  return found === undefined ? null : { start: found.start, end: found.end };
 }
 
 function hasActivity(day: DayProgram, activityId: string): boolean {
@@ -58,8 +99,10 @@ function readWeek(request: OpsMockRequest): WeekProgram {
   const weekStart = requireQuery(request, "week_start");
   const monday = requireMonday(weekStart);
 
-  const { campaigns, agents, dayPrograms } = store();
+  const { campaigns, agents, dayPrograms, shiftAssignments, rests } = store();
   const campaign: Campaign = requireUsableCampaign(campaignId);
+  // Agente y fecha en una sola clave, igual que el par con el que el backend identifica el descanso.
+  const resting = new Set(rests.map((rest) => `${rest.agent_id}|${rest.date}`));
 
   const dateFilter = request.query.get("date");
   const agentFilter = request.query.get("agent_id");
@@ -83,7 +126,9 @@ function readWeek(request: OpsMockRequest): WeekProgram {
     .map((agent) => ({
       agent_id: agent.id,
       full_name: agent.full_name,
-      days: visibleDates.map((date) => dayOf(agent.id, date, dayPrograms)),
+      days: visibleDates.map((date) =>
+        dayOf(agent.id, date, dayPrograms, shiftOf(agent.id, date, shiftAssignments, resting)),
+      ),
     }))
     // El filtro por actividad recorta las FILAS, no los tramos: la pregunta del brief §8 es quién
     // tiene esa actividad esta semana, y un agente con media jornada escondida sería engañoso.
@@ -108,11 +153,6 @@ function readWeek(request: OpsMockRequest): WeekProgram {
   };
 }
 
-function minutesOf(time: string): number {
-  const [hours, minutes] = time.split(":").map(Number);
-  return hours * 60 + minutes;
-}
-
 /**
  * Las validaciones de un día que se guarda. Devuelve el motivo del 422, o `null` si está bien.
  *
@@ -127,6 +167,7 @@ function saveRejection(
   agent: { id: string; full_name: string; allowed_activity_ids: string[] },
 ): string | null {
   const { activities, absenceStatuses } = store();
+  const operatingRange = { start: campaign.operating_start, end: campaign.operating_end };
   const base = minutesOf(campaign.operating_start);
   const operatingEnd = minutesOf(campaign.operating_end);
   let previousEnd = base;
@@ -139,7 +180,10 @@ function saveRejection(
     if (start < base || end > operatingEnd) {
       return `El tramo ${segment.start}-${segment.end} se sale del horario de la campaña`;
     }
-    if ((start - base) % campaign.slot_minutes !== 0 || (end - base) % campaign.slot_minutes !== 0) {
+    if (
+      !isAlignedToSlot(segment.start, operatingRange, campaign.slot_minutes) ||
+      !isAlignedToSlot(segment.end, operatingRange, campaign.slot_minutes)
+    ) {
       return `El tramo ${segment.start}-${segment.end} está desalineado de la franja de ${campaign.slot_minutes} minutos`;
     }
     if (start < previousEnd) return `El tramo ${segment.start}-${segment.end} se solapa con el anterior`;

@@ -15,7 +15,6 @@ import type { OpsChangeRecord, OpsEntityType } from "../types/history";
 import type { OpsNotification } from "../types/notification";
 import type { WeekPublication } from "../types/publication";
 import type { Rest } from "../types/rest";
-import type { ShiftTemplate } from "../types/shift";
 import type { MockShiftAssignment } from "./assignments";
 import { buildSeedDayPrograms } from "./generators/week";
 import type { AuditFields } from "../types/primitives";
@@ -30,6 +29,7 @@ import { buildSeedRests } from "./seed/rests";
 import {
   SEED_SHIFT_TEMPLATES,
   buildSeedShiftAssignments,
+  type StoredShiftTemplate,
 } from "./seed/shifts";
 import { seedWeeks } from "./seed/weeks";
 import { SEED_CAMPAIGNS } from "./seed/campaigns";
@@ -42,7 +42,8 @@ interface OpsMockState {
   absenceStatuses: AbsenceStatus[];
   agents: Agent[];
   rests: Rest[];
-  shiftTemplates: ShiftTemplate[];
+  // Sin `agents_using`: es derivado y lo agregan los handlers al responder.
+  shiftTemplates: StoredShiftTemplate[];
   shiftAssignments: MockShiftAssignment[];
   dayPrograms: DayProgram[];
   publications: WeekPublication[];

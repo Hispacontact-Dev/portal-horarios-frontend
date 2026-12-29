@@ -11,12 +11,21 @@
 import { ApiError } from "@/lib/api/client";
 import { addDays, addWeeks, mondayOf, toISODate } from "@/lib/utils/week";
 
+import { isAlignedToSlot } from "../engine/slots";
+import { minutesOf } from "../engine/time";
+
 import {
   createAbsenceStatus,
   listAbsenceStatuses,
   updateAbsenceStatus,
 } from "../api/absenceStatuses";
-import { createActivity, listActivities, updateActivity } from "../api/activities";
+import {
+  bulkCreateActivities,
+  createActivity,
+  getActivityTemplate,
+  listActivities,
+  updateActivity,
+} from "../api/activities";
 import {
   bulkCreateAgents,
   createAgent,
@@ -109,11 +118,6 @@ function noFilters(campaignId: string, weekStart: string) {
   };
 }
 
-function minutesOf(time: string): number {
-  const [hours, minutes] = time.split(":").map(Number);
-  return hours * 60 + minutes;
-}
-
 /**
  * Comprueba las reglas que el generador de semanas no puede romper sin invalidar las pantallas que
  * se construyan sobre él. Devuelve el primer incumplimiento, o `null` si la semana está sana.
@@ -138,8 +142,11 @@ function weekInvariant(week: WeekProgram, agents: readonly Agent[]): string | nu
         previousEnd = end;
 
         // Alineación a la franja de la campaña: el backend rechaza con 422 un tramo desalineado.
-        const base = minutesOf(week.operating_start);
-        if ((start - base) % week.slot_minutes !== 0 || (end - base) % week.slot_minutes !== 0) {
+        const operatingRange = { start: week.operating_start, end: week.operating_end };
+        if (
+          !isAlignedToSlot(segment.start, operatingRange, week.slot_minutes) ||
+          !isAlignedToSlot(segment.end, operatingRange, week.slot_minutes)
+        ) {
           return `tramo desalineado de la franja en ${row.full_name} ${day.date}`;
         }
 
@@ -340,6 +347,23 @@ const CHECKS_BY_SECTION: Record<ProbeableSectionKey, OpsMockCheck[]> = {
       run: () => expectFailure(404, () => updateCampaign("c_no_existe", { slot_minutes: 30 })),
     },
     {
+      // T-028: el rango se valida sobre el resultado, así que alcanza con mandar **una** de las dos
+      // horas para que quede al revés. Es la única validación de campo que esta ruta devuelve.
+      label: "PUT /campanas/{id} (apertura después del cierre)",
+      run: async (signal) => {
+        const campaigns = await listCampaigns(signal);
+        const probe = campaigns.find((it) => it.name === PROBE_NAME);
+        if (probe === undefined) throw new Error("No quedó la campaña del alta anterior");
+        return expectFailure(
+          422,
+          () => updateCampaign(probe.id, { operating_start: probe.operating_end }),
+          // Con el texto y no solo con el status: un payload fuera de contrato también llega como
+          // 422 y el chequeo pasaría por el motivo equivocado.
+          "La hora de apertura debe ser anterior a la de cierre",
+        );
+      },
+    },
+    {
       label: "POST /campanas/{id}/actividades",
       run: async (signal) => {
         const campaign = await firstCampaign(signal);
@@ -366,6 +390,43 @@ const CHECKS_BY_SECTION: Record<ProbeableSectionKey, OpsMockCheck[]> = {
     {
       label: "GET /campanas/{id}/actividades",
       run: async (signal) => records(await listActivities((await firstCampaign(signal)).id, signal)),
+    },
+    {
+      label: "GET /plantilla-actividades",
+      run: async (signal) => {
+        const template = await getActivityTemplate(signal);
+        if (template.length === 0) throw new Error("La plantilla inicial llegó vacía");
+        // Numerada de corrido desde 0: es lo que la vista previa usa para mostrar el orden en que se
+        // van a crear, así que un hueco acá se vería como un orden que no es.
+        const expected = template.map((_, index) => index).join(",");
+        const actual = template.map((row) => row.sort_order).join(",");
+        if (actual !== expected) {
+          throw new Error(`La plantilla no viene numerada de corrido: ${actual}`);
+        }
+        return `${template.length} filas · ${template.map((row) => row.name).join(", ")}`;
+      },
+    },
+    {
+      label: "POST /campanas/{id}/actividades/carga-masiva",
+      run: async (signal) => {
+        const campaign = await firstCampaign(signal);
+
+        const result = await bulkCreateActivities(campaign.id, [
+          { row_number: 1, name: "Carga masiva actividad", color: "#0ea5e9", counts_for_coverage: true },
+          // Esta tiene que caer por nombre repetido: la dejó el alta individual de más arriba. El
+          // lote no es todo o nada, así que la de arriba entra igual.
+          { row_number: 2, name: PROBE_NAME, color: "#ef4444", counts_for_coverage: true },
+        ]);
+
+        if (result.created.length !== 1 || result.skipped.length !== 1) {
+          throw new Error(
+            `Se esperaban 1 creada y 1 saltada; llegaron ${result.created.length} y ${result.skipped.length}`,
+          );
+        }
+        const skipped = result.skipped[0];
+        // El `sort_order` lo pone el servicio, a continuación del catálogo: la fila no lo manda.
+        return `${result.created[0].name} en ${result.created[0].sort_order} · fila ${skipped.row_number} saltada: ${skipped.reason}`;
+      },
     },
     {
       label: "GET /estados-programacion",
@@ -465,6 +526,8 @@ const CHECKS_BY_SECTION: Record<ProbeableSectionKey, OpsMockCheck[]> = {
           agent_ids: [resting],
           start: "08:00",
           end: "16:00",
+          // Jornada a mano: no sale de la biblioteca (T-033).
+          template_id: null,
           weekdays: ["monday"],
           start_date: monday,
           end_date: monday,
@@ -492,6 +555,8 @@ const CHECKS_BY_SECTION: Record<ProbeableSectionKey, OpsMockCheck[]> = {
           agent_ids: [target.id],
           start: "08:00",
           end: "16:00",
+          // Jornada a mano: no sale de la biblioteca (T-033).
+          template_id: null,
           weekdays: ["monday"],
           start_date: monday,
           end_date: monday,
@@ -514,6 +579,8 @@ const CHECKS_BY_SECTION: Record<ProbeableSectionKey, OpsMockCheck[]> = {
             agent_ids: ["ag_001"],
             start: "08:00",
             end: "16:00",
+            // Jornada a mano: no sale de la biblioteca (T-033).
+            template_id: null,
             weekdays: ["monday"],
             start_date: monday,
             // Fecha fija y muy anterior: lo que se prueba es el rango invertido, no el calendario.

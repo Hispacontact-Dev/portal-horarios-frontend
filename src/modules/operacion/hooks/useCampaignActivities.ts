@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 
-import { classifyError } from "@/lib/api/errors";
+import { classifyError, type ClassifiedError } from "@/lib/api/errors";
 
 import { listActivities } from "../api/activities";
 import { useOpsData } from "../store/OpsDataProvider";
@@ -18,13 +18,27 @@ import type { Activity } from "../types/activity";
  * Devuelve el arreglo directamente —vacío mientras no haya nada— porque quien lo consume es un
  * cálculo derivado, no una pantalla: una cobertura sin catálogo no es un error, es una tabla sin
  * filas todavía.
+ *
+ * `error` y `reload` existen para las pantallas que **sí** tienen que rendir cuentas de esta
+ * lectura. La lista de agentes (T-013) es la primera: sin catálogo no puede mostrar el nombre ni el
+ * color de las actividades habilitadas, y callarse dejaría a Planeación mirando un conteo sin saber
+ * que falta un dato. Son opcionales de leer: quien solo desestructura `activities` sigue
+ * comportándose igual que antes.
  */
-export function useCampaignActivities(campaignId: string): {
+export interface CampaignActivities {
   activities: readonly Activity[];
+  /** La primera lectura está en viaje: todavía no hay catálogo ni error. */
   isLoading: boolean;
-} {
+  /** El error de la última lectura, o `null` si no falló. */
+  error: ClassifiedError | null;
+  /** Vuelve a pedir el catálogo de esta campaña. */
+  reload: () => void;
+}
+
+export function useCampaignActivities(campaignId: string): CampaignActivities {
   const { state, dispatch } = useOpsData();
   const entry = state.activities[campaignId];
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -47,9 +61,18 @@ export function useCampaignActivities(campaignId: string): {
       cancelled = true;
       controller.abort();
     };
-  }, [campaignId, dispatch]);
+    // `attempt` es lo que vuelve a disparar la lectura: la clave de caché no cambió, así que sin él
+    // un reintento sobre la misma campaña no pediría nada.
+  }, [campaignId, attempt, dispatch]);
 
   const activities = useMemo(() => entry?.data ?? [], [entry]);
 
-  return { activities, isLoading: entry?.data == null && entry?.error == null };
+  return {
+    activities,
+    isLoading: entry?.data == null && entry?.error == null,
+    error: entry?.error ?? null,
+    // `activities/request` limpia el error de la entrada, así que el reintento vuelve a pasar por
+    // el estado de carga en vez de mostrar el error viejo junto al catálogo nuevo.
+    reload: () => setAttempt((value) => value + 1),
+  };
 }

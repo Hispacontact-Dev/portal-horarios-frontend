@@ -3,8 +3,15 @@
 Todo el producto nuevo de Planeación vive acá. Hoy están construidos el **modelo de datos**
 (`types/`, T-004), la **capa que habla con el backend** (`api/`, T-005), la **capa de datos de
 ejemplo** (`mocks/`, T-006), la **lógica derivada y el estado de la semana** (`engine/`, `store/`
-y `hooks/`, T-007) los **permisos por rol** (`utils/permissions.ts`, T-008) y la primera vista del producto, el
-**horario del agente** (`pages/MiHorarioView.tsx`, T-008).
+y `hooks/`, T-007) los **permisos por rol** (`utils/permissions.ts`, T-008), la primera vista del producto, el
+**horario del agente** (`pages/MiHorarioView.tsx`, T-008) y las **utilidades de fechas, horas y
+franjas** (`engine/slots.ts`, `engine/week.ts`, `engine/time.ts` y `utils/format.ts`, T-010), la
+**biblioteca de componentes compartidos** (`components/shared/`, T-011) y el **maestro de
+agentes** (`pages/AgentesView.tsx` con `components/agents/`): la lista con sus filtros (T-013 y
+T-014), el alta individual (T-015) y la edición con aviso de impacto (T-016). La **campaña activa**
+es del módulo entero (`store/OpsCampaignProvider.tsx`, T-022), y el **catálogo de actividades**
+(`pages/ActividadesView.tsx` con `components/activities/`, T-023 y T-024) se lee y se mantiene por
+campaña.
 
 El backend ya expone **las treinta y ocho rutas del módulo**: las etapas 1 a 6 del Anexo A más la
 cobertura, entregadas entre el 2026-11-27 y el 2026-12-01. El contrato quedó acordado en
@@ -19,8 +26,9 @@ semanas de turnos y descansos (acuerdo §7.6). Así que la grilla se puede const
 reales, y el mock es la alternativa para trabajar sin backend arriba y para las pruebas de carga.
 
 Las sub-pestañas siguen mostrando el estado real de la llamada —qué se pidió y qué contestó— con
-`OpsSectionPlaceholder`: lo que falta ahora no son los endpoints, son las vistas. La excepción es
-**Mi horario**, que ya es la pantalla del producto (T-008).
+`OpsSectionPlaceholder`: lo que falta ahora no son los endpoints, son las vistas. Las excepciones
+son **Mi horario**, la pantalla del agente (T-008), y **Agentes**, el maestro (T-013 a T-016):
+las dos ya son producto y no muestran placeholder.
 
 Las rutas son la única pieza que no puede vivir en esta carpeta: App Router las exige en
 `src/app/(ops)/operacion/`. Esos `page.tsx` son cáscaras de una línea que importan la vista
@@ -31,12 +39,12 @@ desde `@ops/pages`.
 | Carpeta | Qué va | Qué NO va |
 |---|---|---|
 | `api/` | Wrappers de los endpoints del módulo | `fetch` suelto: todo pasa por `apiFetch` de `@/lib/api/client` |
-| `components/` | Componentes del módulo (`layout/` es su chasis visual) | Vistas de página completas → `pages/` |
-| `engine/` | Lógica pura y derivada: cobertura por hora, cálculo de franjas | Nada que toque React o `fetch` |
+| `components/` | Componentes del módulo (`layout/` es su chasis visual, `shared/` la biblioteca de T-011, y una carpeta por dominio para lo que solo usa su pantalla: `agents/`, `program/`) | Vistas de página completas → `pages/`; estado → `hooks/` |
+| `engine/` | Lógica pura y derivada: franjas, semana, horas, cobertura por hora | Nada que toque React o `fetch`; el formato del texto → `utils/` |
 | `hooks/` | Hooks del módulo, sobre `useAsyncResource` / `useAsyncAction` | Estado global |
 | `mocks/` | Las fixtures y el mock de las rutas, detrás de `NEXT_PUBLIC_OPS_MOCKS` | Datos de ejemplo fuera de acá: ningún componente ni servicio los conoce |
 | `pages/` | Vistas de página, una por sub-pestaña | `export default` de ruta (eso es de `src/app/`) |
-| `store/` | Reducers del módulo con `useReducer` (p. ej. el borrador de la grilla) | Redux, Zustand, Jotai: **ninguna librería de estado** (AGENTS.md) |
+| `store/` | Estado del módulo con `useReducer` y contexto: la caché de datos (T-007), el borrador de la grilla y la campaña activa (T-022) | Redux, Zustand, Jotai: **ninguna librería de estado** (AGENTS.md) |
 | `theme/` | La paleta de actividades, el cálculo de contraste y el estilo de cada celda | Un hex escrito en cualquier otro lado del módulo |
 | `types/` | Esquemas de `zod` + el tipo derivado de cada uno; reflejan el contrato del backend | Tipos moldeados para que la UI compile; un tipo declarado aparte de su esquema |
 | `utils/` | Utilidades puras (rutas del módulo, matriz de permisos, feature flag, formato) | Lógica de cobertura → `engine/` |
@@ -60,7 +68,7 @@ las tres consecuencias: el menú, el aterrizaje del middleware y el estado de ac
 
 | Sub-pestaña | Planeación | Líder | Agente | Gestión Humana / Junta |
 |---|---|---|---|---|
-| Agentes, Actividades, Turnos, Descansos, Programación, Publicación | edita | consulta | — | — |
+| Agentes, Actividades, Campañas, Turnos, Descansos, Programación, Publicación | edita | consulta | — | — |
 | Cobertura, Historial | consulta | consulta | — | — |
 | Mi horario | — | — | consulta | — |
 
@@ -80,17 +88,24 @@ devuelve ahí.
 |---|---|---|
 | La matriz | `utils/permissions.ts` | Código puro, sin React: `canReadOpsSection`, `canWriteOpsSection` y `opsSectionsForRole`. Sin React porque también la consume `src/middleware.ts`, que no puede usar hooks |
 | El hook | `hooks/useOpsPermissions.ts` | La lee con el rol de la sesión (`useAuth`). Sin sesión, todo `false`: en el hueco antes de que la cookie se hidrate no se muestra nada que después haya que esconder |
-| El guard | `components/layout/OpsSectionAccess.tsx` | Va dentro del layout envolviendo `{children}`, con el menú por fuera: cubre las nueve sub-pestañas y las que vengan sin tocar ningún `page.tsx` |
+| El guard | `components/layout/OpsSectionAccess.tsx` | Va dentro del layout envolviendo `{children}`, con el menú por fuera: cubre las diez sub-pestañas y las que vengan sin tocar ningún `page.tsx` |
 
 Una sub-pestaña nueva se escribe en `OPS_SECTIONS` **y** en la fila de cada rol que la tenga. La
 matriz no deriva "el Líder lee todo" a propósito: si lo derivara, cada sección nueva se le abriría
 sola — y la del Agente no es suya.
 
-`mi-horario` es la única que queda fuera de la sonda, y ya no porque falte contrato —`/mi-horario`
-existe y está envuelto— sino porque **no tiene placeholder que sondear**: es la primera sub-pestaña
-con vista de verdad (`pages/MiHorarioView.tsx`, solo lectura). De ahí el tipo
-`ProbeableSectionKey`, que la excluye y mantiene exhaustivos los mapas por sección de la sonda y del
-auto-chequeo; cada sub-pestaña que estrene vista va a salir de ese tipo igual.
+`mi-horario` y `campanas` quedan fuera de la sonda, y no porque falte contrato —las dos rutas
+existen y están envueltas— sino porque **no tienen placeholder que sondear**: nacieron con vista
+propia (`pages/MiHorarioView.tsx`, solo lectura, y `pages/CampanasView.tsx`, T-028). De ahí el tipo
+`ProbeableSectionKey`, que las excluye y mantiene exhaustivos los mapas por sección de la sonda y
+del auto-chequeo. Los chequeos de `/campanas` no se pierden por eso: viven con los de `actividades`,
+que es de donde cuelga el catálogo.
+
+`agentes` **sigue dentro del tipo aunque ya tenga vista** (T-013), y es una decisión, no un olvido:
+`ProbeableSectionKey` gobierna también `CHECKS_BY_SECTION` de `mocks/selfcheck.ts`, donde los
+chequeos de `/agentes` cubren el `POST`, el `PUT` que inactiva y la carga masiva que van a consumir
+T-015 a T-021. Sacar la clave obligaría a borrarlos. Las dos entradas quedan inertes mientras la
+ruta no monte el placeholder; se limpian cuando el auto-chequeo del mock tenga dónde correr sin él.
 
 ### Nada de esto es seguridad
 
@@ -104,8 +119,8 @@ El backend entregó su parte con T-008, y **la lectura no quedó en un guard sin
 
 | Guard | Roles | Rutas |
 |---|---|---|
-| `require_ops_read` | `planeacion`, `lider` | catálogos, `/agentes`, `/turnos`, `/descansos`, `/semanas`, `/historial`, `/notificaciones` |
-| `require_ops_schedule_read` | `planeacion`, `lider`, `agente` | `GET /programacion`, `GET /cobertura`, `GET /mi-horario` |
+| `require_ops_read` | `planeacion`, `lider` | `/agentes`, `/turnos`, `/descansos`, `/semanas`, `/historial`, `/notificaciones` |
+| `require_ops_schedule_read` | `planeacion`, `lider`, `agente` | `GET /programacion`, `GET /cobertura`, `GET /mi-horario`, `GET /campanas/{id}/actividades`, `GET /estados-programacion` |
 | `require_ops_write` | `planeacion` | escrituras, sin cambios |
 
 Partirlo así fue decisión del backend y es la correcta: abrir `require_ops_read` al `agente` le
@@ -136,16 +151,131 @@ Los tres errores de negocio llegan a pantalla con el copy de `getMySchedule`, no
 crudo: el `detail` del backend está escrito para Planeación, y acá quien lee es la única persona del
 módulo que no puede resolver nada por su cuenta.
 
-**Lo que el backend todavía debe**: mover `GET /campanas/{id}/actividades` y
-`GET /estados-programacion` a `require_ops_schedule_read`. Sin eso el horario del agente se ve con
-ids en vez de nombres de actividad, que es justamente el caso que `segmentLabel` tolera en
-`pages/MiHorarioView.tsx`. Al moverlas conviene acotar la primera a la campaña propia: toma el id
-por ruta, así que tal cual le abriría las actividades de cualquier campaña.
+**Las dos lecturas de catálogo ya se movieron** a `require_ops_schedule_read` (pedido de T-009, ya
+entregado): sin eso el horario del agente se veía con ids en vez de nombres de actividad, que es el
+caso que `segmentLabel` todavía tolera en `pages/MiHorarioView.tsx` por si una de las dos peticiones
+falla.
+
+Quedó **sin acotar a la campaña propia**, y fue decisión del backend: un agente puede listar las
+actividades de otra campaña. Son datos de referencia —nombre, color, `counts_for_coverage`— sin
+información de personas, y acotarlo exigía sacar `check_campaign_scope` de `ops_program_service`
+para no cerrar un ciclo de imports. La restricción por campaña sigue intacta donde importa, que es
+`GET /programacion` y `GET /mi-horario`.
+
+## La campaña activa (T-022)
+
+El módulo entero trabaja sobre una campaña, así que se elige **una vez** en la cabecera y no una vez
+por pantalla. Antes cada vista tenía la suya —Agentes la leía de la URL, Programación la guardaba en
+un `useState` local—, y cambiarla en una no significaba nada en la otra.
+
+| Pieza | Dónde | Qué hace |
+|---|---|---|
+| El proveedor | `store/OpsCampaignProvider.tsx` | Lee `?campana`, la resuelve contra el catálogo y la expone con `useOpsCampaign()`. Montado en el layout, envolviendo las sub-pestañas |
+| El selector | `components/layout/OpsCampaignSelector.tsx` | El combo de la cabecera, con los estados reales del catálogo (carga, error con reintento, sin campañas). No decide nada |
+| El alcance | `utils/sections.ts` | `sectionUsesCampaign` y `opsSectionOfPath`: qué sub-pestaña trabaja sobre una campaña |
+
+Tres cosas que se decidieron acá:
+
+- **La URL es la única persistencia.** Lo único que este frontend guarda por su cuenta es la sesión
+  (AGENTS.md) y el backend no expone preferencias de usuario, así que "persistir la elección por
+  usuario" se cumple con `?campana=<id>`: recargar la conserva y el enlace es compartible. Recordarla
+  entre visitas, sin query en la URL, queda pendiente de un endpoint que no existe.
+- **Al cambiar de campaña se sueltan los filtros dependientes.** Hoy es uno: la actividad pertenece a
+  una campaña, así que la elegida no existe en la siguiente. La lista vive en el proveedor
+  (`CAMPAIGN_DEPENDENT_PARAMS`) para que una sub-pestaña nueva no tenga que acordarse de limpiar.
+- **`mi-horario` queda afuera**, y con él el rol `agente`: el portal del agente no elige campaña —la
+  suya sale de `/mi-horario`— y `GET /campanas` le contesta 403, así que ahí ni se pide el catálogo
+  ni se muestra el selector.
+
+## El catálogo de actividades (T-023 y T-024)
+
+La actividad es el concepto único del producto, y su catálogo cuelga de la campaña: no hay actividad
+sin campaña, y el nombre es único **dentro** de ella.
+
+| Pieza | Dónde | Qué hace |
+|---|---|---|
+| La vista | `pages/ActividadesView.tsx` | Orquesta: campaña activa, catálogo, maestro para el conteo, y los dos modales |
+| Las reglas | `utils/activityForm.ts` | Qué está completo, qué nombre choca y qué cambió. Sin React ni red |
+| El envío | `hooks/useActivityForm.ts` | Estado del formulario sobre `useAsyncAction`, y de qué campo cuelga cada error del servidor |
+| Retirarla | `hooks/useActivityStatusToggle.ts` + `components/activities/ActivityStatusConfirmation.tsx` | `PATCH …/disable` y `…/enable`, con su confirmación |
+
+Cuatro cosas que se decidieron acá:
+
+- **El estado no es un campo del formulario.** `ActivityUpdate` no admite `is_enabled` a propósito, así
+  que retirar una actividad va por `PATCH …/disable` y es una acción propia de la fila. Nace activa.
+- **Deshabilitar no limpia nada.** El backend solo da vuelta la bandera
+  (`ops_catalog_service._set_enabled`): las celdas ya programadas siguen en pie y los agentes la
+  conservan en `allowed_activity_ids`. La confirmación lo dice con todas las letras, porque es lo que
+  no se ve desde esta pantalla.
+- **El nombre repetido se avisa dos veces.** En el cliente contra el catálogo cargado y con el 409 del
+  servidor, que es el que gana cuando el catálogo de la pestaña quedó viejo. La comparación del cliente
+  es `trim().toLocaleLowerCase("es")`, que es la collation del índice de Mongo
+  (`{"locale": "es", "strength": 2}`): insensible a mayúsculas y **sensible a tildes**, así que
+  "Ventas" y "ventas" chocan y "Ventás" no. `normalizeSearchText` no sirve acá —quita las tildes— y
+  usarla bloquearía altas que el backend acepta.
+- **La vista previa es la celda, no una muestra de color.** Usa el mismo `ActivityChip` con el mismo
+  `opsCellVisual` que la grilla y la leyenda, así que lo que se ve antes de guardar es exactamente lo
+  que se va a ver al programar, con el color de texto que la capa de contraste calcula.
+
+La campaña no se puede cambiar, ni al editar: `activityUpdateSchema` excluye `campaign_id` porque
+mover una actividad dejaría huérfanas las celdas ya programadas con ella. El selector de color con
+validaciones de contraste es T-025.
+
+El **orden** configurable es T-026 y ya está: `sort_order` llega en `activitySchema`, el `GET` del
+catálogo sale ordenado por él —desempatando por nombre— y cambiarlo es una operación propia,
+`reorderActivities` contra `PATCH /campanas/{id}/actividades/orden`, que manda **todas** las
+actividades de la campaña en el orden deseado y recibe el catálogo completo ya reordenado. El
+movimiento se pinta antes de que conteste el backend y vuelve atrás si el guardado falla
+(`useActivityReorder`). Reordenar se apaga cuando hay filtros puestos: la vista recortada no describe
+un orden completo y el backend contesta 422 a una lista que no cubre el catálogo entero.
+
+Dos consumidores del orden siguen pendientes: la paleta de la grilla (T-057) y las filas de la tabla
+de cobertura (T-073). `engine/coverage.ts` filtra por `counts_for_coverage` pero no ordena por
+`sort_order`, así que el "Hecho cuando" de T-026 —"el orden elegido se respeta en la cobertura"— no se
+puede verificar hasta que esa tabla exista.
+
+## Franjas horarias de la campaña (T-028)
+
+El rango operativo y el tamaño de franja son **dato de la campaña**, no constantes del módulo:
+`engine/slots.ts` ya recibía los tres valores y nunca asumió 07:00–20:30 ni 30 minutos. Lo que
+faltaba era por dónde cambiarlos, y es la sub-pestaña **Campañas** (`pages/CampanasView.tsx`), que
+configura la campaña activa del selector y no una que se elija ahí.
+
+| Pieza | Dónde | Qué hace |
+|---|---|---|
+| Las reglas | `utils/campaignSlotsForm.ts` | Qué rango e intervalo son válidos, cuántas franjas quedan y qué arrastra el cambio. Código puro |
+| El pegamento | `hooks/useCampaignSlotsForm.ts` | Estado del formulario sobre `useAsyncAction` y el paso de confirmación |
+| El formulario | `components/campaigns/CampaignSlotsForm.tsx` | Apertura, cierre e intervalo. Se monta solo con permiso de escritura |
+| El aviso | `components/campaigns/CampaignSlotsConfirmation.tsx` | Qué deja de encajar en la grilla nueva. Reemplaza al formulario en el mismo panel |
+
+La escritura ya existía: `PUT /campanas/{id}` acepta los tres campos y valida la apertura contra el
+cierre con un 422 (`ops_catalog_service.update_campaign`). El mock replica esa validación con el
+mensaje exacto, y **solo en la edición**: `POST /campanas` no la hace en el backend, así que el alta
+del mock tampoco.
+
+Tres cosas que esta pantalla decide y conviene no volver a discutir:
+
+- **El intervalo se ofrece cerrado a 15, 30 o 60 minutos** (desglose de T-028), más estricto que el
+  contrato. Si la campaña guardada tiene otro valor, se agrega como opción para no cambiarlo en
+  silencio. C-10 queda anotada, no cerrada.
+- **El aviso no dice cuántas semanas hay programadas ni cuáles**, porque no hay endpoint que las
+  liste: `GET /semanas` y `GET /programacion` exigen un lunes concreto. Lo que afirma es la
+  consecuencia, que sí es verificable: el backend valida los tramos al **guardar** y no al leer
+  (`_check_segment_ranges`), así que un tramo fuera de la grilla se sigue devolviendo y hace fallar
+  con 422 el próximo guardado de ese día.
+- **Ampliar el rango también puede desalinear.** La alineación se mide desde la apertura, así que
+  mover 07:00 a 06:45 con franjas de 30 deja fuera de la grilla todo lo que empezaba en punto.
+  `campaignSlotsImpact` lo deriva de la misma cuenta que hace el backend.
+
+El "Hecho cuando" de T-028 —"cambiar las franjas cambia las columnas de la grilla"— **no se puede
+verificar todavía**: la grilla de agentes por franjas es T-050 y hoy `ProgramacionView` es una lista
+por día. Lo comprobable es que la configuración viaja, vuelve y aparece en el encabezado de
+Programación, que la lee de `GET /programacion` derivada de la campaña.
 
 ## Modelo de datos (`types/`)
 
 **El esquema es la fuente de verdad y el tipo se deriva** con `z.infer`. Un archivo por dominio, y
-desde afuera solo el barril `@ops/types` (112 símbolos: 56 esquemas y sus 56 tipos). Si alguna vez
+desde afuera solo el barril `@ops/types` (114 símbolos: 57 esquemas y sus 57 tipos). Si alguna vez
 hay que declarar un tipo a mano al lado de su esquema, son dos definiciones del mismo contrato y se
 van a desincronizar: no se hace.
 
@@ -201,7 +331,7 @@ cerradas** y el contrato es el vigente. Las demás decisiones siguen anotadas do
 | C-04 | `history.ts` | **Granularidad cerrada:** la entidad más fina es `day_program`, no la celda. El tamaño de página sigue abierto y no bloquea (ninguna lista del backend pagina) |
 | C-05 | `absenceStatus.ts`, `theme/palette.ts` | El módulo declara su propio estado de ausencia y no importa `@/types/status`. **T-009 asume que no lleva color:** los estados van todos en un neutro único y lo que distingue a uno de otro es el nombre |
 | C-07 | `publication.ts` | Se publica por campaña+semana. Despublicar **no** se modela |
-| C-10 | `campaign.ts` | El rango operativo y `slot_minutes` son dato de la campaña, sin cerrar qué valores admite |
+| C-10 | `campaign.ts`, `campaignSlotsForm.ts` | El rango operativo y `slot_minutes` son dato de la campaña. **El contrato sigue sin cerrar qué valores admite** —`slotMinutesSchema` y el backend aceptan cualquier entero positivo—; lo que T-028 cierra es qué ofrece el formulario: 15, 30 o 60 |
 | C-12 | `agent.ts` | Las columnas del cargue masivo son los campos de alta; cada fila lleva `row_number` |
 | C-13 | `notification.ts` | **Acotada:** el evento es uno —publicar una semana avisa a los demás usuarios de planeación— y el canal es la bandeja del portal. Sin definir si hace falta otro canal |
 | C-14 | `agent.ts` | Está `weekly_contracted_hours`; la alerta de desvío no se asume |
@@ -225,6 +355,11 @@ Tres archivos, ninguno con React:
 mano: o sale de la rampa del tema por `var(--…)`, o sale de esta capa. `theme/` no tiene consumidor
 fuera del módulo, así que no se exporta en ningún barril público.
 
+`hexColorSchema` (`types/primitives.ts`) no es una excepción: no guarda ningún color, valida el
+**formato** del que llega del backend, y es más estricto que `contrast.ts` a propósito. Al escribir
+se acepta solo `#RRGGBB`, que es lo que el backend acepta; al pintar se acepta también `#RGB`,
+porque ahí el trabajo es mostrar lo que ya está guardado, no juzgarlo.
+
 Está escrito acá, y no reusado, porque `@/lib/utils/scheduleStatus` —donde vive `statusVisualProps`,
 el equivalente del portal de Junta— está prohibido por la frontera (T-003). La forma es la misma a
 propósito: `{ className, style }`, y **solo color, nunca geometría**. El tamaño lo pone quien la usa,
@@ -246,9 +381,9 @@ Cuatro contenidos y dos modificadores, que se componen con cualquiera de ellos y
 
 `empty` y `blocked` **no son lo mismo**, y la diferencia es de negocio: en la primera hay jornada que
 cubrir y falta asignarla, en la segunda el agente no tiene turno en esa franja y no hay nada que
-cubrir. Distinguirlas necesita `DayProgram.shift`, que el backend todavía no devuelve en
-`GET /programacion` (ver la nota en `types/program.ts`): hasta que lo haga, el estilo existe pero la
-grilla no puede saber cuál de las dos celdas le toca.
+cubrir. Distinguirlas necesita `DayProgram.shift`, que el backend ya devuelve en `GET /programacion`
+—por eso el campo dejó de tener `.default(null)` en `types/program.ts`—, así que lo que falta para
+que la diferencia se vea no es el dato sino la grilla.
 
 La **selección** va hacia adentro (`outline-offset` negativo): en una grilla de franjas de 30 minutos
 un borde que crece hacia afuera se come la celda vecina y mueve la fila.
@@ -283,16 +418,18 @@ paleta los corre al tono vecino que sí pasa.
 
 La paleta no es un candado. `textOn` elige el mejor de los dos textos para **cualquier** color, así
 que una actividad configurada con un color de la franja ciega se pinta igual, con el texto más
-legible de los dos, por debajo de AA. Mientras `ActivityCreate.color` sea `str` libre en el backend
-no hay dónde avisarlo; con el formato validado se podrá advertir en el alta.
+legible de los dos, por debajo de AA. El formato ya está validado en las dos puntas —`#RRGGBB` en
+`hexColorSchema` y en el backend—, pero el formato no es el contraste: un color de la franja ciega
+pasa el regex. El aviso va en el selector de color del catálogo de actividades, que no existe
+todavía, y `ACTIVITY_PALETTE` es lo que va a ofrecer ahí.
 
 ### El respaldo neutro
 
 `activityColorOf` devuelve `NEUTRAL_CELL_BG` en tres casos distintos con el mismo final: la actividad
-trae `color: ""`, trae algo que no es un hex, o **no se pudo resolver contra el catálogo**. El tercero
-no es hipotético: el agente recibe 403 en `GET /campanas/{id}/actividades` y
-`GET /estados-programacion` mientras el backend no mueva esas dos lecturas a
-`require_ops_schedule_read`, así que hoy su horario se ve en neutro y con ids en vez de nombres. La
+trae `color: ""` —un documento guardado antes de que el backend validara el formato, que la lectura
+sigue tolerando a propósito—, trae algo que no es un hex, o **no se pudo resolver contra el
+catálogo**. El tercero no es hipotético aunque el 403 del agente ya no exista: el horario llega por
+una petición y los catálogos por otras dos, y esas dos pueden estar cargando o fallar solas. La
 celda se pinta igual: lo que se pierde es el color, no la programación.
 
 ### Dónde se ve
@@ -524,3 +661,91 @@ reemplazó por este módulo único, que es lo que permite expresar la frontera c
 zona de lint. El documento de T-001 queda como histórico; **la convención vigente sobre
 dónde vive el código del módulo es este README.** El resto de T-001 (vocabulario único
 ACTIVIDAD, nomenclatura, definición de "terminado") sigue en pie sin cambios.
+
+## Utilidades de fechas, horas y franjas (T-010)
+
+Toda la lógica de tiempo del módulo vive en `engine/` y su formato en `utils/format.ts`. Antes de
+T-010 estaba repetida en **cinco archivos**: `engine/coverage.ts`, `mocks/handlers/program.ts`,
+`mocks/handlers/coverage.ts`, `mocks/selfcheck.ts` y `mocks/generators/week.ts` tenían cada uno su
+`minutesOf`, su cuenta de franjas, su chequeo de alineación o su regla de solape. Cuatro de ellos
+reescribían `minutesOf` con el mismo cuerpo. Es justo lo que la grilla (BL-06) habría vuelto a
+copiar una sexta vez.
+
+| Qué | Dónde | Notas |
+|---|---|---|
+| `minutesOf`, `timeOf`, `hourLabelOf` | `engine/time.ts` | Minutos enteros, nunca horas decimales: los bordes de tramo se suman y comparan |
+| `buildSlots`, `slotCount`, `slotIndexOf`, `slotAt`, `isAlignedToSlot` | `engine/slots.ts` | El tamaño de franja es **dato de la campaña**, nunca constante |
+| `overlaps`, `overlapsMinutes`, `durationMinutes` | `engine/slots.ts` | `overlapsMinutes` es la definición única de "se cruzan" |
+| `weekStartOf`, `weekDatesOf`, `weekNumberOf` | `engine/week.ts` | Semana lunes-domingo; el número es **ISO 8601** |
+| `formatOpsDayLabel`, `formatOpsDate`, `formatSlotLabel`, … | `utils/format.ts` | Español, `es-CO`, zona del portal |
+
+Dos reglas que todo lo de arriba respeta:
+
+1. **Los intervalos son semiabiertos `[inicio, fin)`.** 07:00–07:30 y 07:30–08:00 son vecinas, no
+   solapadas, y `operating_end` es la hora de cierre: no pertenece a ninguna franja. Un cierre a las
+   20:30 con franjas de 30 minutos da 27 columnas, la última 20:00–20:30.
+2. **Solo franjas completas.** El mismo rango con franjas de 60 minutos da 13 columnas y los 30
+   minutos finales quedan afuera: media franja no es una columna, y el backend responde 422 a un
+   tramo desalineado, así que ofrecerla sería ofrecer un guardado que va a fallar.
+
+Las fechas se manejan como `IsoDate` ("YYYY-MM-DD") y la conversión a `Date` no sale de
+`engine/week.ts`: una fecha suelta no tiene hora ni zona, y en cuanto se vuelve `Date` empieza a
+tenerlas. La aritmética de días la hace el chasis (`@/lib/utils/week`), que ya resuelve el
+calendario local; Colombia no tiene horario de verano, así que el día nunca se corre.
+
+**Lo que T-010 no trae:** pruebas unitarias. El "Hecho cuando" de la tarea las pide, pero el
+proyecto no tiene runner y agregarlo lo decide el usuario (AGENTS.md): es T-095. Los criterios de
+aceptación de la tarea quedaron escritos como casos concretos —27 franjas de 30 minutos, 13 de 60,
+los solapes de 07:00–08:00 contra 08:00–09:00, las semanas ISO del cruce de año— para que se porten
+directo cuando el runner exista.
+
+## Componentes compartidos (T-011)
+
+La biblioteca interna del módulo, en `components/shared/`. Se apoya en la UI del chasis en vez de
+reemplazarla: `Badge`, `EmptyState`, `ErrorState`, `Spinner`, `Table`, `Dialog` y `useToast` se
+importan de `@/components/ui` y `@/lib/hooks` tal como están, porque envolverlos sería duplicar.
+Acá vive sólo lo que el chasis no tiene o lo que necesita saber del dominio.
+
+| Componente | Qué es | Quién lo usa hoy |
+|---|---|---|
+| `WeekSelector` | Atrás / adelante / "Esta semana". Markup puro: el estado es de `useWeekNavigation` | `pages/MiHorarioView.tsx` |
+| `ActivityChip` | Lo que hay en una celda, pintado con su color de T-009. Dos tamaños: `row` y `legend` | `MiHorarioView` y `ProgramCellLegend` |
+| `resolveCellLabel` | El nombre y el color de un `ProgramCellContent` resueltos contra los catálogos | igual que `ActivityChip` |
+| `OpsSkeleton` | Placeholder de carga con la forma de lo que viene, en lugar de un spinner centrado | el estado `loading` de `MiHorarioView` |
+| `WeekStateBadge` | En qué estado está una semana: "En construcción" / "Publicada" | **nadie todavía** (ver abajo) |
+| `ProgramCellLegend` | La leyenda de celdas (ya existía con T-009; T-011 la expone en el barril) | `pages/` cuando la grilla llegue |
+
+Cada uno lleva su ejemplo de uso en el TSDoc del archivo. **No hay Storybook** y no se agrega: es una
+dependencia nueva y la decide el usuario (AGENTS.md).
+
+### Por qué el estado de la semana no está en `WeekSelector`
+
+El `weekStart` es lo que la pantalla usa para **pedir los datos**, así que no puede vivir dentro del
+markup que lo muestra. `useWeekNavigation` lo tiene —con el tope de ±N semanas y la resolución del
+lunes después de montar, que evita el desajuste de hidratación— y el selector sólo pinta lo que el
+hook resolvió.
+
+Hoy el hook y el selector los usa sólo `MiHorarioView`. **`ProgramacionView` todavía tiene su propia
+copia** de la navegación —`weekLabel` local con `formatDayKey` del chasis, su `useState` del lunes y
+sus propios límites—, así que los límites de semana están definidos en dos lugares. Migrarla es
+trabajo aparte: es la pantalla de la grilla y la toca BL-06.
+
+### Lo que T-011 no construyó, y por qué
+
+El desglose de la tarea pedía diez piezas. Se construyeron las que tienen un consumidor real: el
+"Hecho cuando" exige componentes *usados al menos en una pantalla*, y hoy la única pantalla de
+verdad es `mi-horario`. Las demás quedan para cuando llegue la suya, porque un componente sin
+consumidor es un andamio que su pantalla reescribe.
+
+| Pieza | Por qué no | Dónde va |
+|---|---|---|
+| `FiltroCampaña` | Ninguna pantalla filtra por campaña todavía; el agente tiene una sola y sale de `/mi-horario` | la grilla, BL-06 |
+| `SelectorFecha` | Mi horario navega por semana, no por día | Cobertura, T-074 |
+| Barra de acciones contextual | No hay acciones: `mi-horario` es de sólo lectura por construcción | la grilla, BL-06 |
+| `ConfirmDialog` | El chasis ya tiene `Dialog` y `Modal`, y no hay escritura que confirmar | el primer flujo de escritura |
+| Toasts y `EmptyState` del módulo | Ya los da el chasis y el módulo los usa | — |
+
+`WeekStateBadge` sí se construyó aunque no tenga consumidor: su copy y su cantidad de estados eran
+una decisión que convenía cerrar ahora —el backlog pedía "Borrador / Publicada / Modificada", que
+contradice el contrato y las convenciones— y no dejarla para que la resolviera la pantalla apurada.
+Su consumidor real es T-079 (BL-08).

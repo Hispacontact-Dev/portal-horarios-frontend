@@ -11,6 +11,7 @@
 
 export {
   auditFieldsSchema,
+  hexColorSchema,
   isoDateSchema,
   slotMinutesSchema,
   slotSchema,
@@ -20,6 +21,7 @@ export {
 } from "./primitives";
 export type {
   AuditFields,
+  HexColor,
   IsoDate,
   Slot,
   SlotMinutes,
@@ -31,8 +33,13 @@ export type {
 export { campaignCreateSchema, campaignSchema, campaignUpdateSchema } from "./campaign";
 export type { Campaign, CampaignCreate, CampaignUpdate } from "./campaign";
 
-export { activityCreateSchema, activitySchema, activityUpdateSchema } from "./activity";
-export type { Activity, ActivityCreate, ActivityUpdate } from "./activity";
+export {
+  activityCreateSchema,
+  activityOrderSchema,
+  activitySchema,
+  activityUpdateSchema,
+} from "./activity";
+export type { Activity, ActivityCreate, ActivityOrder, ActivityUpdate } from "./activity";
 
 export {
   absenceStatusCreateSchema,
@@ -66,6 +73,7 @@ export {
   shiftAssignmentInputSchema,
   shiftAssignmentResultSchema,
   shiftAssignmentSkippedSchema,
+  shiftBreakSchema,
   shiftSchema,
   shiftTemplateCreateSchema,
   shiftTemplateSchema,
@@ -75,6 +83,8 @@ export type {
   ShiftAssignmentInput,
   ShiftAssignmentResult,
   ShiftAssignmentSkipped,
+  ShiftBreak,
+  ShiftBreakKind,
   ShiftTemplate,
   ShiftTemplateCreate,
   ShiftTemplateUpdate,

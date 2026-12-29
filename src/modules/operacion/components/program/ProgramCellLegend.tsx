@@ -1,10 +1,9 @@
 "use client";
 
-import { cn } from "@/lib/utils/cn";
-
-import { opsCellVisual, type OpsCellVisual } from "../../theme/cell";
+import { opsCellVisual } from "../../theme/cell";
 import type { AbsenceStatus } from "../../types/absenceStatus";
 import type { Activity } from "../../types/activity";
+import { ActivityChip } from "../shared/ActivityChip";
 
 /**
  * La leyenda de la grilla: qué significa cada celda y de qué color se pinta.
@@ -21,11 +20,6 @@ interface ProgramCellLegendProps {
   statuses: readonly AbsenceStatus[];
 }
 
-// La muestra tiene el tamaño de una celda de la grilla, no de un `Badge`: lo que se está
-// verificando es si el texto se lee **dentro de la celda**, y en una muestra más chica no se ve.
-const SWATCH_CLASS =
-  "flex h-[26px] min-w-[104px] items-center justify-center px-2 text-center text-[11px] font-medium";
-
 const GROUP_LABEL_CLASS =
   "mb-1.5 block text-[11px] uppercase tracking-[.12em] text-[var(--neutral-700)]";
 
@@ -39,19 +33,6 @@ function sampleColor(activities: readonly Activity[]): string | undefined {
     if (activity.is_enabled) return activity.color;
   }
   return undefined;
-}
-
-interface SwatchProps {
-  label: string;
-  visual: OpsCellVisual;
-}
-
-function Swatch({ label, visual }: SwatchProps) {
-  return (
-    <span className={cn(SWATCH_CLASS, visual.className)} style={visual.style}>
-      {label}
-    </span>
-  );
 }
 
 export function ProgramCellLegend({ activities, statuses }: ProgramCellLegendProps) {
@@ -75,12 +56,13 @@ export function ProgramCellLegend({ activities, statuses }: ProgramCellLegendPro
           ) : (
             <div className="flex flex-wrap gap-1.5">
               {activities.map((activity) => (
-                <Swatch
+                <ActivityChip
                   key={activity.id}
                   // Una actividad deshabilitada ya no se puede asignar, pero puede seguir pintada en
                   // una semana guardada antes: la leyenda tiene que poder decodificarla.
                   label={activity.is_enabled ? activity.name : `${activity.name} · deshabilitada`}
                   visual={opsCellVisual({ kind: "activity", color: activity.color })}
+                  size="legend"
                 />
               ))}
             </div>
@@ -98,10 +80,11 @@ export function ProgramCellLegend({ activities, statuses }: ProgramCellLegendPro
               {/* Todos en el mismo neutro, a propósito: `AbsenceStatus` no tiene color y no se le
                   agrega (decisión C-05). Lo que distingue a un estado de otro es el nombre. */}
               {statuses.map((status) => (
-                <Swatch
+                <ActivityChip
                   key={status.id}
                   label={status.is_enabled ? status.name : `${status.name} · deshabilitado`}
                   visual={opsCellVisual({ kind: "absence" })}
+                  size="legend"
                 />
               ))}
             </div>
@@ -113,17 +96,20 @@ export function ProgramCellLegend({ activities, statuses }: ProgramCellLegendPro
           <div className="flex flex-wrap gap-1.5">
             {/* Las tres sobre el mismo contenido, que es el punto: la marca se suma al color de la
                 actividad en vez de reemplazarlo. */}
-            <Swatch
+            <ActivityChip
               label="Normal"
               visual={opsCellVisual({ kind: "activity", color: sample })}
+              size="legend"
             />
-            <Swatch
+            <ActivityChip
               label="Seleccionada"
               visual={opsCellVisual({ kind: "activity", color: sample, selected: true })}
+              size="legend"
             />
-            <Swatch
+            <ActivityChip
               label="Con conflicto"
               visual={opsCellVisual({ kind: "activity", color: sample, conflict: true })}
+              size="legend"
             />
           </div>
           <p className="mt-1.5 text-[12px] text-[var(--neutral-700)]">
@@ -135,8 +121,16 @@ export function ProgramCellLegend({ activities, statuses }: ProgramCellLegendPro
         <div>
           <span className={GROUP_LABEL_CLASS}>Franjas sin programación</span>
           <div className="flex flex-wrap gap-1.5">
-            <Swatch label="Sin programar" visual={opsCellVisual({ kind: "empty" })} />
-            <Swatch label="Fuera de turno" visual={opsCellVisual({ kind: "blocked" })} />
+            <ActivityChip
+              label="Sin programar"
+              visual={opsCellVisual({ kind: "empty" })}
+              size="legend"
+            />
+            <ActivityChip
+              label="Fuera de turno"
+              visual={opsCellVisual({ kind: "blocked" })}
+              size="legend"
+            />
           </div>
           <p className="mt-1.5 text-[12px] text-[var(--neutral-700)]">
             No son lo mismo: en la celda sin programar hay jornada que cubrir, y en la de fuera de

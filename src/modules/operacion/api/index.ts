@@ -12,9 +12,20 @@
 
 export { listCampaigns, createCampaign, updateCampaign } from "./campaigns";
 
-export { listActivities, createActivity, updateActivity } from "./activities";
+export {
+  listActivities,
+  createActivity,
+  updateActivity,
+  setActivityEnabled,
+  reorderActivities,
+} from "./activities";
 
-export { listAbsenceStatuses, createAbsenceStatus, updateAbsenceStatus } from "./absenceStatuses";
+export {
+  listAbsenceStatuses,
+  createAbsenceStatus,
+  updateAbsenceStatus,
+  setAbsenceStatusEnabled,
+} from "./absenceStatuses";
 
 export { listAgents, getAgent, createAgent, updateAgent, bulkCreateAgents } from "./agents";
 

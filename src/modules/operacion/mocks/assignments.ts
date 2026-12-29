@@ -16,4 +16,13 @@ export interface MockShiftAssignment {
   date: IsoDate;
   start: TimeOfDay;
   end: TimeOfDay;
+  /**
+   * De qué plantilla salió la jornada, o `null` si es un turno personalizado (T-033).
+   *
+   * El backend lo guarda al lado de `start` y `end` (`ops_schedule_service.assign_shift`), que es
+   * por qué está acá y no en `../types/`: es la forma de lo guardado, no la del contrato. La
+   * **lectura** todavía no lo devuelve —`ShiftWindowOut` manda solo `start` y `end`—, así que de
+   * este campo no sale ninguna marca en la grilla; ver `backlog/BACKEND-T033-MARCA-PERSONALIZADO.md`.
+   */
+  template_id: string | null;
 }

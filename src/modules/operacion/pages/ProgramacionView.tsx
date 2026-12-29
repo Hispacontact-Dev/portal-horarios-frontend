@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -22,6 +22,7 @@ import {
 
 import { listAbsenceStatuses } from "../api/absenceStatuses";
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
+import { ProgramApplyShift } from "../components/program/ProgramApplyShift";
 import { ProgramCellLegend } from "../components/program/ProgramCellLegend";
 import { dayKey } from "../engine";
 import { useCampaignActivities } from "../hooks/useCampaignActivities";
@@ -29,13 +30,15 @@ import { useOpsPermissions } from "../hooks/useOpsPermissions";
 import { useProgramDraft } from "../hooks/useProgramDraft";
 import { useProgramSave } from "../hooks/useProgramSave";
 import { usePublishWeek } from "../hooks/usePublishWeek";
-import { useCampaigns } from "../hooks/useCampaigns";
 import { useCoverageCheck } from "../hooks/useCoverageCheck";
 import { useProgramSelectors } from "../hooks/useProgramSelectors";
+import { useProgramShiftApply } from "../hooks/useProgramShiftApply";
 import { useWeekProgram } from "../hooks/useWeekProgram";
+import { useOpsCampaign } from "../store/OpsCampaignProvider";
 import type { CoverageTable } from "../types/coverage";
 import type { Weekday } from "../types/primitives";
 import type { WeekPublicationState } from "../types/publication";
+import { sortActivitiesByOrder } from "../utils/activitiesFilters";
 import { opsSectionByKey } from "../utils/sections";
 
 // El mismo rango que `/horarios` del portal de Junta. El backend no publica límites de navegación
@@ -185,6 +188,9 @@ function WeekPanel({ campaignId, weekStart }: WeekPanelProps) {
     loaded,
   );
   const { activities } = useCampaignActivities(campaignId);
+  // Ordenado una vez acá y no dentro de la leyenda: igual que `ActivitiesTable`, el componente
+  // recibe la lista como la va a pintar y no decide el orden.
+  const legendActivities = useMemo(() => sortActivitiesByOrder(activities), [activities]);
   // El catálogo de estados no depende de la campaña ni de la semana, así que se pide una vez y sin
   // caché: es la misma lectura que hace la pantalla del agente. Un catálogo que no cargó deja la
   // leyenda sin su grupo de estados, no la pantalla sin programación.
@@ -199,6 +205,13 @@ function WeekPanel({ campaignId, weekStart }: WeekPanelProps) {
   // no se deshabilitan: un botón gris sin explicación deja al Líder preguntándose qué le falta.
   const { canWrite } = useOpsPermissions();
   const canEdit = canWrite("programacion");
+  // Solo los estados en circulación se ofrecen para programar un descanso: uno retirado del catálogo
+  // no es una opción. Se filtra acá y no dentro del control, por el mismo criterio que el orden de la
+  // leyenda: el componente recibe la lista como la va a pintar.
+  const enabledStatuses = statuses.filter((status) => status.is_enabled);
+  // Se le pasa la semana **ya mezclada con el borrador**: reaplicar un turno tiene que partir de lo
+  // que se está editando, no de lo último que contestó el servidor.
+  const shiftApply = useProgramShiftApply(week, setDaySegments);
 
   const [chosenDate, setChosenDate] = useState<string | null>(null);
   const dates = week === null ? [] : datesInRange(week.week_start, week.week_end);
@@ -363,6 +376,22 @@ function WeekPanel({ campaignId, weekStart }: WeekPanelProps) {
                             <span className="text-[12px] text-[var(--neutral-700)]">—</span>
                           ) : (
                             <span className="flex items-center gap-2">
+                              {/* Aplicar el turno a un solo agente-día. Repetirlo agente por agente
+                                  es el "varios" del desglose de T-039; "toda la campaña" es el botón
+                                  del panel de arriba. */}
+                              <button
+                                type="button"
+                                onClick={() => shiftApply.applyToDays([day])}
+                                disabled={shiftApply.blockedBy !== null || day.shift === null}
+                                title={
+                                  day.shift === null
+                                    ? "Este agente no tiene jornada ese día: descansa o no tiene turno asignado"
+                                    : (shiftApply.blockedBy ?? undefined)
+                                }
+                                className="text-[12px] text-[var(--accent-700)] underline disabled:opacity-45 disabled:no-underline"
+                              >
+                                Aplicar turno
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => setDaySegments(day, [])}
@@ -406,7 +435,37 @@ function WeekPanel({ campaignId, weekStart }: WeekPanelProps) {
         )}
       </section>
 
-      {week !== null && <ProgramCellLegend activities={activities} statuses={statuses} />}
+      {/* El control de aplicar va debajo de la tabla y solo para quien edita: es una escritura, igual
+          que el resto de la columna de borrador. Necesita el día elegido, así que no aparece hasta
+          que la semana cargó. */}
+      {canEdit && week !== null && date !== null && (
+        <ProgramApplyShift
+          choices={shiftApply.choices}
+          onChoose={shiftApply.setChoice}
+          templates={shiftApply.templates}
+          templatesLoading={shiftApply.templatesLoading}
+          templatesError={shiftApply.templatesError}
+          template={shiftApply.template}
+          statuses={enabledStatuses}
+          blockedBy={shiftApply.blockedBy}
+          lastResult={shiftApply.lastResult}
+          agentCount={week.agents.length}
+          onApplyAll={() =>
+            shiftApply.applyToDays(
+              week.agents.flatMap((agent) => agent.days.filter((it) => it.date === date)),
+            )
+          }
+        />
+      )}
+
+      {/* La leyenda sale en el orden que Planeación configuró en el catálogo (T-026), y no en el que
+          vino la respuesta, que cambia entre pedidos.
+          La paleta (T-057) y la tabla de cobertura (T-073) todavía no existen; cuando se construyan
+          tienen que leer el mismo `sort_order`, porque `engine/coverage.ts` hoy no ordena sus filas
+          por él: solo filtra las que suman. */}
+      {week !== null && (
+        <ProgramCellLegend activities={legendActivities} statuses={statuses} />
+      )}
 
       {coverage !== null && date !== null && (
         <CoverageBlock campaignId={campaignId} date={date} computed={coverage} />
@@ -425,16 +484,11 @@ function WeekPanel({ campaignId, weekStart }: WeekPanelProps) {
  */
 export function ProgramacionView() {
   const section = opsSectionByKey("programacion");
-  const { state: campaignsState, retry: retryCampaigns } = useCampaigns();
-  const campaigns =
-    campaignsState.status === "success" || campaignsState.status === "empty"
-      ? campaignsState.data
-      : [];
-
-  const [chosenCampaignId, setChosenCampaignId] = useState<string | null>(null);
-  // La campaña efectiva: la elegida, o la primera del catálogo mientras nadie eligió. Derivarla
-  // evita un efecto que sincronice el estado con la respuesta.
-  const campaignId = chosenCampaignId ?? campaigns[0]?.id ?? null;
+  // La campaña activa es del módulo (T-022): la elige el selector de la cabecera y la resuelve
+  // `OpsCampaignProvider` contra el catálogo. Esta vista ya no tiene selector propio ni estado
+  // local, que era lo que hacía que cambiarla acá no significara nada en las otras sub-pestañas.
+  const { state: campaignsState, campaign } = useOpsCampaign();
+  const campaignId = campaign?.id ?? null;
 
   // El lunes de referencia y el elegido se resuelven **después de montar**: `new Date()` en el
   // render daría un lunes distinto en el servidor y en el navegador si sus zonas no coinciden, y
@@ -467,24 +521,6 @@ export function ProgramacionView() {
       <OpsPageHeader section={section} />
 
       <section className="panel anim-up flex flex-wrap items-end gap-4 px-[22px] py-5">
-        <label className="flex flex-col gap-1">
-          <span className="text-[11px] uppercase tracking-[.12em] text-[var(--neutral-700)]">
-            Campaña
-          </span>
-          <Select
-            value={campaignId ?? ""}
-            disabled={campaigns.length === 0}
-            onChange={(event) => setChosenCampaignId(event.target.value)}
-          >
-            {campaigns.length === 0 && <option value="">Sin campañas</option>}
-            {campaigns.map((campaign) => (
-              <option key={campaign.id} value={campaign.id}>
-                {campaign.name}
-              </option>
-            ))}
-          </Select>
-        </label>
-
         <div className="flex items-center gap-1">
           <button
             type="button"
@@ -526,13 +562,6 @@ export function ProgramacionView() {
           <Spinner />
           <span>Consultando GET /campanas…</span>
         </div>
-      )}
-
-      {campaignsState.status === "error" && (
-        <ErrorState
-          message={`${campaignsState.error.message} — GET /campanas`}
-          onRetry={retryCampaigns}
-        />
       )}
 
       {campaignsState.status === "empty" && (

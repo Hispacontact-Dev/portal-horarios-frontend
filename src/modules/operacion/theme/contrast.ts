@@ -129,3 +129,67 @@ export function darken(color: string, factor: number): string {
       .padStart(2, "0");
   return `#${channel(rgb.r)}${channel(rgb.g)}${channel(rgb.b)}`;
 }
+
+/**
+ * El piso de contraste del módulo: 4.5:1, el umbral AA de WCAG 2.1 para texto normal.
+ *
+ * Es el mismo número con el que está elegido cada tono de `ACTIVITY_PALETTE`, y por eso vive acá y
+ * no en el formulario: la paleta lo cumple por construcción y lo que se tipea a mano se mide contra
+ * él (T-025). Un solo valor para los dos lados, para que no se puedan separar.
+ */
+export const MIN_TEXT_CONTRAST = 4.5;
+
+/**
+ * El mejor ratio que un fondo consigue con los dos colores de texto posibles.
+ *
+ * Es el ratio del texto que `textOn` realmente va a elegir, no el de uno de los dos a priori: son
+ * la misma decisión mirada desde el número en vez de desde el color. `null` cuando el valor no es
+ * un hex que se pueda medir.
+ */
+export function bestTextContrast(background: string): number | null {
+  const color = parseHexColor(background);
+  if (color === null) return null;
+  return Math.max(contrastRatio(color, INK_RGB), contrastRatio(color, PAPER_RGB));
+}
+
+/**
+ * Si el texto que se va a pintar sobre ese fondo llega al piso del módulo.
+ *
+ * **Un valor que no es hex cuenta como que cumple.** No es indulgencia: el hex mal escrito ya es un
+ * error del campo que bloquea el envío, y sumarle encima una advertencia de legibilidad sería
+ * decirle dos cosas distintas sobre el mismo problema a alguien que todavía está tipeando el color.
+ * La advertencia es para los hex válidos pero ilegibles, que son los que el backend acepta sin
+ * chistar.
+ */
+export function meetsContrastFloor(background: string): boolean {
+  const ratio = bestTextContrast(background);
+  return ratio === null || ratio >= MIN_TEXT_CONTRAST;
+}
+
+/**
+ * La distancia entre dos colores dentro del cubo sRGB: 0 es el mismo color, ~441 es negro contra
+ * blanco.
+ *
+ * **No se puede usar `contrastRatio` para esto.** El contraste mide claridad, no color: un rojo y
+ * un verde de la misma luminancia dan ratio ≈ 1.0 —el mismo número que daría un color consigo
+ * mismo— y en la grilla se distinguen perfectamente. Lo que hay que medir acá es qué tan lejos
+ * están los dos colores uno del otro, y para eso la distancia entre sus canales alcanza.
+ *
+ * Es aritmética sobre los canales sin linealizar, como `darken`: no es colorimetría —ΔE de CIELAB
+ * sería lo riguroso— sino la pregunta práctica de si dos bloques de color se confunden al mirarlos
+ * de corrido. Para tonos de catálogo, que están repartidos por la rueda, la diferencia entre las dos
+ * medidas no cambia ninguna de las respuestas.
+ */
+export function colorDistance(a: RgbColor, b: RgbColor): number {
+  return Math.sqrt((a.r - b.r) ** 2 + (a.g - b.g) ** 2 + (a.b - b.b) ** 2);
+}
+
+/**
+ * A partir de qué distancia dos colores de actividad se consideran "muy parecidos" (T-025).
+ *
+ * Sesenta sobre un máximo de 441. El número está elegido para dos cosas a la vez: que avise de un
+ * tono vecino de la misma familia —`#2563eb` contra `#3b82f6` dan 40— y que los cinco tonos de
+ * `ACTIVITY_PALETTE` queden todos por encima entre sí, para que la paleta que el módulo sugiere no
+ * se advierta a sí misma.
+ */
+export const SIMILAR_COLOR_DISTANCE = 60;
