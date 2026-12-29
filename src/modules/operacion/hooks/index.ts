@@ -1,0 +1,14 @@
+// Hooks del módulo, construidos sobre `useAsyncResource` / `useAsyncAction`.
+export { useOpsPermissions } from "./useOpsPermissions";
+export type { OpsPermissions } from "./useOpsPermissions";
+export { useOpsSectionProbe } from "./useOpsSectionProbe";
+export { useOpsMockSelfCheck } from "./useOpsMockSelfCheck";
+export { useCampaigns } from "./useCampaigns";
+export { useCampaignActivities } from "./useCampaignActivities";
+export { useWeekProgram } from "./useWeekProgram";
+export { useMySchedule } from "./useMySchedule";
+export { useProgramDraft } from "./useProgramDraft";
+export { useProgramSave } from "./useProgramSave";
+export { useProgramSelectors } from "./useProgramSelectors";
+export { usePublishWeek } from "./usePublishWeek";
+export { useCoverageCheck } from "./useCoverageCheck";

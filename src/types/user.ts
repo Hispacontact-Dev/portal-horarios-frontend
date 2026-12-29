@@ -1,4 +1,4 @@
-export type UserRole = "admin" | "gestion_humana" | "lider";
+export type UserRole = "admin" | "gestion_humana" | "lider" | "planeacion" | "agente";
 
 export interface User {
   id: string;
@@ -11,15 +11,17 @@ export interface User {
   created_by: string | null;
 }
 
-// El backend solo permite crear cuentas gestion_humana/lider vía POST /users.
+// El backend permite crear cuentas gestion_humana/lider/planeacion/agente vía POST /users.
+// `agente` entró con T-008, que cerró C-06: los cuatro puntos de entrada del backend
+// (`UserCreate`, `UserRoleUpdate`, el seed y el CLI) ya lo aceptan.
 export interface UserCreate {
   full_name: string;
   email: string;
   role: Exclude<UserRole, "admin">;
 }
 
-// El backend solo admite estos dos roles al cambiar el de una cuenta: `admin` es
-// un valor legacy que se canonicaliza a `gestion_humana` y no se puede asignar.
+// `admin` es un valor legacy que se canonicaliza a `gestion_humana` y no se puede
+// asignar; el resto de los roles sí.
 export interface UserRoleUpdate {
   role: Exclude<UserRole, "admin">;
 }
