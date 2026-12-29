@@ -89,3 +89,5 @@ export type {
   ShiftBulkAssignmentState,
   ShiftBulkPreview,
 } from "./useShiftBulkAssignment";
+export { useShiftMatrix } from "./useShiftMatrix";
+export type { ShiftMatrixState } from "./useShiftMatrix";

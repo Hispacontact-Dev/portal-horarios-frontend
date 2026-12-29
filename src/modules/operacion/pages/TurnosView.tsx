@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/Button";
@@ -199,7 +200,17 @@ export function TurnosView() {
       <OpsPageHeader
         section={section}
         action={
-          canToggle ? <Button onClick={() => setCreateOpen(true)}>Nuevo turno</Button> : undefined
+          <div className="flex flex-wrap items-center gap-4">
+            {/* La matriz es la otra mitad de Turnos: la biblioteca configura y la matriz muestra qué
+                quedó asignado (T-038). Se ofrece también a quien solo puede consultar. */}
+            <Link
+              href={`${section.path}/matriz`}
+              className="text-[13px] font-medium text-[var(--accent-700)] hover:underline"
+            >
+              Ver la matriz semanal
+            </Link>
+            {canToggle && <Button onClick={() => setCreateOpen(true)}>Nuevo turno</Button>}
+          </div>
         }
       />
 
