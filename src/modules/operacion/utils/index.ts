@@ -40,8 +40,19 @@ export {
   MIN_WEEKLY_HOURS,
   parseWeeklyHours,
   validateAgentForm,
+  valuesFromAgent,
+  buildAgentUpdate,
+  hasAgentChanges,
+  removedActivityIds,
 } from "./agentForm";
 export type { AgentFormErrors, AgentFormField, AgentFormValues } from "./agentForm";
+export {
+  ACTIVITY_SEPARATOR,
+  AGENT_TEMPLATE_HEADERS,
+  activitiesBreakingSeparator,
+  agentTemplateFilename,
+  agentTemplateRows,
+} from "./agentBulkTemplate";
 export {
   isOpsModuleEnabled,
   areOpsMocksEnabled,

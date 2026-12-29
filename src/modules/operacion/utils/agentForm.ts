@@ -5,7 +5,7 @@
 // que se prueban con valores, sin montar React ni tocar la red. El hook (`useAgentForm`) les pone
 // estado y envío.
 
-import type { AgentCreate } from "../types/agent";
+import type { Agent, AgentCreate, AgentUpdate } from "../types/agent";
 
 /**
  * Los valores del formulario. Todos son texto salvo la selección de actividades, porque es lo que
@@ -154,4 +154,81 @@ const SERVER_MESSAGE_FIELDS: ReadonlyArray<{ field: AgentFormField; pattern: Reg
 export function agentFormFieldForServerMessage(message: string): AgentFormField | null {
   const match = SERVER_MESSAGE_FIELDS.find((it) => it.pattern.test(message));
   return match?.field ?? null;
+}
+
+/**
+ * Los valores del formulario para editar a un agente que ya existe (T-016).
+ *
+ * Las horas vuelven a texto con `String`, que para un entero da `"42"` y para una fracción `"42.5"`:
+ * es lo que se tipeó, no un decimal de relleno. `null` en `user_id` es el campo vacío, que es
+ * exactamente lo que `buildAgentCreate` vuelve a traducir a `null` al guardar.
+ */
+export function valuesFromAgent(agent: Agent): AgentFormValues {
+  return {
+    full_name: agent.full_name,
+    campaign_id: agent.campaign_id,
+    allowed_activity_ids: [...agent.allowed_activity_ids],
+    weekly_contracted_hours: String(agent.weekly_contracted_hours),
+    user_id: agent.user_id ?? "",
+  };
+}
+
+/** Dos listas de ids con los mismos elementos, sin importar el orden. */
+function sameIds(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  const inB = new Set(b);
+  return a.every((id) => inB.has(id));
+}
+
+/**
+ * Solo lo que cambió, que es lo que `PUT /agentes/{id}` espera.
+ *
+ * El `PUT` es una edición parcial y la diferencia importa en un campo: `user_id: null` **enviado**
+ * desvincula al agente del portal, y **omitido** no lo toca (así lo documenta `AgentUpdate` en el
+ * backend). Mandar todo el formulario en cada guardado convertiría cualquier edición en una
+ * reescritura completa, y de paso pisaría lo que otra persona hubiera cambiado mientras tanto.
+ *
+ * `status` nunca sale de acá: activar e inactivar es T-017 y tiene su propia confirmación.
+ */
+export function buildAgentUpdate(values: AgentFormValues, original: Agent): AgentUpdate {
+  const changes: AgentUpdate = {};
+
+  const fullName = values.full_name.trim();
+  if (fullName !== original.full_name) changes.full_name = fullName;
+
+  if (values.campaign_id !== original.campaign_id) changes.campaign_id = values.campaign_id;
+
+  if (!sameIds(values.allowed_activity_ids, original.allowed_activity_ids)) {
+    changes.allowed_activity_ids = [...values.allowed_activity_ids];
+  }
+
+  const hours = parseWeeklyHours(values.weekly_contracted_hours);
+  if (hours !== null && hours !== original.weekly_contracted_hours) {
+    changes.weekly_contracted_hours = hours;
+  }
+
+  const userId = values.user_id.trim() === "" ? null : values.user_id.trim();
+  if (userId !== original.user_id) changes.user_id = userId;
+
+  return changes;
+}
+
+/** Si hay algo que guardar. Un `PUT` sin cambios es una escritura y una entrada de auditoría de más. */
+export function hasAgentChanges(values: AgentFormValues, original: Agent): boolean {
+  return Object.keys(buildAgentUpdate(values, original)).length > 0;
+}
+
+/**
+ * Las actividades que la edición le **quita** al agente.
+ *
+ * Son las que disparan el aviso de impacto: una actividad que deja de estar habilitada no se puede
+ * volver a programar, y la que ya está programada queda apuntando a algo que el agente ya no puede
+ * hacer. Las que se agregan no necesitan aviso, porque no invalidan nada.
+ */
+export function removedActivityIds(
+  values: AgentFormValues,
+  original: Agent,
+): string[] {
+  const kept = new Set(values.allowed_activity_ids);
+  return original.allowed_activity_ids.filter((id) => !kept.has(id));
 }

@@ -15,3 +15,5 @@ export {
 export { EMPTY_DRAFT, applyDraft, dayKey, draftDayKeys, type WeekDraft } from "./draft";
 export { MINUTES_PER_HOUR, hourLabelOf, minutesOf, timeOf } from "./time";
 export { DAYS_PER_WEEK, weekDatesOf, weekNumberOf, weekStartOf } from "./week";
+export { weekActivityImpact } from "./impact";
+export type { WeekActivityImpact } from "./impact";

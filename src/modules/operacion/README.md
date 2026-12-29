@@ -8,7 +8,7 @@ y `hooks/`, T-007) los **permisos por rol** (`utils/permissions.ts`, T-008), la 
 franjas** (`engine/slots.ts`, `engine/week.ts`, `engine/time.ts` y `utils/format.ts`, T-010), la
 **biblioteca de componentes compartidos** (`components/shared/`, T-011) y el **maestro de
 agentes** (`pages/AgentesView.tsx` con `components/agents/`): la lista con sus filtros (T-013 y
-T-014) y el alta individual (T-015).
+T-014), el alta individual (T-015) y la edición con aviso de impacto (T-016).
 
 El backend ya expone **las treinta y ocho rutas del módulo**: las etapas 1 a 6 del Anexo A más la
 cobertura, entregadas entre el 2026-11-27 y el 2026-12-01. El contrato quedó acordado en
@@ -24,7 +24,7 @@ reales, y el mock es la alternativa para trabajar sin backend arriba y para las 
 
 Las sub-pestañas siguen mostrando el estado real de la llamada —qué se pidió y qué contestó— con
 `OpsSectionPlaceholder`: lo que falta ahora no son los endpoints, son las vistas. Las excepciones
-son **Mi horario**, la pantalla del agente (T-008), y **Agentes**, el maestro (T-013 a T-015):
+son **Mi horario**, la pantalla del agente (T-008), y **Agentes**, el maestro (T-013 a T-016):
 las dos ya son producto y no muestran placeholder.
 
 Las rutas son la única pieza que no puede vivir en esta carpeta: App Router las exige en
