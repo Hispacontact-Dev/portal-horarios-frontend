@@ -17,3 +17,4 @@ export { OpsSkeleton } from "./shared/OpsSkeleton";
 export { WeekSelector } from "./shared/WeekSelector";
 export { WeekStateBadge } from "./shared/WeekStateBadge";
 export { ProgramCellLegend } from "./program/ProgramCellLegend";
+export { AgentBulkReview } from "./agents/AgentBulkReview";

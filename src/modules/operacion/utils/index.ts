@@ -59,3 +59,27 @@ export {
   opsMocksLatencyMs,
   opsMocksAgentCount,
 } from "./feature-flag";
+export { parseCsv } from "./csvRead";
+export type { CsvRow, CsvTable } from "./csvRead";
+export { comparableText, readAgentBulkFile, validateAgentBulkRow } from "./agentBulkRead";
+export type {
+  AgentBulkCells,
+  AgentBulkContext,
+  AgentBulkFileReport,
+  AgentBulkIssue,
+  AgentBulkIssueLevel,
+  AgentBulkRowReport,
+  AgentBulkSummary,
+  AgentTemplateColumn,
+} from "./agentBulkRead";
+export {
+  AGENT_FAILURES_HEADERS,
+  agentBulkFailureRows,
+  agentBulkFailuresFilename,
+  collectAgentBulkFailures,
+} from "./agentBulkFailures";
+export type {
+  AgentBulkFailure,
+  AgentBulkFailureOrigin,
+  AgentBulkFailuresInput,
+} from "./agentBulkFailures";
