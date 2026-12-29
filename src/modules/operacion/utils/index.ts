@@ -10,6 +10,8 @@ export type { OpsSection, OpsSectionKey, ProbeableSectionKey } from "./sections"
 export { canReadOpsSection, canWriteOpsSection, opsSectionsForRole } from "./permissions";
 export type { OpsCapability } from "./permissions";
 export {
+  agentsLabel,
+  agree,
   formatDateRangeLabel,
   formatOpsDate,
   formatOpsDayLabel,
@@ -252,3 +254,22 @@ export type {
   ShiftAssignmentOutcome,
   ValidateShiftAssignmentOptions,
 } from "./shiftAssignmentForm";
+export {
+  MAX_BULK_WEEKS,
+  NO_SHIFT_VALUE,
+  buildBulkAssignmentInput,
+  bulkWeeklyHours,
+  bulkWeekStarts,
+  emptyBulkPattern,
+  emptyBulkValues,
+  patternDayCount,
+  patternFromTemplate,
+  patternGroups,
+  validateBulkAssignment,
+} from "./shiftBulkAssignment";
+export type {
+  ShiftBulkAssignmentErrors,
+  ShiftBulkAssignmentField,
+  ShiftBulkAssignmentValues,
+  ShiftPatternGroup,
+} from "./shiftBulkAssignment";

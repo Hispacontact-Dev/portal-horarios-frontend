@@ -47,6 +47,14 @@ interface ShiftTemplatesTableProps {
    * porque editarla no la vuelve a ofrecer para asignar.
    */
   onEdit?: (template: ShiftTemplate) => void;
+  /**
+   * Pide asignar esa plantilla a varios agentes (T-037). Sin esto, la fila no ofrece la acción.
+   *
+   * **Solo en las activas**, al revés que editar y duplicar: una plantilla retirada "deja de
+   * ofrecerse para asignar" (C-11), así que ofrecerla acá sería ofrecer lo que el panel después no
+   * va a listar.
+   */
+  onAssign?: (template: ShiftTemplate) => void;
 }
 
 const MUTED_CELL = "text-[12px] text-[var(--neutral-700)]";
@@ -99,11 +107,15 @@ export function ShiftTemplatesTable({
   onToggleStatus,
   onDuplicate,
   onEdit,
+  onAssign,
 }: ShiftTemplatesTableProps) {
   // Sin permiso de escritura la columna entera no existe, en vez de quedar vacía: una columna de
   // encabezado sin celdas debajo promete acciones que no hay (matriz de T-008).
   const hasActions =
-    onToggleStatus !== undefined || onDuplicate !== undefined || onEdit !== undefined;
+    onToggleStatus !== undefined ||
+    onDuplicate !== undefined ||
+    onEdit !== undefined ||
+    onAssign !== undefined;
 
   return (
     <Table>
@@ -116,7 +128,7 @@ export function ShiftTemplatesTable({
           <Th>Días de programación</Th>
           <Th className="w-[90px] text-right">Agentes</Th>
           <Th>Disponibilidad</Th>
-          {hasActions && <Th className="w-[220px]">Acciones</Th>}
+          {hasActions && <Th className="w-[290px]">Acciones</Th>}
         </TheadRow>
       </thead>
       <tbody>
@@ -165,6 +177,19 @@ export function ShiftTemplatesTable({
                 {/* El nombre accesible lleva el turno: una columna de botones que dicen todos
                     "Desactivar" no se distingue con un lector de pantalla. */}
                 <div className="flex flex-wrap items-center gap-3">
+                  {/* Primero asignar: es lo que se viene a hacer con un turno ya configurado, y las
+                      otras tres acciones son sobre la plantilla y no sobre la programación. */}
+                  {onAssign !== undefined && template.is_enabled && (
+                    <button
+                      type="button"
+                      onClick={() => onAssign(template)}
+                      aria-label={`Asignar ${template.name} a varios agentes`}
+                      className="text-[13px] font-medium text-[var(--accent-700)] hover:underline"
+                    >
+                      Asignar
+                    </button>
+                  )}
+
                   {onEdit !== undefined && (
                     <button
                       type="button"
