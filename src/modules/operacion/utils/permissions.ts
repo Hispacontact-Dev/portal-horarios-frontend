@@ -21,6 +21,7 @@ const OPS_PERMISSIONS: Record<Role, Partial<Record<OpsSectionKey, OpsCapability>
   planeacion: {
     agentes: "write",
     actividades: "write",
+    campanas: "write",
     turnos: "write",
     descansos: "write",
     programacion: "write",
@@ -32,6 +33,7 @@ const OPS_PERMISSIONS: Record<Role, Partial<Record<OpsSectionKey, OpsCapability>
   lider: {
     agentes: "read",
     actividades: "read",
+    campanas: "read",
     turnos: "read",
     descansos: "read",
     programacion: "read",

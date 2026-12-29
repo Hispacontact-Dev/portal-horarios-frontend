@@ -2,5 +2,6 @@
 export { OpsSectionPlaceholder } from "./OpsSectionPlaceholder";
 export { AgentesView } from "./AgentesView";
 export { ActividadesView } from "./ActividadesView";
+export { CampanasView } from "./CampanasView";
 export { ProgramacionView } from "./ProgramacionView";
 export { MiHorarioView } from "./MiHorarioView";

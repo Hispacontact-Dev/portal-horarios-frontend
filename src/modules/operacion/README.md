@@ -68,7 +68,7 @@ las tres consecuencias: el menú, el aterrizaje del middleware y el estado de ac
 
 | Sub-pestaña | Planeación | Líder | Agente | Gestión Humana / Junta |
 |---|---|---|---|---|
-| Agentes, Actividades, Turnos, Descansos, Programación, Publicación | edita | consulta | — | — |
+| Agentes, Actividades, Campañas, Turnos, Descansos, Programación, Publicación | edita | consulta | — | — |
 | Cobertura, Historial | consulta | consulta | — | — |
 | Mi horario | — | — | consulta | — |
 
@@ -88,17 +88,18 @@ devuelve ahí.
 |---|---|---|
 | La matriz | `utils/permissions.ts` | Código puro, sin React: `canReadOpsSection`, `canWriteOpsSection` y `opsSectionsForRole`. Sin React porque también la consume `src/middleware.ts`, que no puede usar hooks |
 | El hook | `hooks/useOpsPermissions.ts` | La lee con el rol de la sesión (`useAuth`). Sin sesión, todo `false`: en el hueco antes de que la cookie se hidrate no se muestra nada que después haya que esconder |
-| El guard | `components/layout/OpsSectionAccess.tsx` | Va dentro del layout envolviendo `{children}`, con el menú por fuera: cubre las nueve sub-pestañas y las que vengan sin tocar ningún `page.tsx` |
+| El guard | `components/layout/OpsSectionAccess.tsx` | Va dentro del layout envolviendo `{children}`, con el menú por fuera: cubre las diez sub-pestañas y las que vengan sin tocar ningún `page.tsx` |
 
 Una sub-pestaña nueva se escribe en `OPS_SECTIONS` **y** en la fila de cada rol que la tenga. La
 matriz no deriva "el Líder lee todo" a propósito: si lo derivara, cada sección nueva se le abriría
 sola — y la del Agente no es suya.
 
-`mi-horario` es la única que queda fuera de la sonda, y ya no porque falte contrato —`/mi-horario`
-existe y está envuelto— sino porque **no tiene placeholder que sondear**: es la primera sub-pestaña
-con vista de verdad (`pages/MiHorarioView.tsx`, solo lectura). De ahí el tipo
-`ProbeableSectionKey`, que la excluye y mantiene exhaustivos los mapas por sección de la sonda y del
-auto-chequeo.
+`mi-horario` y `campanas` quedan fuera de la sonda, y no porque falte contrato —las dos rutas
+existen y están envueltas— sino porque **no tienen placeholder que sondear**: nacieron con vista
+propia (`pages/MiHorarioView.tsx`, solo lectura, y `pages/CampanasView.tsx`, T-028). De ahí el tipo
+`ProbeableSectionKey`, que las excluye y mantiene exhaustivos los mapas por sección de la sonda y
+del auto-chequeo. Los chequeos de `/campanas` no se pierden por eso: viven con los de `actividades`,
+que es de donde cuelga el catálogo.
 
 `agentes` **sigue dentro del tipo aunque ya tenga vista** (T-013), y es una decisión, no un olvido:
 `ProbeableSectionKey` gobierna también `CHECKS_BY_SECTION` de `mocks/selfcheck.ts`, donde los
@@ -233,6 +234,44 @@ de cobertura (T-073). `engine/coverage.ts` filtra por `counts_for_coverage` pero
 `sort_order`, así que el "Hecho cuando" de T-026 —"el orden elegido se respeta en la cobertura"— no se
 puede verificar hasta que esa tabla exista.
 
+## Franjas horarias de la campaña (T-028)
+
+El rango operativo y el tamaño de franja son **dato de la campaña**, no constantes del módulo:
+`engine/slots.ts` ya recibía los tres valores y nunca asumió 07:00–20:30 ni 30 minutos. Lo que
+faltaba era por dónde cambiarlos, y es la sub-pestaña **Campañas** (`pages/CampanasView.tsx`), que
+configura la campaña activa del selector y no una que se elija ahí.
+
+| Pieza | Dónde | Qué hace |
+|---|---|---|
+| Las reglas | `utils/campaignSlotsForm.ts` | Qué rango e intervalo son válidos, cuántas franjas quedan y qué arrastra el cambio. Código puro |
+| El pegamento | `hooks/useCampaignSlotsForm.ts` | Estado del formulario sobre `useAsyncAction` y el paso de confirmación |
+| El formulario | `components/campaigns/CampaignSlotsForm.tsx` | Apertura, cierre e intervalo. Se monta solo con permiso de escritura |
+| El aviso | `components/campaigns/CampaignSlotsConfirmation.tsx` | Qué deja de encajar en la grilla nueva. Reemplaza al formulario en el mismo panel |
+
+La escritura ya existía: `PUT /campanas/{id}` acepta los tres campos y valida la apertura contra el
+cierre con un 422 (`ops_catalog_service.update_campaign`). El mock replica esa validación con el
+mensaje exacto, y **solo en la edición**: `POST /campanas` no la hace en el backend, así que el alta
+del mock tampoco.
+
+Tres cosas que esta pantalla decide y conviene no volver a discutir:
+
+- **El intervalo se ofrece cerrado a 15, 30 o 60 minutos** (desglose de T-028), más estricto que el
+  contrato. Si la campaña guardada tiene otro valor, se agrega como opción para no cambiarlo en
+  silencio. C-10 queda anotada, no cerrada.
+- **El aviso no dice cuántas semanas hay programadas ni cuáles**, porque no hay endpoint que las
+  liste: `GET /semanas` y `GET /programacion` exigen un lunes concreto. Lo que afirma es la
+  consecuencia, que sí es verificable: el backend valida los tramos al **guardar** y no al leer
+  (`_check_segment_ranges`), así que un tramo fuera de la grilla se sigue devolviendo y hace fallar
+  con 422 el próximo guardado de ese día.
+- **Ampliar el rango también puede desalinear.** La alineación se mide desde la apertura, así que
+  mover 07:00 a 06:45 con franjas de 30 deja fuera de la grilla todo lo que empezaba en punto.
+  `campaignSlotsImpact` lo deriva de la misma cuenta que hace el backend.
+
+El "Hecho cuando" de T-028 —"cambiar las franjas cambia las columnas de la grilla"— **no se puede
+verificar todavía**: la grilla de agentes por franjas es T-050 y hoy `ProgramacionView` es una lista
+por día. Lo comprobable es que la configuración viaja, vuelve y aparece en el encabezado de
+Programación, que la lee de `GET /programacion` derivada de la campaña.
+
 ## Modelo de datos (`types/`)
 
 **El esquema es la fuente de verdad y el tipo se deriva** con `z.infer`. Un archivo por dominio, y
@@ -292,7 +331,7 @@ cerradas** y el contrato es el vigente. Las demás decisiones siguen anotadas do
 | C-04 | `history.ts` | **Granularidad cerrada:** la entidad más fina es `day_program`, no la celda. El tamaño de página sigue abierto y no bloquea (ninguna lista del backend pagina) |
 | C-05 | `absenceStatus.ts`, `theme/palette.ts` | El módulo declara su propio estado de ausencia y no importa `@/types/status`. **T-009 asume que no lleva color:** los estados van todos en un neutro único y lo que distingue a uno de otro es el nombre |
 | C-07 | `publication.ts` | Se publica por campaña+semana. Despublicar **no** se modela |
-| C-10 | `campaign.ts` | El rango operativo y `slot_minutes` son dato de la campaña, sin cerrar qué valores admite |
+| C-10 | `campaign.ts`, `campaignSlotsForm.ts` | El rango operativo y `slot_minutes` son dato de la campaña. **El contrato sigue sin cerrar qué valores admite** —`slotMinutesSchema` y el backend aceptan cualquier entero positivo—; lo que T-028 cierra es qué ofrece el formulario: 15, 30 o 60 |
 | C-12 | `agent.ts` | Las columnas del cargue masivo son los campos de alta; cada fila lleva `row_number` |
 | C-13 | `notification.ts` | **Acotada:** el evento es uno —publicar una semana avisa a los demás usuarios de planeación— y el canal es la bandeja del portal. Sin definir si hace falta otro canal |
 | C-14 | `agent.ts` | Está `weekly_contracted_hours`; la alerta de desvío no se asume |

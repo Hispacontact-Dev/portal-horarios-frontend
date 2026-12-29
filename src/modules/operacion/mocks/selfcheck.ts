@@ -341,6 +341,23 @@ const CHECKS_BY_SECTION: Record<ProbeableSectionKey, OpsMockCheck[]> = {
       run: () => expectFailure(404, () => updateCampaign("c_no_existe", { slot_minutes: 30 })),
     },
     {
+      // T-028: el rango se valida sobre el resultado, así que alcanza con mandar **una** de las dos
+      // horas para que quede al revés. Es la única validación de campo que esta ruta devuelve.
+      label: "PUT /campanas/{id} (apertura después del cierre)",
+      run: async (signal) => {
+        const campaigns = await listCampaigns(signal);
+        const probe = campaigns.find((it) => it.name === PROBE_NAME);
+        if (probe === undefined) throw new Error("No quedó la campaña del alta anterior");
+        return expectFailure(
+          422,
+          () => updateCampaign(probe.id, { operating_start: probe.operating_end }),
+          // Con el texto y no solo con el status: un payload fuera de contrato también llega como
+          // 422 y el chequeo pasaría por el motivo equivocado.
+          "La hora de apertura debe ser anterior a la de cierre",
+        );
+      },
+    },
+    {
       label: "POST /campanas/{id}/actividades",
       run: async (signal) => {
         const campaign = await firstCampaign(signal);

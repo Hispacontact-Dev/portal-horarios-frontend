@@ -8,6 +8,8 @@ export { ActivitiesFilters } from "./activities/ActivitiesFilters";
 export { ActivitiesTable } from "./activities/ActivitiesTable";
 export { ActivityForm } from "./activities/ActivityForm";
 export { ActivityStatusConfirmation } from "./activities/ActivityStatusConfirmation";
+export { CampaignSlotsForm } from "./campaigns/CampaignSlotsForm";
+export { CampaignSlotsConfirmation } from "./campaigns/CampaignSlotsConfirmation";
 export { AbsenceStatusesTable } from "./absenceStatuses/AbsenceStatusesTable";
 export { AbsenceStatusForm } from "./absenceStatuses/AbsenceStatusForm";
 export { AbsenceStatusConfirmation } from "./absenceStatuses/AbsenceStatusConfirmation";
