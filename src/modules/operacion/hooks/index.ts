@@ -102,3 +102,5 @@ export { useWeekRests } from "./useWeekRests";
 export type { WeekRestsState } from "./useWeekRests";
 export { useRestAssignment } from "./useRestAssignment";
 export type { RestAssignmentState, UseRestAssignmentOptions } from "./useRestAssignment";
+export { useRestBulkAssignment } from "./useRestBulkAssignment";
+export type { RestBulkAssignmentState, RestBulkPreview } from "./useRestBulkAssignment";

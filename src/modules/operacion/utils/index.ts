@@ -307,3 +307,16 @@ export type {
 } from "./shiftWeekIssues";
 export { buildRestMatrix, restCellBlock } from "./restMatrix";
 export type { RestMatrix, RestMatrixCell, RestMatrixRow } from "./restMatrix";
+export {
+  buildRestBulkInput,
+  buildRestBulkPlan,
+  validateRestBulk,
+} from "./restBulkAssignment";
+export type {
+  RestBulkAgent,
+  RestBulkErrors,
+  RestBulkExclusion,
+  RestBulkField,
+  RestBulkPlan,
+  RestBulkValues,
+} from "./restBulkAssignment";
