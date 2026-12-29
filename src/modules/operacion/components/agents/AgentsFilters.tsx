@@ -5,7 +5,6 @@ import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 
 import type { Activity } from "../../types/activity";
-import type { Campaign } from "../../types/campaign";
 import {
   AGENT_STATUS_FILTER_LABELS,
   AGENT_STATUS_FILTERS,
@@ -18,14 +17,11 @@ import {
  * **No filtra nada**: recibe los valores vigentes y avisa cuando cambian. Quién los guarda es
  * `useAgentsFilters` —en la URL— y quién los aplica son la consulta y `filterAgents`.
  *
- * Los cuatro van juntos en una fila y no en un panel plegable: son cuatro, y esconderlos obligaría
- * a abrirlos para saber si la lista está recortada.
+ * Los tres van juntos en una fila y no en un panel plegable: son tres, y esconderlos obligaría a
+ * abrirlos para saber si la lista está recortada. La campaña no está entre ellos: desde T-022 es el
+ * alcance del módulo y se elige en el selector de la cabecera, no una vez por pantalla.
  */
 interface AgentsFiltersProps {
-  campaigns: readonly Campaign[];
-  /** La campaña ya resuelta contra el catálogo, no la elección cruda de la URL. */
-  campaignId: string;
-  onCampaignChange: (campaignId: string) => void;
   status: AgentStatusFilter;
   onStatusChange: (status: AgentStatusFilter) => void;
   /** El catálogo de la campaña, para nombrar las actividades que se pueden filtrar. */
@@ -37,7 +33,7 @@ interface AgentsFiltersProps {
   /** Lo tipeado, que puede ir por delante del filtro aplicado mientras corre la pausa. */
   draftQuery: string;
   onDraftQueryChange: (value: string) => void;
-  /** Si hay algo puesto además de la campaña: enciende el botón de limpiar. */
+  /** Si hay alguno de los tres puesto: enciende el botón de limpiar. */
   hasFilters: boolean;
   onClear: () => void;
 }
@@ -45,9 +41,6 @@ interface AgentsFiltersProps {
 const LABEL_CLASS = "flex items-center gap-2.5 text-[13px] text-[var(--text)]";
 
 export function AgentsFilters({
-  campaigns,
-  campaignId,
-  onCampaignChange,
   status,
   onStatusChange,
   activities,
@@ -61,21 +54,6 @@ export function AgentsFilters({
 }: AgentsFiltersProps) {
   return (
     <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
-      <label className={LABEL_CLASS}>
-        Campaña
-        <Select
-          value={campaignId}
-          onChange={(event) => onCampaignChange(event.target.value)}
-          className="min-w-[200px]"
-        >
-          {campaigns.map((campaign) => (
-            <option key={campaign.id} value={campaign.id}>
-              {campaign.name}
-            </option>
-          ))}
-        </Select>
-      </label>
-
       <label className={LABEL_CLASS}>
         Estado
         <Select

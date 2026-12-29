@@ -29,10 +29,10 @@ import { useOpsPermissions } from "../hooks/useOpsPermissions";
 import { useProgramDraft } from "../hooks/useProgramDraft";
 import { useProgramSave } from "../hooks/useProgramSave";
 import { usePublishWeek } from "../hooks/usePublishWeek";
-import { useCampaigns } from "../hooks/useCampaigns";
 import { useCoverageCheck } from "../hooks/useCoverageCheck";
 import { useProgramSelectors } from "../hooks/useProgramSelectors";
 import { useWeekProgram } from "../hooks/useWeekProgram";
+import { useOpsCampaign } from "../store/OpsCampaignProvider";
 import type { CoverageTable } from "../types/coverage";
 import type { Weekday } from "../types/primitives";
 import type { WeekPublicationState } from "../types/publication";
@@ -425,16 +425,11 @@ function WeekPanel({ campaignId, weekStart }: WeekPanelProps) {
  */
 export function ProgramacionView() {
   const section = opsSectionByKey("programacion");
-  const { state: campaignsState, retry: retryCampaigns } = useCampaigns();
-  const campaigns =
-    campaignsState.status === "success" || campaignsState.status === "empty"
-      ? campaignsState.data
-      : [];
-
-  const [chosenCampaignId, setChosenCampaignId] = useState<string | null>(null);
-  // La campaña efectiva: la elegida, o la primera del catálogo mientras nadie eligió. Derivarla
-  // evita un efecto que sincronice el estado con la respuesta.
-  const campaignId = chosenCampaignId ?? campaigns[0]?.id ?? null;
+  // La campaña activa es del módulo (T-022): la elige el selector de la cabecera y la resuelve
+  // `OpsCampaignProvider` contra el catálogo. Esta vista ya no tiene selector propio ni estado
+  // local, que era lo que hacía que cambiarla acá no significara nada en las otras sub-pestañas.
+  const { state: campaignsState, campaign } = useOpsCampaign();
+  const campaignId = campaign?.id ?? null;
 
   // El lunes de referencia y el elegido se resuelven **después de montar**: `new Date()` en el
   // render daría un lunes distinto en el servidor y en el navegador si sus zonas no coinciden, y
@@ -467,24 +462,6 @@ export function ProgramacionView() {
       <OpsPageHeader section={section} />
 
       <section className="panel anim-up flex flex-wrap items-end gap-4 px-[22px] py-5">
-        <label className="flex flex-col gap-1">
-          <span className="text-[11px] uppercase tracking-[.12em] text-[var(--neutral-700)]">
-            Campaña
-          </span>
-          <Select
-            value={campaignId ?? ""}
-            disabled={campaigns.length === 0}
-            onChange={(event) => setChosenCampaignId(event.target.value)}
-          >
-            {campaigns.length === 0 && <option value="">Sin campañas</option>}
-            {campaigns.map((campaign) => (
-              <option key={campaign.id} value={campaign.id}>
-                {campaign.name}
-              </option>
-            ))}
-          </Select>
-        </label>
-
         <div className="flex items-center gap-1">
           <button
             type="button"
@@ -526,13 +503,6 @@ export function ProgramacionView() {
           <Spinner />
           <span>Consultando GET /campanas…</span>
         </div>
-      )}
-
-      {campaignsState.status === "error" && (
-        <ErrorState
-          message={`${campaignsState.error.message} — GET /campanas`}
-          onRetry={retryCampaigns}
-        />
       )}
 
       {campaignsState.status === "empty" && (
