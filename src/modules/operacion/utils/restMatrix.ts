@@ -21,12 +21,20 @@
 import { weekDatesOf } from "../engine/week";
 import type { Agent } from "../types/agent";
 import type { IsoDate } from "../types/primitives";
+import type { WeekProgram } from "../types/program";
 import type { RestsByDay } from "../types/rest";
 
 export interface RestMatrixCell {
   date: IsoDate;
   /** Ese agente descansa ese día. */
   resting: boolean;
+  /**
+   * Ese día tiene jornada asignada, o `null` si todavía no se sabe.
+   *
+   * `null` es la programación que no llegó —viaja, o falló—: no es lo mismo que "no tiene turno", y
+   * la diferencia decide si la celda se puede ofrecer para asignar (ver `restCellBlock`).
+   */
+  hasShift: boolean | null;
 }
 
 export interface RestMatrixRow {
@@ -59,6 +67,28 @@ export interface RestMatrix {
 }
 
 /**
+ * Por qué esa celda no admite un descanso, o `null` si lo admite (T-043).
+ *
+ * Son las dos reglas que pide el desglose y **ninguna de las dos la impone el backend**:
+ * `assign_rests` acepta cualquier agente activo con un estado habilitado, y volver a asignar el
+ * mismo agente-día reemplaza el estado en vez de rechazarlo. Así que lo que evita el duplicado y el
+ * día sin jornada es esto.
+ *
+ * El orden importa: el descanso ya asignado se dice primero porque ese día **también** llega sin
+ * jornada —el descanso la anula—, y contestar "no tiene turno" sobre alguien que ya descansa sería
+ * dar la consecuencia en lugar del motivo.
+ *
+ * Lo que no se puede juzgar tampoco se ofrece: sin la programación no se sabe si el día tiene
+ * jornada, y ofrecer la celda igual sería saltarse la regla en vez de aplicarla.
+ */
+export function restCellBlock(cell: RestMatrixCell): string | null {
+  if (cell.resting) return "Ya tiene un descanso asignado ese día.";
+  if (cell.hasShift === null) return "Todavía no se sabe si tiene turno ese día.";
+  if (!cell.hasShift) return "No tiene turno asignado ese día.";
+  return null;
+}
+
+/**
  * La matriz de la semana con sus conteos.
  *
  * Las columnas salen de `weekStart` y no de las fechas que vinieron en la respuesta: el backend
@@ -72,6 +102,7 @@ export function buildRestMatrix(
   weekStart: IsoDate,
   agents: readonly Agent[],
   rests: readonly RestsByDay[],
+  program: WeekProgram | null = null,
 ): RestMatrix {
   const dates = weekDatesOf(weekStart);
   // Agente y fecha en una sola clave: es el mismo par con el que el backend identifica el descanso.
@@ -84,13 +115,35 @@ export function buildRestMatrix(
     for (const agentId of day.agent_ids) resting.add(`${agentId}|${day.date}`);
   }
 
+  /**
+   * Los agente-días con jornada asignada, o `null` si la programación no llegó.
+   *
+   * **Un día de descanso llega sin jornada**: el servicio la anula en los días de descanso, así que
+   * de `GET /programacion` solo no se puede distinguir "no tiene turno" de "descansa". Por eso la
+   * celda guarda los dos datos por separado y la regla los cruza.
+   */
+  const shifted =
+    program === null
+      ? null
+      : new Set(
+          program.agents.flatMap((agent) =>
+            agent.days
+              .filter((day) => day.shift !== null)
+              .map((day) => `${agent.agent_id}|${day.date}`),
+          ),
+        );
+
   const rows = [...agents]
     .sort((a, b) => a.full_name.localeCompare(b.full_name, "es"))
     .map((agent): RestMatrixRow => {
-      const cells = dates.map((date): RestMatrixCell => ({
-        date,
-        resting: resting.has(`${agent.id}|${date}`),
-      }));
+      const cells = dates.map((date): RestMatrixCell => {
+        const key = `${agent.id}|${date}`;
+        return {
+          date,
+          resting: resting.has(key),
+          hasShift: shifted === null ? null : shifted.has(key),
+        };
+      });
 
       return {
         agentId: agent.id,

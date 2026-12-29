@@ -100,3 +100,5 @@ export { useAgentRestDays } from "./useAgentRestDays";
 export type { AgentRestDaysState } from "./useAgentRestDays";
 export { useWeekRests } from "./useWeekRests";
 export type { WeekRestsState } from "./useWeekRests";
+export { useRestAssignment } from "./useRestAssignment";
+export type { RestAssignmentState, UseRestAssignmentOptions } from "./useRestAssignment";
