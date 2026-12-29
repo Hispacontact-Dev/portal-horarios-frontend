@@ -1,11 +1,14 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 
+import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
+import { Modal } from "@/components/ui/Modal";
 
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
+import { RestBulkAssignmentForm } from "../components/rests/RestBulkAssignmentForm";
 import { RestMatrixTable } from "../components/rests/RestMatrixTable";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
 import { WeekSelector } from "../components/shared/WeekSelector";
@@ -17,6 +20,7 @@ import { useWeekNavigation } from "../hooks/useWeekNavigation";
 import { useWeekProgram } from "../hooks/useWeekProgram";
 import { useWeekRests } from "../hooks/useWeekRests";
 import { useOpsCampaign } from "../store/OpsCampaignProvider";
+import type { AbsenceStatus } from "../types/absenceStatus";
 import type { IsoDate } from "../types/primitives";
 import { agentsLabel, agree } from "../utils/format";
 import { buildRestMatrix } from "../utils/restMatrix";
@@ -30,9 +34,9 @@ import { opsSectionByKey } from "../utils/sections";
  * campaña en la cabecera del layout y la semana en el selector—, así que no estrena controles
  * propios: dos selectores de campaña en la misma pantalla serían dos verdades que se contradicen.
  *
- * **Asigna de a un agente-día** (T-043), tocando una celda libre. Lo que no hace: asignar en lote
- * (T-044), mover un descanso o cambiarle el estado (T-045), el panel de agentes por día (T-046) y la
- * rotación al copiar una semana (T-047).
+ * **Asigna de a un agente-día** (T-043), tocando una celda libre, **o un día a varios agentes**
+ * (T-044), desde su propio panel. Lo que no hace: mover un descanso o cambiarle el estado (T-045), el
+ * panel de agentes por día (T-046) y la rotación al copiar una semana (T-047).
  */
 const WEEK_RANGE = 8;
 
@@ -40,11 +44,27 @@ const MUTED_CLASS = "text-[12px] text-[var(--neutral-700)]";
 const NOTICE_CLASS =
   "border border-[var(--divider)] bg-[var(--accent-100)] px-3 py-2 text-[12px] text-[var(--text)]";
 
+/** Lo que el panel de la asignación masiva necesita de la semana que se está mirando (T-044). */
+interface RestBulkRequest {
+  campaignId: string;
+  weekStart: IsoDate;
+  statuses: readonly AbsenceStatus[];
+  /** Vuelve a leer la matriz de atrás. */
+  reloadWeek: () => void;
+}
+
 interface RestsPanelProps {
   campaignId: string;
   weekStart: IsoDate;
   /** El rol puede programar descansos (matriz de T-008). Sin esto la matriz es de solo consulta. */
   canWrite: boolean;
+  /**
+   * Pide abrir la asignación masiva.
+   *
+   * La abre la vista y no este panel: la sección se anima con `transform`, y un `fixed` adentro se
+   * ancla a la sección en vez de a la ventana.
+   */
+  onBulkAssign: (request: RestBulkRequest) => void;
 }
 
 /**
@@ -53,7 +73,7 @@ interface RestsPanelProps {
  * Se monta recién con campaña y semana resueltas, así que los hooks nunca arrancan con una clave a
  * medio armar. Mismo recurso que `MatrixPanel` en la matriz de turnos.
  */
-function RestsPanel({ campaignId, weekStart, canWrite }: RestsPanelProps) {
+function RestsPanel({ campaignId, weekStart, canWrite, onBulkAssign }: RestsPanelProps) {
   const rests = useWeekRests(campaignId, weekStart);
   // El maestro de la campaña: de acá salen las filas y los nombres, que la respuesta de descansos no
   // trae (viaja con ids). Solo los activos: a quien está de baja no se le reparte la rotación.
@@ -93,12 +113,11 @@ function RestsPanel({ campaignId, weekStart, canWrite }: RestsPanelProps) {
   // anula la jornada de ese día, así que la grilla y la matriz de turnos también cambian—.
   const refreshWeek = program.refresh;
   const reloadRests = rests.reload;
-  const assignment = useRestAssignment({
-    onSaved: useCallback(() => {
-      reloadRests();
-      refreshWeek();
-    }, [reloadRests, refreshWeek]),
-  });
+  const reloadWeek = useCallback(() => {
+    reloadRests();
+    refreshWeek();
+  }, [reloadRests, refreshWeek]);
+  const assignment = useRestAssignment({ onSaved: reloadWeek });
 
   const isPublished = weekProgram?.state === "published";
   // La semana publicada no se corrige desde acá, igual que en la matriz de turnos. Sin programación
@@ -158,6 +177,16 @@ function RestsPanel({ campaignId, weekStart, canWrite }: RestsPanelProps) {
             asignado ni los que ya tienen uno: por ahora un descanso registrado no se puede cambiar
             ni mover desde esta pantalla.
           </p>
+        )}
+        {canAssign && (
+          <div className="mt-1">
+            <Button
+              variant="secondary"
+              onClick={() => onBulkAssign({ campaignId, weekStart, statuses, reloadWeek })}
+            >
+              Asignar a varios agentes
+            </Button>
+          </div>
         )}
       </header>
 
@@ -240,6 +269,8 @@ export function DescansosView() {
   const { campaign } = useOpsCampaign();
   const { canWrite } = useOpsPermissions();
   const week = useWeekNavigation({ range: WEEK_RANGE });
+  // La asignación masiva abierta, o `null`.
+  const [bulk, setBulk] = useState<RestBulkRequest | null>(null);
 
   return (
     <div className="flex flex-col gap-[22px]">
@@ -267,9 +298,22 @@ export function DescansosView() {
             campaignId={campaign.id}
             weekStart={week.weekStart}
             canWrite={canWrite("descansos")}
+            onBulkAssign={setBulk}
           />
         )}
       </section>
+
+      <Modal isOpen={bulk !== null} onClose={() => setBulk(null)}>
+        {bulk !== null && (
+          <RestBulkAssignmentForm
+            campaignId={bulk.campaignId}
+            weekStart={bulk.weekStart}
+            statuses={bulk.statuses}
+            onSettled={bulk.reloadWeek}
+            onClose={() => setBulk(null)}
+          />
+        )}
+      </Modal>
     </div>
   );
 }
