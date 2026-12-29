@@ -72,6 +72,12 @@ export type {
   ShiftTemplateFormState,
   UseShiftTemplateFormOptions,
 } from "./useShiftTemplateForm";
+export { useShiftTemplatePropagation } from "./useShiftTemplatePropagation";
+export type {
+  ShiftPropagationApplied,
+  ShiftPropagationPreview,
+  ShiftTemplatePropagationState,
+} from "./useShiftTemplatePropagation";
 export { useShiftAssignmentForm } from "./useShiftAssignmentForm";
 export type {
   ShiftAssignmentFormState,

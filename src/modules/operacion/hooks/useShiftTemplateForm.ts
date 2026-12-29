@@ -5,9 +5,9 @@ import { useState } from "react";
 import type { ClassifiedError } from "@/lib/api/errors";
 import { useAsyncAction } from "@/lib/hooks/useAsyncAction";
 
-import { createShiftTemplate } from "../api/shifts";
+import { createShiftTemplate, updateShiftTemplate } from "../api/shifts";
 import type { Weekday } from "../types/primitives";
-import type { ShiftTemplate } from "../types/shift";
+import type { ShiftTemplate, ShiftTemplateCreate } from "../types/shift";
 import {
   buildShiftTemplateCreate,
   EMPTY_SHIFT_TEMPLATE_FORM_VALUES,
@@ -22,17 +22,18 @@ import {
 } from "../utils/shiftTemplateForm";
 
 /**
- * El alta de un turno (T-032): lo que se tipeó, lo que falta y el envío.
+ * El alta y la edición de un turno (T-032, T-035): lo que se tipeó, lo que falta y el envío.
  *
  * Mismo reparto que `useAbsenceStatusForm`: las reglas son de `utils/shiftTemplateForm.ts`, que se
  * prueba con valores, y el manejo de la escritura lo trae `useAsyncAction`, que ya resuelve el doble
  * click, la clasificación del error y el 401. Este hook es el pegamento y decide de qué campo cuelga
  * cada error del servidor.
  *
- * **Solo da de alta.** No tiene modo edición, a diferencia del molde: editar un turno es T-035 y no
- * es un `PUT` más, porque arrastra la decisión de qué pasa con lo ya programado ("propagación
- * controlada"). Meter acá un modo que todavía no sabe propagar daría un formulario que guarda
- * cambios cuyo efecto nadie definió.
+ * **Escribe la plantilla y nada más.** Editarla no reescribe ninguna semana ya programada, porque
+ * la asignación guarda sus propias horas (`ops_schedule_service.assign_shift`); reprogramar lo ya
+ * asignado es la otra mitad de T-035 y vive en `useShiftTemplatePropagation`, que es otra llamada a
+ * otro endpoint. Tenerlas separadas es lo que hace que el alcance "solo el turno" sea exactamente
+ * un `PUT` y nada más.
  *
  * ```tsx
  * const form = useShiftTemplateForm({ siblings: templates, operatingRange, onSaved: close });
@@ -48,8 +49,16 @@ export interface UseShiftTemplateFormOptions {
    * informa pero no manda (ver `operatingRangeWarning`).
    */
   operatingRange: OperatingRange | null;
-  /** Se llama con el turno creado, después de que el backend confirmó. */
+  /** Se llama con el turno guardado, después de que el backend confirmó. */
   onSaved: (template: ShiftTemplate) => void;
+  /**
+   * La plantilla que se está editando (T-035), o `undefined` en un alta.
+   *
+   * Cambia dos cosas: el envío va por `PUT /turnos/{id}` en vez de `POST /turnos`, y el nombre deja
+   * de competir consigo mismo al chequear repetidos. Lo que **no** cambia es el resto de las
+   * reglas: el backend valida la edición igual que el alta.
+   */
+  template?: ShiftTemplate;
   /**
    * Con qué valores arranca el formulario. Sin esto, arranca vacío.
    *
@@ -75,7 +84,23 @@ export interface ShiftTemplateFormState {
   ) => void;
   /** Marca o desmarca un día de programación. */
   toggleDay: (day: Weekday) => void;
-  submit: () => void;
+  /**
+   * Chequea lo tipeado y deja los mensajes puestos, sin mandar nada. `true` si está completo.
+   *
+   * Lo usa el paso intermedio de T-035: antes de ir a revisar el impacto hay que saber que la
+   * jornada es válida, porque revisar el impacto de un horario invertido no significa nada y los
+   * mensajes de campo no se ven desde el paso de confirmación.
+   */
+  validate: () => boolean;
+  /**
+   * Manda lo tipeado y devuelve la plantilla guardada, o `undefined` si no salió nada a la red o la
+   * escritura falló.
+   *
+   * Devuelve la plantilla —y no `void`— para que la propagación de T-035 pueda encadenarse: el lote
+   * de asignaciones solo se manda si la plantilla quedó guardada. Quien no la necesita ignora el
+   * valor.
+   */
+  submit: () => Promise<ShiftTemplate | undefined>;
 }
 
 export function useShiftTemplateForm({
@@ -83,6 +108,7 @@ export function useShiftTemplateForm({
   operatingRange,
   onSaved,
   initialValues,
+  template,
 }: UseShiftTemplateFormOptions): ShiftTemplateFormState {
   // Solo del primer render: el `Modal` no renderiza nada cerrado, así que cada apertura monta el
   // formulario de nuevo y vuelve a leer lo que le toca. Que los valores iniciales cambien en vivo no
@@ -92,7 +118,13 @@ export function useShiftTemplateForm({
   );
   const [clientErrors, setClientErrors] = useState<ShiftTemplateFormErrors>({});
 
-  const { state, submit: send } = useAsyncAction(createShiftTemplate);
+  // El cuerpo es el mismo en los dos casos (`ShiftTemplateUpdate` es un alias de
+  // `ShiftTemplateCreate`): lo único que cambia es el verbo y la ruta.
+  const { state, submit: send } = useAsyncAction(
+    template === undefined
+      ? createShiftTemplate
+      : (input: ShiftTemplateCreate) => updateShiftTemplate(template.id, input),
+  );
 
   const serverError = state.status === "error" ? state.error : null;
   const serverField =
@@ -131,17 +163,24 @@ export function useShiftTemplateForm({
     clearFieldError("weekdays");
   }
 
-  function submit() {
-    const found = validateShiftTemplateForm(values, { siblings });
-    setClientErrors(found);
-    // Nada sale a la red si falta algo: el 422 que volvería no diría más de lo que ya se sabe acá.
-    if (Object.keys(found).length > 0) return;
-
-    void send(buildShiftTemplateCreate(values)).then((saved) => {
-      // `undefined` es el envío que falló o se canceló: el error ya quedó en el estado de
-      // `useAsyncAction` y los valores se conservan para corregir sin volver a tipear todo.
-      if (saved !== undefined) onSaved(saved);
+  function validate(): boolean {
+    const found = validateShiftTemplateForm(values, {
+      siblings,
+      ...(template === undefined ? {} : { excludeId: template.id }),
     });
+    setClientErrors(found);
+    return Object.keys(found).length === 0;
+  }
+
+  async function submit(): Promise<ShiftTemplate | undefined> {
+    // Nada sale a la red si falta algo: el 422 que volvería no diría más de lo que ya se sabe acá.
+    if (!validate()) return undefined;
+
+    const saved = await send(buildShiftTemplateCreate(values));
+    // `undefined` es el envío que falló o se canceló: el error ya quedó en el estado de
+    // `useAsyncAction` y los valores se conservan para corregir sin volver a tipear todo.
+    if (saved !== undefined) onSaved(saved);
+    return saved;
   }
 
   return {
@@ -152,6 +191,7 @@ export function useShiftTemplateForm({
     isSubmitting: state.status === "submitting",
     setField,
     toggleDay,
+    validate,
     submit,
   };
 }

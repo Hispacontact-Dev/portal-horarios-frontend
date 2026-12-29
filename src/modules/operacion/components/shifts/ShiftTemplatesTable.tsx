@@ -40,6 +40,13 @@ interface ShiftTemplatesTableProps {
    * plantilla retirada es justo de donde conviene partir para rehacerla con otra jornada.
    */
   onDuplicate?: (template: ShiftTemplate) => void;
+  /**
+   * Pide editar una plantilla (T-035). Sin esto, la fila no ofrece la acción.
+   *
+   * Se ofrece también en las inactivas: una plantilla retirada se puede corregir sin reponerla,
+   * porque editarla no la vuelve a ofrecer para asignar.
+   */
+  onEdit?: (template: ShiftTemplate) => void;
 }
 
 const MUTED_CELL = "text-[12px] text-[var(--neutral-700)]";
@@ -91,10 +98,12 @@ export function ShiftTemplatesTable({
   rows,
   onToggleStatus,
   onDuplicate,
+  onEdit,
 }: ShiftTemplatesTableProps) {
   // Sin permiso de escritura la columna entera no existe, en vez de quedar vacía: una columna de
   // encabezado sin celdas debajo promete acciones que no hay (matriz de T-008).
-  const hasActions = onToggleStatus !== undefined || onDuplicate !== undefined;
+  const hasActions =
+    onToggleStatus !== undefined || onDuplicate !== undefined || onEdit !== undefined;
 
   return (
     <Table>
@@ -107,7 +116,7 @@ export function ShiftTemplatesTable({
           <Th>Días de programación</Th>
           <Th className="w-[90px] text-right">Agentes</Th>
           <Th>Disponibilidad</Th>
-          {hasActions && <Th className="w-[160px]">Acciones</Th>}
+          {hasActions && <Th className="w-[220px]">Acciones</Th>}
         </TheadRow>
       </thead>
       <tbody>
@@ -156,6 +165,17 @@ export function ShiftTemplatesTable({
                 {/* El nombre accesible lleva el turno: una columna de botones que dicen todos
                     "Desactivar" no se distingue con un lector de pantalla. */}
                 <div className="flex flex-wrap items-center gap-3">
+                  {onEdit !== undefined && (
+                    <button
+                      type="button"
+                      onClick={() => onEdit(template)}
+                      aria-label={`Editar ${template.name}`}
+                      className="text-[13px] font-medium text-[var(--accent-700)] hover:underline"
+                    >
+                      Editar
+                    </button>
+                  )}
+
                   {onDuplicate !== undefined && (
                     <button
                       type="button"

@@ -39,10 +39,10 @@ import {
  * Se puede consultar aunque todavía no haya ninguna campaña habilitada. Mismo criterio que el
  * catálogo de estados de programación.
  *
- * El alta es T-032 y entra por el botón de la cabecera; duplicar un turno (T-034) entra por la fila
- * y reusa ese mismo formulario, precargado. Lo que esta pantalla **no** hace, porque es de otra tarea
- * abierta: editar un turno con propagación controlada (T-035) y asignarlo (T-037, la masiva; la
- * individual vive en el maestro de agentes).
+ * El alta es T-032 y entra por el botón de la cabecera; duplicar (T-034) y editar (T-035) entran por
+ * la fila y reusan ese mismo formulario, precargado. Lo que esta pantalla **no** hace, porque es de
+ * otra tarea abierta: asignar el turno (T-037, la masiva; la individual vive en el maestro de
+ * agentes).
  */
 
 // El adjetivo en singular, que es como entra en el copy del vacío. Las etiquetas del control están
@@ -78,6 +78,8 @@ export function TurnosView() {
   // La plantilla que se está duplicando (T-034), o `null`. Es el mismo formulario del alta: lo que
   // cambia es con qué valores arranca.
   const [duplicating, setDuplicating] = useState<ShiftTemplate | null>(null);
+  // La plantilla que se está editando (T-035), o `null`. Mismo formulario otra vez, con otro envío.
+  const [editing, setEditing] = useState<ShiftTemplate | null>(null);
 
   // El líder consulta la biblioteca pero no la configura (matriz de T-008): sin permiso de escritura
   // la fila no ofrece acciones, igual que no hay endpoint que le conteste.
@@ -109,14 +111,37 @@ export function TurnosView() {
   // filtros, y no se arregla limpiándolos.
   const emptyLibrary = !isLoading && error === null && templates.length === 0;
 
-  function handleSaved(template: ShiftTemplate) {
-    // De qué venía el formulario, antes de cerrarlo: el aviso lo nombra, porque duplicar y dar de
-    // alta terminan los dos en un turno nuevo y quien duplicó quiere saber que la copia entró.
-    const sourceName = duplicating?.name ?? null;
+  // Los tres modos comparten modal: solo uno puede estar abierto a la vez, porque los tres se piden
+  // desde la misma pantalla y el que abre cierra lo anterior.
+  const isFormOpen = isCreateOpen || duplicating !== null || editing !== null;
+
+  function closeForm() {
+    // Cerrar una edición recarga la biblioteca, aunque se haya cerrado con Esc o con el fondo: la
+    // edición con propagación guarda el turno antes de terminar, así que un cierre a mitad de camino
+    // puede dejar la tabla mostrando un horario que el backend ya cambió. Una lectura de más es más
+    // barata que una fila que miente.
+    if (editing !== null) reload();
     setCreateOpen(false);
     setDuplicating(null);
-    // Vuelve a pedir la biblioteca, que es lo que hace que el turno nuevo aparezca sin recargar.
-    reload();
+    setEditing(null);
+  }
+
+  function handleSaved(template: ShiftTemplate) {
+    // De qué venía el formulario, antes de cerrarlo: el aviso lo nombra, porque los tres modos
+    // terminan en una plantilla guardada y lo que cambió en cada caso es distinto.
+    const sourceName = duplicating?.name ?? null;
+    const wasEditing = editing !== null;
+    closeForm();
+    // Vuelve a pedir la biblioteca, que es lo que hace que el cambio aparezca sin recargar la
+    // página. En la edición ya lo hizo `closeForm`, que recarga cierre como cierre.
+    if (!wasEditing) reload();
+
+    // La edición no toca `is_enabled` ni crea nada, así que no hay filtro que pueda esconder la fila
+    // ni copia que nombrar: lo único que hace falta decir es qué alcanzó el cambio.
+    if (wasEditing) {
+      toast.show(`${template.name} quedó actualizado en la biblioteca`);
+      return;
+    }
 
     // Nace activo, así que con el filtro en "Inactivas" la tabla no lo va a mostrar aunque se haya
     // creado bien. Se avisa en vez de dejar a alguien buscándolo. Mismo criterio que el alta de una
@@ -203,7 +228,11 @@ export function TurnosView() {
                 <ShiftTemplatesTable
                   rows={rows}
                   {...(canToggle
-                    ? { onToggleStatus: setTogglingStatus, onDuplicate: setDuplicating }
+                    ? {
+                        onToggleStatus: setTogglingStatus,
+                        onDuplicate: setDuplicating,
+                        onEdit: setEditing,
+                      }
                     : {})}
                 />
               </div>
@@ -214,23 +243,16 @@ export function TurnosView() {
 
       {/* El formulario se monta recién al abrirse —`Modal` no renderiza nada cerrado—, así que cada
           alta arranca vacía sin tener que limpiar nada a mano. */}
-      <Modal
-        isOpen={isCreateOpen || duplicating !== null}
-        onClose={() => {
-          setCreateOpen(false);
-          setDuplicating(null);
-        }}
-      >
-        {(isCreateOpen || duplicating !== null) && (
+      <Modal isOpen={isFormOpen} onClose={closeForm}>
+        {isFormOpen && (
           <ShiftTemplateForm
             siblings={templates}
             operatingRange={operatingRange}
+            campaignId={campaign?.id ?? null}
             onSaved={handleSaved}
-            onCancel={() => {
-              setCreateOpen(false);
-              setDuplicating(null);
-            }}
+            onCancel={closeForm}
             {...(duplicating === null ? {} : { source: duplicating })}
+            {...(editing === null ? {} : { template: editing })}
           />
         )}
       </Modal>

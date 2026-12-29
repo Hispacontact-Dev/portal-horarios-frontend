@@ -32,4 +32,5 @@ export { ShiftTemplatesFilters } from "./shifts/ShiftTemplatesFilters";
 export { ShiftTemplatesTable } from "./shifts/ShiftTemplatesTable";
 export { ShiftTemplateStatusConfirmation } from "./shifts/ShiftTemplateStatusConfirmation";
 export { ShiftTemplateForm } from "./shifts/ShiftTemplateForm";
+export { ShiftTemplatePropagationPreview } from "./shifts/ShiftTemplatePropagationPreview";
 export { ShiftAssignmentForm } from "./shifts/ShiftAssignmentForm";
