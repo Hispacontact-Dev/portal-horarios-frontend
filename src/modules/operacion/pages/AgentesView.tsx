@@ -9,6 +9,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Toast } from "@/components/ui/Toast";
 import { useToast } from "@/lib/hooks/useToast";
 
+import { AgentBulkTemplate } from "../components/agents/AgentBulkTemplate";
 import { AgentForm } from "../components/agents/AgentForm";
 import { AgentsFilters } from "../components/agents/AgentsFilters";
 import { AgentsPagination } from "../components/agents/AgentsPagination";
@@ -92,6 +93,9 @@ interface AgentsPanelProps {
   /** El alta está abierta. La decide la vista, que es donde vive el botón. */
   isCreateOpen: boolean;
   onCloseCreate: () => void;
+  /** La plantilla de carga masiva está abierta (T-018), por el mismo motivo que el alta. */
+  isTemplateOpen: boolean;
+  onCloseTemplate: () => void;
   /** Si quien mira puede escribir: de eso dependen el alta y la acción "Editar" de la fila. */
   canWrite: boolean;
 }
@@ -114,6 +118,8 @@ function AgentsPanel({
   filters,
   isCreateOpen,
   onCloseCreate,
+  isTemplateOpen,
+  onCloseTemplate,
   canWrite,
 }: AgentsPanelProps) {
   const { state, retry, refresh } = useAgents({
@@ -309,6 +315,20 @@ function AgentsPanel({
         )}
       </Modal>
 
+      {/* La plantilla vive en este panel y no en la vista porque necesita el catálogo de la campaña
+          que acá ya está cargado: las filas de ejemplo llevan sus actividades reales. */}
+      <Modal isOpen={isTemplateOpen} onClose={onCloseTemplate}>
+        <AgentBulkTemplate
+          campaign={campaign}
+          campaigns={campaigns}
+          activities={activities}
+          activitiesLoading={activitiesLoading}
+          activitiesError={activitiesError}
+          onReloadActivities={reloadActivities}
+          onClose={onCloseTemplate}
+        />
+      </Modal>
+
       {toast.message !== null && <Toast message={toast.message} />}
     </>
   );
@@ -320,6 +340,7 @@ export function AgentesView() {
   const filters = useAgentsFilters();
   const { canWrite } = useOpsPermissions();
   const [isCreateOpen, setCreateOpen] = useState(false);
+  const [isTemplateOpen, setTemplateOpen] = useState(false);
 
   const campaigns: readonly Campaign[] =
     campaignsState.status === "success" ? campaignsState.data : NO_CAMPAIGNS;
@@ -340,7 +361,14 @@ export function AgentesView() {
         section={section}
         action={
           canCreate ? (
-            <Button onClick={() => setCreateOpen(true)}>Nuevo agente</Button>
+            // Las dos son de quien administra el maestro, así que comparten el permiso. La plantilla
+            // va en secundario: el alta de a uno es lo que se hace todos los días.
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Button variant="secondary" onClick={() => setTemplateOpen(true)}>
+                Carga masiva
+              </Button>
+              <Button onClick={() => setCreateOpen(true)}>Nuevo agente</Button>
+            </div>
           ) : undefined
         }
       />
@@ -370,6 +398,8 @@ export function AgentesView() {
           filters={filters}
           isCreateOpen={isCreateOpen}
           onCloseCreate={() => setCreateOpen(false)}
+          isTemplateOpen={isTemplateOpen}
+          onCloseTemplate={() => setTemplateOpen(false)}
           canWrite={canWrite("agentes")}
         />
       )}
