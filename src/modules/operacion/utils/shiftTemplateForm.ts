@@ -187,8 +187,14 @@ export function buildShiftTemplateCreate(values: ShiftTemplateFormValues): Shift
   };
 }
 
-/** Si el día está marcado. */
-export function hasWeekday(values: ShiftTemplateFormValues, day: Weekday): boolean {
+/**
+ * Si el día está marcado.
+ *
+ * Pide sólo `weekdays` y no los valores enteros para que la asignación de turnos
+ * (`shiftAssignmentForm.ts`) use estas dos funciones sin copiarlas: sus valores llevan los mismos
+ * días con otros campos alrededor.
+ */
+export function hasWeekday(values: Pick<ShiftTemplateFormValues, "weekdays">, day: Weekday): boolean {
   return values.weekdays.includes(day);
 }
 
@@ -199,7 +205,7 @@ export function hasWeekday(values: ShiftTemplateFormValues, day: Weekday): boole
  * inmutables: el hook reemplaza el campo entero.
  */
 export function toggleWeekday(
-  values: ShiftTemplateFormValues,
+  values: Pick<ShiftTemplateFormValues, "weekdays">,
   day: Weekday,
 ): readonly Weekday[] {
   const next = hasWeekday(values, day)

@@ -22,9 +22,10 @@ import type { AgentSort, AgentSortColumn, SortDirection } from "../../utils/agen
  * actividad se ve igual en las tres pantallas.
  *
  * Las acciones de la fila son "Ver", que abre el detalle con lo que la lista ya trajo, y —solo para
- * quien tiene permiso de escritura— "Editar" (T-016) y el interruptor de estado (T-017). El
- * interruptor **no cambia nada por sí solo**: avisa hacia arriba y la confirmación es de la vista,
- * porque inactivar a alguien se nota en la programación y no en esta tabla.
+ * quien tiene permiso de escritura— "Editar" (T-016), "Asignar turno" (T-036) y el interruptor de
+ * estado (T-017). Ninguna de las tres **cambia nada por sí sola**: avisan hacia arriba y el modal es
+ * de la vista, porque inactivar a alguien o asignarle una jornada se nota en la programación y no en
+ * esta tabla.
  */
 interface AgentsTableProps {
   /** La página visible, ya ordenada. */
@@ -41,6 +42,14 @@ interface AgentsTableProps {
   onEdit?: (agent: Agent) => void;
   /** Pide activar o inactivar un agente (T-017). Sin esto, la fila no muestra el interruptor. */
   onToggleStatus?: (agent: Agent) => void;
+  /**
+   * Abre la asignación de turno de un agente (T-036). Sin esto, la fila no ofrece la acción.
+   *
+   * Solo aparece en las filas de los agentes **activos**: `POST /asignaciones-turno` saltea al
+   * inactivo con su motivo (`_resolve_active_agent` en el backend), así que ofrecerlo ahí sería
+   * ofrecer un envío que ya se sabe que no va a asignar nada.
+   */
+  onAssignShift?: (agent: Agent) => void;
 }
 
 // Cuántos chips entran en la celda antes de resumir el resto. Tres porque la fila tiene que seguir
@@ -131,6 +140,8 @@ interface AgentRowProps {
   onEdit: ((agent: Agent) => void) | undefined;
   /** Pide cambiarle el estado, o `undefined` para quien solo consulta. */
   onToggleStatus: ((agent: Agent) => void) | undefined;
+  /** Abre la asignación de turno, o `undefined` para quien solo consulta. */
+  onAssignShift: ((agent: Agent) => void) | undefined;
 }
 
 function AgentRow({
@@ -140,6 +151,7 @@ function AgentRow({
   activitiesLoading,
   onEdit,
   onToggleStatus,
+  onAssignShift,
   isExpanded,
   onToggleDetail,
 }: AgentRowProps) {
@@ -206,7 +218,7 @@ function AgentRow({
               lector de pantalla los anuncia todos igual y no se sabe cuál se está pulsando. El
               rótulo visible va primero dentro del `aria-label` para que el control siga
               respondiendo a "Ver" por voz. */}
-          <div className="flex items-center justify-end gap-3">
+          <div className="flex flex-wrap items-center justify-end gap-3">
             <button
               type="button"
               onClick={onToggleDetail}
@@ -229,6 +241,20 @@ function AgentRow({
                 className="text-[13px] font-medium text-[var(--accent-700)] hover:underline"
               >
                 Editar
+              </button>
+            )}
+
+            {/* Solo para quien edita y solo en los agentes activos: al inactivo el lote lo saltea
+                entero, así que la acción no tendría nada que asignar (ver `onAssignShift`). El
+                rótulo visible abre el nombre accesible por lo mismo que "Ver" y "Editar". */}
+            {onAssignShift !== undefined && agent.status === "active" && (
+              <button
+                type="button"
+                onClick={() => onAssignShift(agent)}
+                aria-label={`Asignar turno a ${agent.full_name}`}
+                className="text-[13px] font-medium text-[var(--accent-700)] hover:underline"
+              >
+                Asignar turno
               </button>
             )}
 
@@ -309,6 +335,7 @@ export function AgentsTable({
   activitiesLoading,
   onEdit,
   onToggleStatus,
+  onAssignShift,
 }: AgentsTableProps) {
   // Un detalle abierto por vez: dos filas expandidas en una tabla de siete columnas dejan de
   // poderse comparar, que es para lo que se abre el detalle.
@@ -344,7 +371,7 @@ export function AgentsTable({
             className="w-[110px]"
           />
           <SortableTh column="user_id" label="Usuario" sort={sort} onToggle={onToggleSort} />
-          <Th className="w-[180px] text-right">Acciones</Th>
+          <Th className="w-[280px] text-right">Acciones</Th>
         </TheadRow>
       </thead>
       <tbody>
@@ -359,6 +386,7 @@ export function AgentsTable({
             onToggleDetail={() => setExpandedId((current) => (current === agent.id ? null : agent.id))}
             onEdit={onEdit}
             onToggleStatus={onToggleStatus}
+            onAssignShift={onAssignShift}
           />
         ))}
       </tbody>

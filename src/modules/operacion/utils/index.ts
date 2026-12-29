@@ -200,3 +200,22 @@ export type {
   ShiftTemplateFormValues,
   ValidateShiftTemplateOptions,
 } from "./shiftTemplateForm";
+export {
+  EMPTY_SHIFT_ASSIGNMENT_FORM_VALUES,
+  applyShiftTemplate,
+  assignmentOperatingRangeWarning,
+  assignmentWeeklyHours,
+  buildShiftAssignmentInput,
+  contractedHoursNotice,
+  formatHours,
+  formatWeekdayList,
+  shiftAssignmentOutcome,
+  validateShiftAssignmentForm,
+  weekEndOf,
+} from "./shiftAssignmentForm";
+export type {
+  ShiftAssignmentFormErrors,
+  ShiftAssignmentFormField,
+  ShiftAssignmentFormValues,
+  ShiftAssignmentOutcome,
+} from "./shiftAssignmentForm";

@@ -17,6 +17,7 @@ import { AgentsTable } from "../components/agents/AgentsTable";
 import { AgentStatusConfirmation } from "../components/agents/AgentStatusConfirmation";
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
+import { ShiftAssignmentForm } from "../components/shifts/ShiftAssignmentForm";
 import { useAgents } from "../hooks/useAgents";
 import { useAgentsFilters, type AgentsFiltersState } from "../hooks/useAgentsFilters";
 import { useAgentsTable } from "../hooks/useAgentsTable";
@@ -27,10 +28,12 @@ import type { Agent } from "../types/agent";
 import type { Campaign } from "../types/campaign";
 import { filterAgents, type AgentStatusFilter } from "../utils/agentsFilters";
 import { opsSectionByKey } from "../utils/sections";
+import type { OperatingRange } from "../utils/shiftTemplateForm";
 
 /**
  * El maestro de agentes de una campaña: consultar, filtrar, buscar, ordenar y paginar (T-013 y
- * T-014), dar de alta (T-015), editar (T-016) y activar o inactivar (T-017).
+ * T-014), dar de alta (T-015), editar (T-016), activar o inactivar (T-017) y asignarle un turno
+ * (T-036).
  *
  * El alta y la edición comparten el mismo modal y el mismo formulario: lo que cambia es si arranca
  * vacío o precargado con el agente de la fila. El cambio de estado va en su propio modal porque no
@@ -97,6 +100,15 @@ interface AgentsPanelProps {
   onCloseTemplate: () => void;
   /** Si quien mira puede escribir: de eso dependen el alta y la acción "Editar" de la fila. */
   canWrite: boolean;
+  /**
+   * Si puede asignar turnos (T-036), que es un permiso aparte del maestro.
+   *
+   * Lo que la asignación escribe son turnos, no agentes: el agente no cambia —el turno se guarda
+   * por agente y día— y quien contesta es `require_ops_write` de `/asignaciones-turno`. Por eso
+   * cuelga de la sub-pestaña "turnos" de la matriz de T-008 y no de "agentes", aunque hoy ningún
+   * rol tenga una sin la otra.
+   */
+  canAssignShift: boolean;
 }
 
 /**
@@ -120,6 +132,7 @@ function AgentsPanel({
   isTemplateOpen,
   onCloseTemplate,
   canWrite,
+  canAssignShift,
 }: AgentsPanelProps) {
   const { state, retry, refresh } = useAgents({
     campaignId: campaign.id,
@@ -131,6 +144,8 @@ function AgentsPanel({
   const [editing, setEditing] = useState<Agent | null>(null);
   // El agente cuyo cambio de estado está esperando confirmación, o `null` si no hay ninguno.
   const [togglingStatus, setTogglingStatus] = useState<Agent | null>(null);
+  // El agente al que se le está asignando un turno (T-036), o `null` si no hay ninguno.
+  const [assigningShift, setAssigningShift] = useState<Agent | null>(null);
   // Hay un lote de carga masiva viajando. Vive acá y no en el panel porque lo que sostiene es el
   // cierre del modal, que es de esta vista (T-020).
   const [isBulkSending, setBulkSending] = useState(false);
@@ -148,6 +163,18 @@ function AgentsPanel({
   const visible = useMemo(
     () => filterAgents(agents, filters.clientFilters),
     [agents, filters.clientFilters],
+  );
+
+  // El horario operativo de la campaña, para el aviso del panel de asignación. Acá la campaña está
+  // siempre resuelta —este componente solo se monta con una—, así que no hay un caso `null` que
+  // custodiar, al revés que en la biblioteca de turnos.
+  const operatingRange = useMemo<OperatingRange>(
+    () => ({
+      campaignName: campaign.name,
+      operatingStart: campaign.operating_start,
+      operatingEnd: campaign.operating_end,
+    }),
+    [campaign],
   );
 
   // Los cuatro filtros viajan como clave de reinicio: cambiar cualquiera cambia la lista, y la
@@ -169,6 +196,20 @@ function AgentsPanel({
   function closeForm() {
     setEditing(null);
     onCloseCreate();
+  }
+
+  /**
+   * Después de que el lote dejó el turno asignado (T-036).
+   *
+   * **No cierra el panel ni refresca la lista.** El resultado —qué día entró y cuál se saltó con su
+   * motivo— se lee en el panel, y cerrarlo se llevaría puesto lo único que dice qué pasó. El maestro
+   * tampoco cambió: el turno se guarda por agente y día, no como un campo del agente, así que
+   * `GET /agentes` devolvería exactamente lo mismo.
+   */
+  function handleShiftAssigned(agent: Agent) {
+    // El copy no dice "la semana entera": el lote puede haber dejado días afuera —un descanso le gana
+    // al turno— y el que sabe cuáles es el panel, que sigue abierto con el detalle.
+    toast.show(`Se guardó la asignación de ${agent.full_name}`);
   }
 
   function handleStatusToggled(agent: Agent) {
@@ -290,6 +331,7 @@ function AgentsPanel({
                 activitiesLoading={activitiesLoading}
                 onEdit={canWrite ? setEditing : undefined}
                 onToggleStatus={canWrite ? setTogglingStatus : undefined}
+                onAssignShift={canAssignShift ? setAssigningShift : undefined}
               />
             </div>
 
@@ -328,6 +370,21 @@ function AgentsPanel({
             agent={togglingStatus}
             onToggled={handleStatusToggled}
             onCancel={() => setTogglingStatus(null)}
+          />
+        )}
+      </Modal>
+
+      {/* Modal propio, igual que el cambio de estado: la asignación se pide desde la fila y no
+          arrastra nada de la edición. Se monta recién al abrirse, así que cada agente arranca con el
+          panel vacío y sin el resultado del anterior. */}
+      <Modal isOpen={assigningShift !== null} onClose={() => setAssigningShift(null)}>
+        {assigningShift !== null && (
+          <ShiftAssignmentForm
+            agent={assigningShift}
+            campaignName={campaign.name}
+            operatingRange={operatingRange}
+            onAssigned={() => handleShiftAssigned(assigningShift)}
+            onClose={() => setAssigningShift(null)}
           />
         )}
       </Modal>
@@ -415,6 +472,7 @@ export function AgentesView() {
           isTemplateOpen={isTemplateOpen}
           onCloseTemplate={() => setTemplateOpen(false)}
           canWrite={canWrite("agentes")}
+          canAssignShift={canWrite("turnos")}
         />
       )}
     </div>
