@@ -5,3 +5,4 @@ export { ActividadesView } from "./ActividadesView";
 export { CampanasView } from "./CampanasView";
 export { ProgramacionView } from "./ProgramacionView";
 export { MiHorarioView } from "./MiHorarioView";
+export { TurnosView } from "./TurnosView";

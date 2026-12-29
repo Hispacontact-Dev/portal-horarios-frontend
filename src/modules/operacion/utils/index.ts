@@ -165,3 +165,20 @@ export type {
   CloneOmissionReason,
   ClonePlan,
 } from "./activityClone";
+export {
+  DEFAULT_SHIFT_TEMPLATE_STATUS_FILTER,
+  SHIFT_TEMPLATE_STATUS_FILTERS,
+  SHIFT_TEMPLATE_STATUS_FILTER_LABELS,
+  filterShiftTemplates,
+  formatShiftDuration,
+  formatShiftWeekdayInitials,
+  isShiftTemplateStatusFilter,
+  matchesShiftTemplateSearch,
+  shiftTemplateDurationMinutes,
+  shiftWeekdaysInOrder,
+  sortShiftTemplatesByName,
+} from "./shiftTemplatesFilters";
+export type {
+  ShiftTemplateClientFilters,
+  ShiftTemplateStatusFilter,
+} from "./shiftTemplatesFilters";
