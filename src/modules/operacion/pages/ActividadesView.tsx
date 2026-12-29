@@ -9,17 +9,22 @@ import { Modal } from "@/components/ui/Modal";
 import { Toast } from "@/components/ui/Toast";
 import { useToast } from "@/lib/hooks/useToast";
 
+import { AbsenceStatusConfirmation } from "../components/absenceStatuses/AbsenceStatusConfirmation";
+import { AbsenceStatusForm } from "../components/absenceStatuses/AbsenceStatusForm";
+import { AbsenceStatusesTable } from "../components/absenceStatuses/AbsenceStatusesTable";
 import { ActivitiesFilters } from "../components/activities/ActivitiesFilters";
 import { ActivitiesTable } from "../components/activities/ActivitiesTable";
 import { ActivityForm } from "../components/activities/ActivityForm";
 import { ActivityStatusConfirmation } from "../components/activities/ActivityStatusConfirmation";
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
+import { useAbsenceStatuses } from "../hooks/useAbsenceStatuses";
 import { useActivitiesFilters, type ActivitiesFiltersState } from "../hooks/useActivitiesFilters";
 import { useAgents } from "../hooks/useAgents";
 import { useCampaignActivities } from "../hooks/useCampaignActivities";
 import { useOpsPermissions } from "../hooks/useOpsPermissions";
 import { useOpsCampaign } from "../store/OpsCampaignProvider";
+import type { AbsenceStatus } from "../types/absenceStatus";
 import type { Activity } from "../types/activity";
 import type { Agent } from "../types/agent";
 import type { Campaign } from "../types/campaign";
@@ -245,6 +250,124 @@ function ActivitiesPanel({
   );
 }
 
+/**
+ * El catálogo de estados de programación no operativos (T-027).
+ *
+ * **No recibe campaña y se monta fuera de la rama que la exige**, a diferencia de
+ * `ActivitiesPanel`: `GET /estados-programacion` no toma campaña y el índice único del backend no
+ * tiene campo de alcance, así que este catálogo es del módulo entero. Sin campaña activa las
+ * actividades no se pueden consultar, pero los estados sí.
+ *
+ * Vive en esta pantalla porque BL-03 es "Actividades, estados y franjas por campaña": son el mismo
+ * maestro visto desde dos lados, y el estado de ausencia sale en la misma paleta de la grilla que la
+ * actividad. Por eso también reusa el permiso de `actividades`: no hay sub-pestaña propia de la que
+ * colgar una fila nueva de la matriz de T-008.
+ *
+ * El botón de alta va en la cabecera de este panel y no en la de la página, que ya tiene el de
+ * actividades: dos botones de "nuevo" en el mismo encabezado no dirían de qué es cada uno.
+ */
+function AbsenceStatusesPanel({ canWrite }: { canWrite: boolean }) {
+  const { statuses, isLoading, error, reload } = useAbsenceStatuses();
+  const toast = useToast();
+  // El estado que se está editando, o `null` cuando el modal está dando de alta. Es el mismo
+  // formulario: lo que cambia es si arranca precargado.
+  const [editing, setEditing] = useState<AbsenceStatus | null>(null);
+  const [isCreateOpen, setCreateOpen] = useState(false);
+  // El estado cuyo cambio de disponibilidad espera confirmación, o `null` si no hay ninguno.
+  const [togglingStatus, setTogglingStatus] = useState<AbsenceStatus | null>(null);
+
+  // No se ordena en cliente: `GET /estados-programacion` ya los devuelve por nombre
+  // (`models/ops_catalog.py:83`). No hay filtros tampoco: el catálogo son los siete que siembra el
+  // backend más los que se agreguen, y una tabla de ese tamaño se lee entera.
+  const isEmpty = !isLoading && error === null && statuses.length === 0;
+
+  function closeForm() {
+    setCreateOpen(false);
+    setEditing(null);
+  }
+
+  function handleSaved(status: AbsenceStatus) {
+    const wasEditing = editing !== null;
+    closeForm();
+    // Vuelve a pedir el catálogo, que es lo que hace que el cambio aparezca sin recargar la página.
+    reload();
+    toast.show(
+      wasEditing
+        ? `Se guardaron los cambios de ${status.name}`
+        : `${status.name} se agregó al catálogo de estados`,
+    );
+  }
+
+  function handleToggled(status: AbsenceStatus) {
+    setTogglingStatus(null);
+    reload();
+    toast.show(
+      status.is_enabled
+        ? `${status.name} vuelve a ofrecerse al programar`
+        : `${status.name} ya no se ofrece al programar`,
+    );
+  }
+
+  return (
+    <>
+      <section className="panel anim-up px-[22px] py-5" style={{ animationDelay: ".2s" }}>
+        <header className="mb-3 flex flex-wrap items-start justify-between gap-2.5">
+          <div>
+            <h2 className="font-heading text-[15px] font-semibold uppercase tracking-[.04em]">
+              Estados de programación
+            </h2>
+            {/* El ítem 3 del desglose de T-027, dicho una vez para todas las filas: es constante, no
+                una propiedad que cada estado pueda tener distinta. */}
+            <p className="text-[12px] text-[var(--neutral-700)]">
+              Break, almuerzo, descanso semanal, vacaciones, incapacidad, permisos y cualquier otro
+              ausentismo. Valen para todas las campañas y ninguno suma nunca en la cobertura.
+            </p>
+          </div>
+          {canWrite && <Button onClick={() => setCreateOpen(true)}>Nuevo estado</Button>}
+        </header>
+
+        {isLoading && <OpsSkeleton rows={4} label="Cargando estados de programación…" />}
+
+        {error !== null && <ErrorState message={error.message} onRetry={reload} />}
+
+        {isEmpty && (
+          <EmptyState message="Todavía no hay estados de programación configurados." />
+        )}
+
+        {!isLoading && error === null && statuses.length > 0 && (
+          <AbsenceStatusesTable
+            rows={statuses}
+            {...(canWrite ? { onEdit: setEditing, onToggleStatus: setTogglingStatus } : {})}
+          />
+        )}
+      </section>
+
+      {/* Mismo recurso que en actividades: `Modal` no renderiza nada cerrado, así que cada alta
+          arranca vacía y cada edición precargada, sin limpiar nada a mano. */}
+      <Modal isOpen={isCreateOpen || editing !== null} onClose={closeForm}>
+        <AbsenceStatusForm
+          siblings={statuses}
+          {...(editing === null ? {} : { status: editing })}
+          onSaved={handleSaved}
+          onCancel={closeForm}
+        />
+      </Modal>
+
+      <Modal isOpen={togglingStatus !== null} onClose={() => setTogglingStatus(null)}>
+        {togglingStatus !== null && (
+          <AbsenceStatusConfirmation
+            status={togglingStatus}
+            onToggled={handleToggled}
+            onCancel={() => setTogglingStatus(null)}
+          />
+        )}
+      </Modal>
+
+      {toast.message !== null && <Toast message={toast.message} />}
+    </>
+  );
+}
+
 export function ActividadesView() {
   const section = opsSectionByKey("actividades");
   const { state: campaignsState, campaign } = useOpsCampaign();
@@ -290,6 +413,10 @@ export function ActividadesView() {
           canWrite={canWrite("actividades")}
         />
       )}
+
+      {/* Fuera de la rama de la campaña a propósito: el catálogo de estados es global y se puede
+          consultar aunque todavía no haya ninguna campaña habilitada. */}
+      <AbsenceStatusesPanel canWrite={canWrite("actividades")} />
     </div>
   );
 }
