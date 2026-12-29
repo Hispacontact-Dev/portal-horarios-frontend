@@ -83,7 +83,7 @@ export function activityColorForPicker(color: string): string {
  * para decidir si un nombre está tomado —bloquearía "Campaña" por existir "Campana", un alta que el
  * backend aceptaría—. Mismo criterio que `comparableName` en `mocks/store.ts`.
  */
-function sameActivityName(a: string, b: string): boolean {
+export function sameActivityName(a: string, b: string): boolean {
   return a.trim().toLocaleLowerCase("es") === b.trim().toLocaleLowerCase("es");
 }
 

@@ -19,7 +19,13 @@ import {
   listAbsenceStatuses,
   updateAbsenceStatus,
 } from "../api/absenceStatuses";
-import { createActivity, listActivities, updateActivity } from "../api/activities";
+import {
+  bulkCreateActivities,
+  createActivity,
+  getActivityTemplate,
+  listActivities,
+  updateActivity,
+} from "../api/activities";
 import {
   bulkCreateAgents,
   createAgent,
@@ -384,6 +390,43 @@ const CHECKS_BY_SECTION: Record<ProbeableSectionKey, OpsMockCheck[]> = {
     {
       label: "GET /campanas/{id}/actividades",
       run: async (signal) => records(await listActivities((await firstCampaign(signal)).id, signal)),
+    },
+    {
+      label: "GET /plantilla-actividades",
+      run: async (signal) => {
+        const template = await getActivityTemplate(signal);
+        if (template.length === 0) throw new Error("La plantilla inicial llegó vacía");
+        // Numerada de corrido desde 0: es lo que la vista previa usa para mostrar el orden en que se
+        // van a crear, así que un hueco acá se vería como un orden que no es.
+        const expected = template.map((_, index) => index).join(",");
+        const actual = template.map((row) => row.sort_order).join(",");
+        if (actual !== expected) {
+          throw new Error(`La plantilla no viene numerada de corrido: ${actual}`);
+        }
+        return `${template.length} filas · ${template.map((row) => row.name).join(", ")}`;
+      },
+    },
+    {
+      label: "POST /campanas/{id}/actividades/carga-masiva",
+      run: async (signal) => {
+        const campaign = await firstCampaign(signal);
+
+        const result = await bulkCreateActivities(campaign.id, [
+          { row_number: 1, name: "Carga masiva actividad", color: "#0ea5e9", counts_for_coverage: true },
+          // Esta tiene que caer por nombre repetido: la dejó el alta individual de más arriba. El
+          // lote no es todo o nada, así que la de arriba entra igual.
+          { row_number: 2, name: PROBE_NAME, color: "#ef4444", counts_for_coverage: true },
+        ]);
+
+        if (result.created.length !== 1 || result.skipped.length !== 1) {
+          throw new Error(
+            `Se esperaban 1 creada y 1 saltada; llegaron ${result.created.length} y ${result.skipped.length}`,
+          );
+        }
+        const skipped = result.skipped[0];
+        // El `sort_order` lo pone el servicio, a continuación del catálogo: la fila no lo manda.
+        return `${result.created[0].name} en ${result.created[0].sort_order} · fila ${skipped.row_number} saltada: ${skipped.reason}`;
+      },
     },
     {
       label: "GET /estados-programacion",

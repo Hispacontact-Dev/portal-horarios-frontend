@@ -14,6 +14,7 @@ import { AbsenceStatusForm } from "../components/absenceStatuses/AbsenceStatusFo
 import { AbsenceStatusesTable } from "../components/absenceStatuses/AbsenceStatusesTable";
 import { ActivitiesFilters } from "../components/activities/ActivitiesFilters";
 import { ActivitiesTable } from "../components/activities/ActivitiesTable";
+import { ActivityCloneDialog } from "../components/activities/ActivityCloneDialog";
 import { ActivityForm } from "../components/activities/ActivityForm";
 import { ActivityStatusConfirmation } from "../components/activities/ActivityStatusConfirmation";
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
@@ -22,6 +23,7 @@ import { useAbsenceStatuses } from "../hooks/useAbsenceStatuses";
 import { useActivitiesFilters, type ActivitiesFiltersState } from "../hooks/useActivitiesFilters";
 import { useAgents } from "../hooks/useAgents";
 import { useActivityReorder } from "../hooks/useActivityReorder";
+import type { ActivityCloneOutcome } from "../hooks/useActivityClone";
 import { useCampaignActivities } from "../hooks/useCampaignActivities";
 import { useOpsPermissions } from "../hooks/useOpsPermissions";
 import { useOpsCampaign } from "../store/OpsCampaignProvider";
@@ -74,6 +76,8 @@ function buildFilteredEmptyMessage(filters: ActivitiesFiltersState["filters"]): 
 
 interface ActivitiesPanelProps {
   campaign: Campaign;
+  /** Las campañas del módulo: de ellas sale el origen al copiar un catálogo (T-030). */
+  campaigns: readonly Campaign[];
   filters: ActivitiesFiltersState;
   /** El alta está abierta. La decide la vista, que es donde vive el botón. */
   isCreateOpen: boolean;
@@ -95,18 +99,23 @@ interface ActivitiesPanelProps {
  */
 function ActivitiesPanel({
   campaign,
+  campaigns,
   filters,
   isCreateOpen,
   onCloseCreate,
   canWrite,
 }: ActivitiesPanelProps) {
   const { activities, isLoading, error, reload } = useCampaignActivities(campaign.id);
+  // Solo para después de copiar franjas: la jornada vive en el contexto de campañas, no acá.
+  const { refresh: refreshCampaigns } = useOpsCampaign();
   const toast = useToast();
   // La actividad que se está editando, o `null` cuando el modal está dando de alta. Es el mismo
   // formulario: lo que cambia es si arranca precargado.
   const [editing, setEditing] = useState<Activity | null>(null);
   // La actividad cuyo cambio de estado espera confirmación, o `null` si no hay ninguna.
   const [togglingStatus, setTogglingStatus] = useState<Activity | null>(null);
+  // Si está abierto el diálogo de copiar un catálogo entero (T-030).
+  const [isCloneOpen, setCloneOpen] = useState(false);
 
   // El conteo no está en el contrato: sale de cruzar el maestro de la campaña con
   // `allowed_activity_ids`. Se piden los **activos**, que son con los que se programa y el mismo
@@ -166,6 +175,28 @@ function ActivitiesPanel({
     );
   }
 
+  // Se llama cuando la copia **termina**, no cuando se cierra el diálogo: lo creado ya está, y atarlo
+  // al botón de salida lo perdería cada vez que alguien cierre con Escape o con un clic en el fondo.
+  // El diálogo queda abierto mostrando el resultado; lo que esto hace es que la tabla de atrás ya
+  // esté al día cuando se cierre.
+  function handleApplied(outcome: ActivityCloneOutcome) {
+    // Igual que el alta: el catálogo nuevo lo leen también la paleta, la leyenda y la cobertura, que
+    // comparten la caché de `OpsDataProvider`.
+    reload();
+
+    // La jornada de la campaña cambió en el servidor, así que la copia cacheada quedó vieja: la
+    // programación y la cobertura se arman con ella. Mismo criterio que `useCampaignSlotsForm`.
+    if (outcome.slotsCopied) refreshCampaigns();
+
+    toast.show(
+      outcome.created.length === 0
+        ? "No se agregó ninguna actividad al catálogo"
+        : outcome.created.length === 1
+          ? "Se agregó 1 actividad al catálogo"
+          : `Se agregaron ${outcome.created.length} actividades al catálogo`,
+    );
+  }
+
   function handleToggled(activity: Activity) {
     setTogglingStatus(null);
     reload();
@@ -190,15 +221,24 @@ function ActivitiesPanel({
       </section>
 
       <section className="panel anim-up px-[22px] py-5" style={{ animationDelay: ".15s" }}>
-        <header className="mb-3">
-          <h2 className="font-heading text-[15px] font-semibold uppercase tracking-[.04em]">
-            Actividades de {campaign.name}
-          </h2>
-          <p className="text-[12px] text-[var(--neutral-700)]">
-            Las actividades se configuran por campaña. La muestra de color es la que después se ve en
-            la grilla de programación, y el orden de esta tabla es el que usa la leyenda de la
-            grilla.
-          </p>
+        <header className="mb-3 flex items-start justify-between gap-3">
+          <div>
+            <h2 className="font-heading text-[15px] font-semibold uppercase tracking-[.04em]">
+              Actividades de {campaign.name}
+            </h2>
+            <p className="text-[12px] text-[var(--neutral-700)]">
+              Las actividades se configuran por campaña. La muestra de color es la que después se ve
+              en la grilla de programación, y el orden de esta tabla es el que usa la leyenda de la
+              grilla.
+            </p>
+          </div>
+          {/* Sirve con el catálogo vacío y con uno a medio cargar: lo que ya está no se pisa, se
+              omite por nombre y la vista previa lo dice antes de escribir. */}
+          {canWrite && (
+            <Button variant="secondary" onClick={() => setCloneOpen(true)}>
+              Copiar catálogo
+            </Button>
+          )}
         </header>
 
         {isLoading && <OpsSkeleton rows={6} label="Cargando actividades…" />}
@@ -206,7 +246,14 @@ function ActivitiesPanel({
         {error !== null && <ErrorState message={error.message} onRetry={reload} />}
 
         {emptyCatalog && (
-          <EmptyState message="Esta campaña todavía no tiene actividades configuradas." />
+          <div className="flex flex-col items-center gap-3">
+            <EmptyState message="Esta campaña todavía no tiene actividades configuradas." />
+            {/* El objetivo de T-030 es que una campaña vacía quede operativa en un clic, y este es
+                el clic: el vacío es donde se descubre que falta el catálogo. */}
+            {canWrite && (
+              <Button onClick={() => setCloneOpen(true)}>Copiar desde otra campaña o plantilla</Button>
+            )}
+          </div>
         )}
 
         {!isLoading && error === null && activities.length > 0 && (
@@ -299,6 +346,20 @@ function ActivitiesPanel({
             }
             onToggled={handleToggled}
             onCancel={() => setTogglingStatus(null)}
+          />
+        )}
+      </Modal>
+
+      {/* Modal propio: copiar un catálogo entero no es un alta ni una edición de fila, y arrastra su
+          propia lectura del origen. */}
+      <Modal isOpen={isCloneOpen} onClose={() => setCloneOpen(false)}>
+        {isCloneOpen && (
+          <ActivityCloneDialog
+            campaign={campaign}
+            activities={activities}
+            campaigns={campaigns}
+            onApplied={handleApplied}
+            onClose={() => setCloneOpen(false)}
           />
         )}
       </Modal>
@@ -428,7 +489,7 @@ function AbsenceStatusesPanel({ canWrite }: { canWrite: boolean }) {
 
 export function ActividadesView() {
   const section = opsSectionByKey("actividades");
-  const { state: campaignsState, campaign } = useOpsCampaign();
+  const { state: campaignsState, campaign, campaigns } = useOpsCampaign();
   const filters = useActivitiesFilters();
   const { canWrite } = useOpsPermissions();
   const [isCreateOpen, setCreateOpen] = useState(false);
@@ -465,6 +526,7 @@ export function ActividadesView() {
       ) : (
         <ActivitiesPanel
           campaign={campaign}
+          campaigns={campaigns}
           filters={filters}
           isCreateOpen={isCreateOpen}
           onCloseCreate={() => setCreateOpen(false)}
