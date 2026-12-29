@@ -7,7 +7,13 @@ import type { ClassifiedError } from "@/lib/api/errors";
 import type { Activity } from "../types/activity";
 import type { Agent } from "../types/agent";
 import type { Campaign } from "../types/campaign";
-import { readAgentBulkFile, type AgentBulkFileReport } from "../utils/agentBulkRead";
+import {
+  readAgentBulkFile,
+  type AgentBulkCells,
+  type AgentBulkEdits,
+  type AgentBulkFileReport,
+  type AgentTemplateColumn,
+} from "../utils/agentBulkRead";
 import { useAgents } from "./useAgents";
 
 /**
@@ -45,11 +51,22 @@ export interface AgentBulkFileState {
   readError: string | null;
   /** El informe, o `null` mientras no haya archivo o el catálogo no esté completo. */
   report: AgentBulkFileReport | null;
+  /** Lo corregido en la vista previa, para poder marcar esas celdas. */
+  edits: AgentBulkEdits;
+  /** Corrige una celda de la vista previa; la fila se revalida sola. */
+  editCell: (lineNumber: number, column: AgentTemplateColumn, value: string) => void;
   /** Falta catálogo para validar: la lectura espera en vez de dar un diagnóstico falso. */
   isWaitingForContext: boolean;
   /** La lectura de los agentes existentes falló; sin ella no se pueden mirar los duplicados. */
   agentsError: ClassifiedError | null;
   retryAgents: () => void;
+  /**
+   * Vuelve a pedir los agentes existentes.
+   *
+   * Es lo que hay que hacer después de cargar un lote: los que acaban de entrar ya ocupan su nombre,
+   * y con la lista vieja un segundo archivo con las mismas filas se vería como válido.
+   */
+  refreshAgents: () => void;
   selectFile: (file: File) => void;
   clear: () => void;
 }
@@ -68,9 +85,13 @@ export function useAgentBulkFile({
   const [text, setText] = useState<string | null>(null);
   const [isReading, setIsReading] = useState(false);
   const [readError, setReadError] = useState<string | null>(null);
+  // Las correcciones de la vista previa, por línea. No se escriben encima del texto leído: el
+  // informe se deriva del archivo **más** las correcciones, así que cada cambio revalida la fila con
+  // las mismas reglas y recalcula los duplicados contra las demás filas.
+  const [edits, setEdits] = useState<ReadonlyMap<number, Partial<AgentBulkCells>>>(new Map());
 
   // `status: null` a propósito: los inactivos también ocupan el nombre.
-  const { state, retry } = useAgents({ campaignId: campaign.id, status: null });
+  const { state, retry, refresh } = useAgents({ campaignId: campaign.id, status: null });
 
   const existingAgents: readonly Agent[] =
     state.status === "success" || state.status === "empty" ? state.data : NO_AGENTS;
@@ -80,13 +101,24 @@ export function useAgentBulkFile({
 
   const report = useMemo(() => {
     if (text === null || !activitiesReady || !agentsReady) return null;
-    return readAgentBulkFile(text, { campaign, activities, existingAgents });
-  }, [text, activitiesReady, agentsReady, campaign, activities, existingAgents]);
+    return readAgentBulkFile(text, { campaign, activities, existingAgents }, edits);
+  }, [text, edits, activitiesReady, agentsReady, campaign, activities, existingAgents]);
+
+  function editCell(lineNumber: number, column: AgentTemplateColumn, value: string) {
+    setEdits((previous) => {
+      const next = new Map(previous);
+      next.set(lineNumber, { ...previous.get(lineNumber), [column]: value });
+      return next;
+    });
+  }
 
   async function selectFile(file: File) {
     setFileName(file.name);
     setText(null);
     setReadError(null);
+    // Las correcciones son de un archivo: dejarlas vivas pisaría celdas del nuevo por número de
+    // línea, que no tiene ninguna relación con las del anterior.
+    setEdits(new Map());
 
     if (!CSV_PATTERN.test(file.name)) {
       // El desglose nombraba Excel, pero leer .xlsx exigiría una dependencia nueva y la plantilla se
@@ -113,6 +145,7 @@ export function useAgentBulkFile({
     setFileName(null);
     setText(null);
     setReadError(null);
+    setEdits(new Map());
   }
 
   return {
@@ -120,9 +153,12 @@ export function useAgentBulkFile({
     isReading,
     readError,
     report,
+    edits,
+    editCell,
     isWaitingForContext,
     agentsError: state.status === "error" ? state.error : null,
     retryAgents: retry,
+    refreshAgents: refresh,
     selectFile,
     clear,
   };

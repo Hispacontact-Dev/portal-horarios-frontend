@@ -72,3 +72,14 @@ export type {
   AgentBulkSummary,
   AgentTemplateColumn,
 } from "./agentBulkRead";
+export {
+  AGENT_FAILURES_HEADERS,
+  agentBulkFailureRows,
+  agentBulkFailuresFilename,
+  collectAgentBulkFailures,
+} from "./agentBulkFailures";
+export type {
+  AgentBulkFailure,
+  AgentBulkFailureOrigin,
+  AgentBulkFailuresInput,
+} from "./agentBulkFailures";

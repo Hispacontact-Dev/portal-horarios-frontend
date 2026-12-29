@@ -132,6 +132,9 @@ function AgentsPanel({
   const [editing, setEditing] = useState<Agent | null>(null);
   // El agente cuyo cambio de estado está esperando confirmación, o `null` si no hay ninguno.
   const [togglingStatus, setTogglingStatus] = useState<Agent | null>(null);
+  // Hay un lote de carga masiva viajando. Vive acá y no en el panel porque lo que sostiene es el
+  // cierre del modal, que es de esta vista (T-020).
+  const [isBulkSending, setBulkSending] = useState(false);
   const {
     activities,
     isLoading: activitiesLoading,
@@ -175,6 +178,24 @@ function AgentsPanel({
     // cubre a los selectores, que se arman con esta misma respuesta.
     refresh();
     toast.show(buildStatusToggleMessage(agent, filters.filters.status));
+  }
+
+  /**
+   * Después de una carga masiva (T-020).
+   *
+   * No cierra el modal: el resultado —qué entró y qué se saltó— se lee ahí, y cerrarlo por su cuenta
+   * se llevaría puesto lo único que dice qué pasó con las filas que no entraron.
+   */
+  function handleBulkLoaded(created: number) {
+    refresh();
+    const plural = created === 1 ? "1 agente" : `${created} agentes`;
+    // Los agentes nacen activos, igual que en el alta individual: con "Inactivos" puesto la carga
+    // funcionó y aun así la lista no muestra a nadie nuevo.
+    toast.show(
+      filters.filters.status === "inactive"
+        ? `Se cargaron ${plural} y están activos: no aparecen con el estado "Inactivos"`
+        : `Se ${created === 1 ? "cargó" : "cargaron"} ${plural} al maestro`,
+    );
   }
 
   function handleSaved(agent: Agent) {
@@ -317,7 +338,11 @@ function AgentsPanel({
 
       {/* La plantilla vive en este panel y no en la vista porque necesita el catálogo de la campaña
           que acá ya está cargado: las filas de ejemplo llevan sus actividades reales. */}
-      <Modal isOpen={isTemplateOpen} onClose={onCloseTemplate}>
+      {/* El cierre se ignora mientras el lote viaja: `Modal` cierra con Escape y con clic en el
+          fondo, y desmontar el panel a mitad del envío perdería el resultado y dejaría reabrirlo para
+          mandar de nuevo filas que ya entraron. El `Modal` es del portal y no se toca (T-001 §1.2),
+          así que lo que se sostiene es el `onClose` que recibe. */}
+      <Modal isOpen={isTemplateOpen} onClose={isBulkSending ? () => {} : onCloseTemplate}>
         <AgentBulkTemplate
           campaign={campaign}
           campaigns={campaigns}
@@ -326,6 +351,9 @@ function AgentsPanel({
           activitiesError={activitiesError}
           onReloadActivities={reloadActivities}
           onClose={onCloseTemplate}
+          onLoaded={handleBulkLoaded}
+          isSending={isBulkSending}
+          onSendingChange={setBulkSending}
         />
       </Modal>
 
