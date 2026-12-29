@@ -57,7 +57,7 @@ Antes de escribir una pantalla, listá los endpoints y campos que la tarea neces
 
 ## 5. Revisar la propia rama
 
-Ejecutá el procedimiento de `/revisar-rama` sobre lo hecho. Si hay hallazgos **bloqueantes**, corregilos (una sola pasada), volvé a correr `npm run lint` y `npm run build` y commiteá el arreglo. Lo `importante` y `menor` se reportan, no se arreglan sin pedido.
+Pasá la tarea a `En pruebas`. Ejecutá el procedimiento de `/revisar-rama` sobre lo hecho. Si hay hallazgos **bloqueantes**, corregilos (una sola pasada), volvé a correr `npm run lint` y `npm run build` y commiteá el arreglo. Lo `importante` y `menor` se reportan, no se arreglan sin pedido.
 
 ## 6. Subir y abrir el PR
 
