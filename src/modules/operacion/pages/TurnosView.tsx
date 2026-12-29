@@ -300,6 +300,7 @@ export function TurnosView() {
           <ShiftBulkAssignmentForm
             templates={templates}
             campaignId={campaign?.id ?? null}
+            operatingRange={operatingRange}
             source={assigning}
             onAssigned={handleAssigned}
             onClose={closeAssignment}

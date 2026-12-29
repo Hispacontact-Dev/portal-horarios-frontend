@@ -96,3 +96,5 @@ export type {
 } from "./useShiftBulkAssignment";
 export { useShiftMatrix } from "./useShiftMatrix";
 export type { ShiftMatrixState } from "./useShiftMatrix";
+export { useAgentRestDays } from "./useAgentRestDays";
+export type { AgentRestDaysState } from "./useAgentRestDays";
