@@ -21,7 +21,13 @@ changed="$(
   } | sort -u
 )"
 
-ops_re='^src/(app/\(ops\)|components/ops|lib/api/ops|lib/hooks/ops|lib/utils/ops|types/ops)/'
+# Dónde vive el módulo nuevo. `src/modules/operacion/` es la ubicación real: T-001 §1.2 lo escribió
+# como `src/components/ops/`, `src/lib/api/ops/` y demás —una carpeta `ops/` por capa del portal de
+# Junta—, y el módulo terminó en una carpeta propia con su alias `@ops/*`. Los prefijos viejos se
+# conservan porque la regla que importa es la misma: lo nuevo va en su carpeta y no se mezcla con el
+# portal existente. Sin `modules/operacion` acá, el chequeo marcaba como intrusión cada archivo del
+# propio módulo, que es justo lo que viene a proteger.
+ops_re='^src/(modules/operacion|app/\(ops\)|components/ops|lib/api/ops|lib/hooks/ops|lib/utils/ops|types/ops)/'
 exc_re='^(src/lib/utils/constants\.ts|src/types/session\.ts|src/middleware\.ts|src/lib/utils/history-labels\.ts|src/components/dashboard/Sidebar\.tsx)$'
 
 echo "== 1. No intrusión (T-001 §1.2): archivos de src/ fuera de ops/ =="
