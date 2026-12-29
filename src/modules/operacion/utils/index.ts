@@ -276,6 +276,7 @@ export type {
 export {
   buildMatrixAssignmentInput,
   buildShiftMatrix,
+  matrixWithRows,
   templateCoversDate,
 } from "./shiftMatrix";
 export type {
@@ -284,3 +285,13 @@ export type {
   ShiftMatrixCellKind,
   ShiftMatrixRow,
 } from "./shiftMatrix";
+export {
+  buildHoursSummaries,
+  countUnknownContracts,
+  formatHoursDifference,
+  hasHoursDifference,
+  hoursDifferenceKind,
+  rowShiftHours,
+  rowsWithHoursDifference,
+} from "./shiftHoursSummary";
+export type { AgentHoursSummary, HoursDifferenceKind } from "./shiftHoursSummary";
