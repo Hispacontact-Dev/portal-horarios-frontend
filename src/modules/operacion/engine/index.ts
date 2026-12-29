@@ -13,6 +13,17 @@ export {
   slotIndexOf,
 } from "./slots";
 export { EMPTY_DRAFT, applyDraft, dayKey, draftDayKeys, type WeekDraft } from "./draft";
+export {
+  applyShiftToDay,
+  applyShiftToDays,
+  buildDayCells,
+  type AppliedDay,
+  type ApplyShiftOptions,
+  type ApplyShiftResult,
+  type ApplyShiftToDaysResult,
+  type DayGridCell,
+  type ShiftBreakStatusIds,
+} from "./program";
 export { MINUTES_PER_HOUR, hourLabelOf, minutesOf, timeOf } from "./time";
 export { DAYS_PER_WEEK, weekDatesOf, weekNumberOf, weekStartOf } from "./week";
 export { weekActivityImpact, weekActivityUsage } from "./impact";

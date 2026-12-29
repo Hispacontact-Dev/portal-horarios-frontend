@@ -60,6 +60,9 @@ function create(body: unknown): ShiftTemplate {
   const created: StoredShiftTemplate = {
     id: nextId("sh"),
     ...input,
+    // Omitir los descansos crea la plantilla sin ninguno: es el `default_factory=list` de
+    // `ShiftTemplateCreate`. El `[]` se guarda explícito porque la lectura promete la clave siempre.
+    breaks: input.breaks ?? [],
     is_enabled: true,
     ...auditOnCreate(),
   };
@@ -80,7 +83,17 @@ function update(templateId: string, body: unknown): ShiftTemplate {
   // Editar la plantilla NO reescribe lo ya asignado: el brief §6 pide que un turno se pueda
   // modificar sin reconstruir la programación, y por eso la asignación guarda su propio
   // `start`/`end` en vez de apuntar acá.
-  return withAgentsUsing(replace(shiftTemplates, { ...current, ...input, ...auditOnUpdate() }));
+  return withAgentsUsing(
+    replace(shiftTemplates, {
+      ...current,
+      ...input,
+      // El `PUT` es parcial en los descansos y solo en ellos: el servicio filtra con
+      // `if value is not None`, así que omitirlos conserva los que ya tenía y `[]` los borra. Sin
+      // esta línea, el spread de un `input` sin la clave los dejaría en `undefined`.
+      breaks: input.breaks ?? current.breaks,
+      ...auditOnUpdate(),
+    }),
+  );
 }
 
 /**

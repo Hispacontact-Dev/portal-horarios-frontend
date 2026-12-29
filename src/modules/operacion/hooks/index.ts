@@ -50,6 +50,11 @@ export type { WeekNavigation } from "./useWeekNavigation";
 export { useProgramDraft } from "./useProgramDraft";
 export { useProgramSave } from "./useProgramSave";
 export { useProgramSelectors } from "./useProgramSelectors";
+export { useProgramShiftApply } from "./useProgramShiftApply";
+export type {
+  ProgramShiftApplyChoices,
+  UseProgramShiftApplyResult,
+} from "./useProgramShiftApply";
 export { usePublishWeek } from "./usePublishWeek";
 export { useCoverageCheck } from "./useCoverageCheck";
 export { useAgentBulkFile } from "./useAgentBulkFile";

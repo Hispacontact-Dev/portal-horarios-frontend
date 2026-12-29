@@ -16,11 +16,13 @@
 // convierte el chequeo contra el horario de la campaña en un aviso y no en un error: ver
 // `operatingRangeWarning`.
 //
-// **Los descansos intradía del desglose de T-032 no están acá.** El backend ya los acepta
-// (`breaks` en `ShiftTemplateCreate` / `ShiftTemplateUpdate`), pero `shiftSchema` del módulo
-// todavía no los modela, así que el formulario no tiene de dónde sacarlos ni dónde guardarlos.
-// Modelarlos quedó fuera del alcance acordado de T-035: es un campo que falta en el módulo, no un
-// control que falte en el formulario. Mismo caso que `campaign_id`.
+// **Los descansos intradía del desglose de T-032 no están acá.** El backend los acepta (`breaks` en
+// `ShiftTemplateCreate` / `ShiftTemplateUpdate`) y desde T-039 el módulo los **lee** —`breaks` en
+// `shiftTemplateSchema`, que es de donde la grilla saca dónde cae el break y el almuerzo—, pero el
+// formulario sigue sin controles para configurarlos: estos valores no los llevan y
+// `buildShiftTemplateCreate` omite la clave, que en el backend es "sin descansos" al crear y
+// "dejalos como están" al editar. Ahora sí es un control que falta en el formulario, y sigue siendo
+// el pendiente de T-032. Mismo caso que `campaign_id`, que además ni se lee.
 
 import { WEEKDAY_ORDER } from "@/lib/utils/constants";
 

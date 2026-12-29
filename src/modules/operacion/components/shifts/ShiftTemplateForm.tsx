@@ -304,9 +304,10 @@ export function ShiftTemplateForm({
         <>
       {/* La copia se explica como lo que es: un turno nuevo con los valores de otro. Decirlo evita la
           duda de si queda atado al original, que es justo lo que el "hecho cuando" de T-034 pide.
-          **Enumera los tres campos en vez de decir "la jornada"**, y no es un rodeo: el backend ya
-          guarda `breaks` y `campaign_id` en la plantilla, y el frontend todavía no los modela, así
-          que la copia no los arrastra. Prometer "la jornada" prometería los descansos. No se nombran
+          **Enumera los tres campos en vez de decir "la jornada"**, y no es un rodeo: la plantilla
+          guarda además `breaks` —que el módulo ya lee desde T-039— y `campaign_id`, y este
+          formulario no configura ninguno de los dos, así que la copia no los arrastra: nace sin
+          descansos intradía. Prometer "la jornada" prometería los descansos. No se nombran
           los que faltan porque esta pantalla no los muestra: nombrar un campo invisible no le dice
           nada a quien duplica. Ver el pendiente de T-032. */}
       <p className={`mt-1.5 ${HINT_CLASS}`}>
