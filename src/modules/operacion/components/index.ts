@@ -4,6 +4,8 @@ export { OpsPageHeader } from "./layout/OpsPageHeader";
 export { OpsCampaignSelector } from "./layout/OpsCampaignSelector";
 export { OpsSectionAccess } from "./layout/OpsSectionAccess";
 export { AgentMultiSelect } from "./shared/AgentMultiSelect";
+export { ActivitiesFilters } from "./activities/ActivitiesFilters";
+export { ActivitiesTable } from "./activities/ActivitiesTable";
 export { AgentsFilters } from "./agents/AgentsFilters";
 export { AgentsTable } from "./agents/AgentsTable";
 export { AgentsPagination } from "./agents/AgentsPagination";
