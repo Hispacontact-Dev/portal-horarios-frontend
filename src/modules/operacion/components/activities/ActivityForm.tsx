@@ -13,6 +13,7 @@ import { ACTIVITY_PALETTE } from "../../theme/palette";
 import type { Activity } from "../../types/activity";
 import { activityColorForPicker, MAX_ACTIVITY_NAME_LENGTH } from "../../utils/activityForm";
 import { ActivityChip } from "../shared/ActivityChip";
+import { ActivityCoverageConfirmation } from "./ActivityCoverageConfirmation";
 
 /**
  * El alta y la edición de una actividad, en el mismo formulario (T-024).
@@ -83,6 +84,9 @@ export function ActivityForm({
   }
 
   function submitLabel(): string {
+    // La revisión de lo programado va antes del envío: el botón dice en qué está, igual que en
+    // el formulario del maestro de agentes.
+    if (form.isCheckingUsage) return "Revisando…";
     if (form.isSubmitting) return isEdit ? "Guardando…" : "Creando…";
     return isEdit ? "Guardar cambios" : "Crear actividad";
   }
@@ -98,144 +102,163 @@ export function ActivityForm({
         {isEdit ? "Editar actividad" : "Nueva actividad"}
       </h2>
 
-      <p className={`mt-1.5 ${HINT_CLASS}`}>
-        {isEdit
-          ? `Se configura en ${campaignName}. Las actividades no se mueven de campaña.`
-          : `Se agrega al catálogo de ${campaignName} y queda activa.`}
-      </p>
-
-      <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-4" noValidate>
-        {/* El error que no es de ningún campo: permiso, red, campaña deshabilitada, o una respuesta
-            fuera de contrato. */}
-        {form.formError !== null && <ErrorState message={form.formError.message} />}
-
-        <label className={LABEL_CLASS}>
-          Nombre
-          <Input
-            value={form.values.name}
-            onChange={(event) => form.setField("name", event.target.value)}
-            disabled={form.isSubmitting}
-            maxLength={MAX_ACTIVITY_NAME_LENGTH}
-            aria-invalid={form.errors.name !== undefined}
-            aria-describedby={form.errors.name === undefined ? undefined : nameErrorId}
-            placeholder="Llamadas, Chat, Capacitación…"
+      {/* La confirmación reemplaza al formulario en vez de abrirse encima: lo que hay que mirar
+          ahora es el aviso, y el interruptor que lo disparó queda a un clic de "Volver". Mismo
+          paso que `AgentForm`. */}
+      {form.confirmation !== null ? (
+        <div className="mt-4">
+          <ActivityCoverageConfirmation
+            confirmation={form.confirmation}
+            isSubmitting={form.isSubmitting}
+            onConfirm={form.confirm}
+            onCancel={form.cancelConfirmation}
           />
-          {form.errors.name !== undefined && (
-            <span id={nameErrorId} className={FIELD_ERROR_CLASS}>
-              {form.errors.name}
-            </span>
-          )}
-        </label>
+        </div>
+      ) : (
+        <>
+        <p className={`mt-1.5 ${HINT_CLASS}`}>
+          {isEdit
+            ? `Se configura en ${campaignName}. Las actividades no se mueven de campaña.`
+            : `Se agrega al catálogo de ${campaignName} y queda activa.`}
+        </p>
 
-        <div className={LABEL_CLASS}>
-          <label htmlFor={`${baseId}-color`}>Color</label>
-          <div className="flex flex-wrap items-center gap-2.5">
-            {/* El selector del sistema, que es el que pide T-025: la rueda completa para los
-                colores que no están en la paleta. Comparte el valor con el campo de texto en los
-                dos sentidos —los dos escriben el mismo `color`— y no lleva el `htmlFor` del
-                `<label>`, que apunta al campo donde el hex se lee y se corrige. */}
-            <input
-              type="color"
-              value={activityColorForPicker(form.values.color)}
-              onChange={(event) => form.setField("color", event.target.value)}
-              disabled={form.isSubmitting}
-              aria-label="Elegir el color con el selector"
-              className="h-8 w-10 cursor-pointer rounded border border-[var(--divider)] bg-transparent p-0.5 disabled:cursor-default disabled:opacity-50"
-            />
+        <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-4" noValidate>
+          {/* El error que no es de ningún campo: permiso, red, campaña deshabilitada, o una respuesta
+              fuera de contrato. */}
+          {form.formError !== null && <ErrorState message={form.formError.message} />}
+
+          <label className={LABEL_CLASS}>
+            Nombre
             <Input
-              id={`${baseId}-color`}
-              value={form.values.color}
-              onChange={(event) => form.setField("color", event.target.value)}
+              value={form.values.name}
+              onChange={(event) => form.setField("name", event.target.value)}
               disabled={form.isSubmitting}
-              aria-invalid={form.errors.color !== undefined}
-              aria-describedby={colorDescribedBy}
-              placeholder="#2563eb"
-              className="w-[120px] font-mono"
+              maxLength={MAX_ACTIVITY_NAME_LENGTH}
+              aria-invalid={form.errors.name !== undefined}
+              aria-describedby={form.errors.name === undefined ? undefined : nameErrorId}
+              placeholder="Llamadas, Chat, Capacitación…"
             />
-            {/* Los cinco tonos de `ACTIVITY_PALETTE` (T-009), que existe para que Planeación tenga
-                de dónde elegir. Son una sugerencia, no un cierre: el campo sigue aceptando
-                cualquier hex. Validar el contraste de los de afuera es T-025. */}
-            <div className="flex items-center gap-1.5">
-              {ACTIVITY_PALETTE.map((swatch) => (
-                <button
-                  key={swatch.key}
-                  type="button"
-                  onClick={() => form.setField("color", swatch.hex)}
-                  disabled={form.isSubmitting}
-                  aria-label={`Usar el color ${swatch.label}`}
-                  aria-pressed={form.values.color.toLowerCase() === swatch.hex}
-                  className="h-6 w-6 rounded border border-[var(--divider)] disabled:opacity-50"
-                  style={{ background: swatch.hex }}
-                />
-              ))}
+            {form.errors.name !== undefined && (
+              <span id={nameErrorId} className={FIELD_ERROR_CLASS}>
+                {form.errors.name}
+              </span>
+            )}
+          </label>
+
+          <div className={LABEL_CLASS}>
+            <label htmlFor={`${baseId}-color`}>Color</label>
+            <div className="flex flex-wrap items-center gap-2.5">
+              {/* El selector del sistema, que es el que pide T-025: la rueda completa para los
+                  colores que no están en la paleta. Comparte el valor con el campo de texto en los
+                  dos sentidos —los dos escriben el mismo `color`— y no lleva el `htmlFor` del
+                  `<label>`, que apunta al campo donde el hex se lee y se corrige. */}
+              <input
+                type="color"
+                value={activityColorForPicker(form.values.color)}
+                onChange={(event) => form.setField("color", event.target.value)}
+                disabled={form.isSubmitting}
+                aria-label="Elegir el color con el selector"
+                className="h-8 w-10 cursor-pointer rounded border border-[var(--divider)] bg-transparent p-0.5 disabled:cursor-default disabled:opacity-50"
+              />
+              <Input
+                id={`${baseId}-color`}
+                value={form.values.color}
+                onChange={(event) => form.setField("color", event.target.value)}
+                disabled={form.isSubmitting}
+                aria-invalid={form.errors.color !== undefined}
+                aria-describedby={colorDescribedBy}
+                placeholder="#2563eb"
+                className="w-[120px] font-mono"
+              />
+              {/* Los cinco tonos de `ACTIVITY_PALETTE` (T-009), que existe para que Planeación tenga
+                  de dónde elegir. Son una sugerencia, no un cierre: el campo sigue aceptando
+                  cualquier hex. Validar el contraste de los de afuera es T-025. */}
+              <div className="flex items-center gap-1.5">
+                {ACTIVITY_PALETTE.map((swatch) => (
+                  <button
+                    key={swatch.key}
+                    type="button"
+                    onClick={() => form.setField("color", swatch.hex)}
+                    disabled={form.isSubmitting}
+                    aria-label={`Usar el color ${swatch.label}`}
+                    aria-pressed={form.values.color.toLowerCase() === swatch.hex}
+                    className="h-6 w-6 rounded border border-[var(--divider)] disabled:opacity-50"
+                    style={{ background: swatch.hex }}
+                  />
+                ))}
+              </div>
             </div>
+            {form.errors.color !== undefined && (
+              <span id={colorErrorId} className={FIELD_ERROR_CLASS}>
+                {form.errors.color}
+              </span>
+            )}
           </div>
-          {form.errors.color !== undefined && (
-            <span id={colorErrorId} className={FIELD_ERROR_CLASS}>
-              {form.errors.color}
-            </span>
-          )}
-        </div>
 
-        <div className="flex flex-col gap-1.5">
-          <span className="text-[13px] text-[var(--text)]">Vista previa en la grilla</span>
-          <div id={previewId} className="flex items-center gap-2.5">
-            <ActivityChip label={previewName} visual={previewVisual} size="legend" />
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[13px] text-[var(--text)]">Vista previa en la grilla</span>
+            <div id={previewId} className="flex items-center gap-2.5">
+              <ActivityChip label={previewName} visual={previewVisual} size="legend" />
+              <span className={HINT_CLASS}>
+                Así se va a ver la celda al programar y en la leyenda.
+              </span>
+            </div>
+
+            {/* Advertencias de T-025: no bloquean el guardado —el backend acepta cualquier
+                `#RRGGBB` y el color de campaña lo decide Planeación—, pero tienen que estar a la
+                vista antes de guardar. Mismo registro que la revisión de la carga masiva: borde
+                izquierdo de acento para la advertencia, texto apagado. `role="status"` porque
+                aparecen y desaparecen mientras se elige el color, sin que nadie navegue a ellas. */}
+            {form.warnings.length > 0 && (
+              <ul id={colorWarningsId} role="status" className="mt-1 flex flex-col gap-1">
+                {form.warnings.map((warning) => (
+                  <li
+                    key={warning.kind}
+                    className="border-l-2 pl-2 text-[12px] text-[var(--neutral-700)]"
+                    style={{ borderColor: "var(--accent)" }}
+                  >
+                    <span className="font-medium">Advertencia:</span> {warning.message}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-1.5 border-t border-[var(--divider)] pt-4">
+            <div className="flex items-center gap-2.5">
+              <Switch
+                checked={form.values.counts_for_coverage}
+                label="Operativa: suma en la cobertura"
+                onChange={() =>
+                  form.setField("counts_for_coverage", !form.values.counts_for_coverage)
+                }
+                disabled={form.isSubmitting}
+              />
+              <span className="text-[13px] text-[var(--text)]">Operativa</span>
+            </div>
             <span className={HINT_CLASS}>
-              Así se va a ver la celda al programar y en la leyenda.
+              {form.values.counts_for_coverage
+                ? "Las franjas programadas con esta actividad suman en la cobertura."
+                : "Las franjas con esta actividad no suman en la cobertura: la hora queda cubierta por el turno, pero no atendida."}
             </span>
           </div>
 
-          {/* Advertencias de T-025: no bloquean el guardado —el backend acepta cualquier
-              `#RRGGBB` y el color de campaña lo decide Planeación—, pero tienen que estar a la
-              vista antes de guardar. Mismo registro que la revisión de la carga masiva: borde
-              izquierdo de acento para la advertencia, texto apagado. `role="status"` porque
-              aparecen y desaparecen mientras se elige el color, sin que nadie navegue a ellas. */}
-          {form.warnings.length > 0 && (
-            <ul id={colorWarningsId} role="status" className="mt-1 flex flex-col gap-1">
-              {form.warnings.map((warning) => (
-                <li
-                  key={warning.kind}
-                  className="border-l-2 pl-2 text-[12px] text-[var(--neutral-700)]"
-                  style={{ borderColor: "var(--accent)" }}
-                >
-                  <span className="font-medium">Advertencia:</span> {warning.message}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        <div className="flex flex-col gap-1.5 border-t border-[var(--divider)] pt-4">
-          <div className="flex items-center gap-2.5">
-            <Switch
-              checked={form.values.counts_for_coverage}
-              label="Operativa: suma en la cobertura"
-              onChange={() =>
-                form.setField("counts_for_coverage", !form.values.counts_for_coverage)
-              }
-              disabled={form.isSubmitting}
-            />
-            <span className="text-[13px] text-[var(--text)]">Operativa</span>
+          <div className="flex items-center justify-end gap-2.5 border-t border-[var(--divider)] pt-4">
+            <Button type="button" variant="secondary" onClick={onCancel} disabled={form.isSubmitting}>
+              Cancelar
+            </Button>
+            {/* En edición sin cambios queda deshabilitado: un `PUT` que no cambia nada es una
+                escritura y una entrada de auditoría de más. */}
+            <Button
+              type="submit"
+              disabled={form.isSubmitting || form.isCheckingUsage || !form.hasChanges}
+            >
+              {submitLabel()}
+            </Button>
           </div>
-          <span className={HINT_CLASS}>
-            {form.values.counts_for_coverage
-              ? "Las franjas programadas con esta actividad suman en la cobertura."
-              : "Las franjas con esta actividad no suman en la cobertura: la hora queda cubierta por el turno, pero no atendida."}
-          </span>
-        </div>
-
-        <div className="flex items-center justify-end gap-2.5 border-t border-[var(--divider)] pt-4">
-          <Button type="button" variant="secondary" onClick={onCancel} disabled={form.isSubmitting}>
-            Cancelar
-          </Button>
-          {/* En edición sin cambios queda deshabilitado: un `PUT` que no cambia nada es una
-              escritura y una entrada de auditoría de más. */}
-          <Button type="submit" disabled={form.isSubmitting || !form.hasChanges}>
-            {submitLabel()}
-          </Button>
-        </div>
-      </form>
+        </form>
+        </>
+      )}
     </div>
   );
 }

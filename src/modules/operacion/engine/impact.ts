@@ -58,3 +58,68 @@ export function weekActivityImpact(
 
   return { weekStart: program.week_start, dates, activityIds: [...found] };
 }
+
+/** Cuánto de una semana en construcción está programado con una actividad del catálogo. */
+export interface WeekActivityUsage {
+  weekStart: IsoDate;
+  /** Las celdas de esa semana programadas con la actividad. */
+  cells: number;
+  /**
+   * Los agentes de esa semana con al menos una celda.
+   *
+   * Son ids y no un número porque el mismo agente aparece en varias semanas de la ventana: sumar
+   * los conteos por semana lo contaría dos veces, así que el total de la ventana se arma uniendo
+   * estos conjuntos. Quien muestra una sola semana usa el largo.
+   */
+  agentIds: string[];
+  /** Los días con al menos una celda, para nombrar dónde mirar. */
+  dates: IsoDate[];
+}
+
+/**
+ * Qué arrastra tocar la configuración de una actividad: cuántas celdas y cuántos agentes la tienen
+ * programada en una semana (T-029, puntos 2 y 3 del desglose), o `null` si esa semana no tiene nada
+ * que avisar.
+ *
+ * Es el mismo recorrido que `weekActivityImpact` con el eje dado vuelta: aquella pregunta por un
+ * agente y varias actividades —lo que la edición del maestro le quita—, y esta por una actividad y
+ * todos los agentes, que es lo que cambia cuando se retira del catálogo o cambia de signo en la
+ * cobertura.
+ *
+ * **Solo mira semanas en construcción**, por el mismo motivo que `weekActivityImpact`: una semana
+ * publicada es la que el agente ya está viendo, y reacomodarla es otra operación (T-084).
+ *
+ * La respuesta puede venir filtrada por actividad (`GET /programacion?activity_id=`), que trae solo
+ * los agentes que la usan esa semana pero con sus días completos. Por eso las celdas se cuentan
+ * igual acá y no se deducen de la cantidad de agentes: el filtro elige filas, no celdas.
+ */
+export function weekActivityUsage(
+  program: WeekProgram,
+  activityId: string,
+): WeekActivityUsage | null {
+  if (program.state !== "draft") return null;
+
+  let cells = 0;
+  const agentIds: string[] = [];
+  const dates = new Set<IsoDate>();
+
+  for (const agent of program.agents) {
+    let agentUses = false;
+    for (const day of agent.days) {
+      for (const segment of day.segments) {
+        if (segment.content.kind !== "activity") continue;
+        if (segment.content.activity_id !== activityId) continue;
+        cells += 1;
+        agentUses = true;
+        dates.add(day.date);
+      }
+    }
+    if (agentUses) agentIds.push(agent.agent_id);
+  }
+
+  if (cells === 0) return null;
+
+  // Ordenados: el conjunto los guarda en el orden en que aparecieron, que depende de cómo vinieron
+  // los agentes en la respuesta y haría saltar los días entre dos lecturas de lo mismo.
+  return { weekStart: program.week_start, cells, agentIds, dates: [...dates].sort() };
+}
