@@ -11,7 +11,7 @@ import { useActivityForm } from "../../hooks/useActivityForm";
 import { opsCellVisual } from "../../theme/cell";
 import { ACTIVITY_PALETTE } from "../../theme/palette";
 import type { Activity } from "../../types/activity";
-import { MAX_ACTIVITY_NAME_LENGTH } from "../../utils/activityForm";
+import { activityColorForPicker, MAX_ACTIVITY_NAME_LENGTH } from "../../utils/activityForm";
 import { ActivityChip } from "../shared/ActivityChip";
 
 /**
@@ -60,12 +60,22 @@ export function ActivityForm({
   const nameErrorId = `${baseId}-name-error`;
   const colorErrorId = `${baseId}-color-error`;
   const previewId = `${baseId}-preview`;
+  const colorWarningsId = `${baseId}-color-warnings`;
 
   const isEdit = form.mode === "edit";
   // El nombre vacío no deja la muestra sin texto: ahí no se vería si el color contrasta, que es
   // justamente lo que la vista previa viene a mostrar.
   const previewName = form.values.name.trim() === "" ? "Sin nombre" : form.values.name.trim();
   const previewVisual = opsCellVisual({ kind: "activity", color: form.values.color });
+
+  // Qué describe al campo de color: el error cuando lo hay, y si no la muestra más las
+  // advertencias que estén a la vista. Van en ese orden porque es el orden en que se leen.
+  const colorDescribedBy =
+    form.errors.color !== undefined
+      ? colorErrorId
+      : form.warnings.length > 0
+        ? `${previewId} ${colorWarningsId}`
+        : previewId;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -120,13 +130,25 @@ export function ActivityForm({
         <div className={LABEL_CLASS}>
           <label htmlFor={`${baseId}-color`}>Color</label>
           <div className="flex flex-wrap items-center gap-2.5">
+            {/* El selector del sistema, que es el que pide T-025: la rueda completa para los
+                colores que no están en la paleta. Comparte el valor con el campo de texto en los
+                dos sentidos —los dos escriben el mismo `color`— y no lleva el `htmlFor` del
+                `<label>`, que apunta al campo donde el hex se lee y se corrige. */}
+            <input
+              type="color"
+              value={activityColorForPicker(form.values.color)}
+              onChange={(event) => form.setField("color", event.target.value)}
+              disabled={form.isSubmitting}
+              aria-label="Elegir el color con el selector"
+              className="h-8 w-10 cursor-pointer rounded border border-[var(--divider)] bg-transparent p-0.5 disabled:cursor-default disabled:opacity-50"
+            />
             <Input
               id={`${baseId}-color`}
               value={form.values.color}
               onChange={(event) => form.setField("color", event.target.value)}
               disabled={form.isSubmitting}
               aria-invalid={form.errors.color !== undefined}
-              aria-describedby={form.errors.color === undefined ? previewId : colorErrorId}
+              aria-describedby={colorDescribedBy}
               placeholder="#2563eb"
               className="w-[120px] font-mono"
             />
@@ -163,6 +185,25 @@ export function ActivityForm({
               Así se va a ver la celda al programar y en la leyenda.
             </span>
           </div>
+
+          {/* Advertencias de T-025: no bloquean el guardado —el backend acepta cualquier
+              `#RRGGBB` y el color de campaña lo decide Planeación—, pero tienen que estar a la
+              vista antes de guardar. Mismo registro que la revisión de la carga masiva: borde
+              izquierdo de acento para la advertencia, texto apagado. `role="status"` porque
+              aparecen y desaparecen mientras se elige el color, sin que nadie navegue a ellas. */}
+          {form.warnings.length > 0 && (
+            <ul id={colorWarningsId} role="status" className="mt-1 flex flex-col gap-1">
+              {form.warnings.map((warning) => (
+                <li
+                  key={warning.kind}
+                  className="border-l-2 pl-2 text-[12px] text-[var(--neutral-700)]"
+                  style={{ borderColor: "var(--accent)" }}
+                >
+                  <span className="font-medium">Advertencia:</span> {warning.message}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
 
         <div className="flex flex-col gap-1.5 border-t border-[var(--divider)] pt-4">

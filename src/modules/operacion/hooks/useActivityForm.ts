@@ -8,6 +8,7 @@ import { useAsyncAction } from "@/lib/hooks/useAsyncAction";
 import { createActivity, updateActivity } from "../api/activities";
 import type { Activity, ActivityCreate, ActivityUpdate } from "../types/activity";
 import {
+  activityColorWarnings,
   activityFormFieldForServerMessage,
   buildActivityCreate,
   buildActivityUpdate,
@@ -15,6 +16,7 @@ import {
   hasActivityChanges,
   validateActivityForm,
   valuesFromActivity,
+  type ActivityColorWarning,
   type ActivityFormErrors,
   type ActivityFormField,
   type ActivityFormValues,
@@ -55,6 +57,14 @@ export interface ActivityFormState {
   errors: ActivityFormErrors;
   /** El error del servidor que no corresponde a ningún campo (permiso, red, contrato). */
   formError: ClassifiedError | null;
+  /**
+   * Lo que conviene mirar del color antes de guardar, sin impedirlo (T-025).
+   *
+   * Se recalculan **en cada tecla**, no al enviar como los errores: la advertencia acompaña a la
+   * vista previa mientras se elige el color, que es cuando sirve. Advertir recién al apretar
+   * Guardar llegaría tarde a decir algo que la celda de muestra ya está mostrando.
+   */
+  warnings: readonly ActivityColorWarning[];
   isSubmitting: boolean;
   /** En edición, si hay algo distinto que guardar. En alta, siempre `true`. */
   hasChanges: boolean;
@@ -99,6 +109,10 @@ export function useActivityForm({
   const errors: ActivityFormErrors =
     serverField === null ? clientErrors : { [serverField]: serverError?.message, ...clientErrors };
 
+  // Derivadas de lo que hay tipeado ahora, no guardadas en estado: no hay nada que sincronizar ni
+  // que limpiar al tocar el campo. El cálculo es aritmética sobre el catálogo ya cargado.
+  const warnings = activityColorWarnings(values, { siblings, editingId: activity?.id });
+
   function setField<K extends ActivityFormField>(field: K, value: ActivityFormValues[K]) {
     setValues((prev) => ({ ...prev, [field]: value }));
     // El mensaje de ese campo se va al tocarlo: dejarlo mientras se corrige convierte la ayuda en
@@ -142,6 +156,7 @@ export function useActivityForm({
     values,
     errors,
     formError: serverField === null ? serverError : null,
+    warnings,
     isSubmitting: state.status === "submitting",
     hasChanges: activity === undefined || hasActivityChanges(values, activity),
     setField,
