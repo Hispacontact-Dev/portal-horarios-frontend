@@ -80,7 +80,9 @@ export function AgentMultiSelect({
 }: AgentMultiSelectProps) {
   const [query, setQuery] = useState("");
   const [includeInactive, setIncludeInactive] = useState(false);
-  const { state, retry } = useAgents({ campaignId, includeInactive });
+  // El interruptor se traduce al `status` del contrato acá: el hook pide lo que va a la red, y
+  // "incluir inactivos" es la pregunta de este selector, no un parámetro de la consulta.
+  const { state, retry } = useAgents({ campaignId, status: includeInactive ? null : "active" });
 
   // El estado vacío igual trae su `data`, así que la lista sale de los dos estados con datos.
   const agents: readonly Agent[] =

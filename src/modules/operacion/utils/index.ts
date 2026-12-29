@@ -22,6 +22,27 @@ export {
 } from "./agentsTable";
 export type { AgentSort, AgentSortColumn, PageRange, SortDirection } from "./agentsTable";
 export {
+  AGENT_STATUS_FILTER_LABELS,
+  AGENT_STATUS_FILTERS,
+  agentStatusQuery,
+  DEFAULT_AGENT_STATUS_FILTER,
+  filterAgents,
+  isAgentStatusFilter,
+  matchesAgentSearch,
+  normalizeSearchText,
+} from "./agentsFilters";
+export type { AgentClientFilters, AgentStatusFilter } from "./agentsFilters";
+export {
+  agentFormFieldForServerMessage,
+  buildAgentCreate,
+  EMPTY_AGENT_FORM_VALUES,
+  MAX_WEEKLY_HOURS,
+  MIN_WEEKLY_HOURS,
+  parseWeeklyHours,
+  validateAgentForm,
+} from "./agentForm";
+export type { AgentFormErrors, AgentFormField, AgentFormValues } from "./agentForm";
+export {
   isOpsModuleEnabled,
   areOpsMocksEnabled,
   opsMocksLatencyMs,
