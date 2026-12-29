@@ -77,6 +77,29 @@ function sameShiftTemplateName(a: string, b: string): boolean {
   return a.trim().toLocaleLowerCase("es") === b.trim().toLocaleLowerCase("es");
 }
 
+/**
+ * Lo que está mal en el nombre de una plantilla, o `null` si sirve.
+ *
+ * Está suelto del resto de la validación porque hay **dos** pantallas que crean plantillas con el
+ * mismo `POST /turnos`: el alta de la biblioteca (T-032) y el "guardar como plantilla" del panel de
+ * asignación (T-033). Teniendo las reglas en un solo lugar, el largo máximo y el criterio de nombre
+ * repetido no pueden quedar distintos entre las dos.
+ */
+export function shiftTemplateNameError(
+  rawName: string,
+  siblings: readonly ShiftTemplate[],
+): string | null {
+  const name = rawName.trim();
+  if (name === "") return "El nombre del turno es obligatorio";
+  if (name.length > MAX_SHIFT_TEMPLATE_NAME_LENGTH) {
+    return `El nombre no puede pasar de ${MAX_SHIFT_TEMPLATE_NAME_LENGTH} caracteres`;
+  }
+  if (siblings.some((it) => sameShiftTemplateName(it.name, name))) {
+    return "Ya existe un turno con ese nombre";
+  }
+  return null;
+}
+
 export interface ValidateShiftTemplateOptions {
   /**
    * La biblioteca ya cargada, para avisar del nombre repetido sin ir a la red.
@@ -104,14 +127,8 @@ export function validateShiftTemplateForm(
 ): ShiftTemplateFormErrors {
   const errors: ShiftTemplateFormErrors = {};
 
-  const name = values.name.trim();
-  if (name === "") {
-    errors.name = "El nombre del turno es obligatorio";
-  } else if (name.length > MAX_SHIFT_TEMPLATE_NAME_LENGTH) {
-    errors.name = `El nombre no puede pasar de ${MAX_SHIFT_TEMPLATE_NAME_LENGTH} caracteres`;
-  } else if (siblings.some((it) => sameShiftTemplateName(it.name, name))) {
-    errors.name = "Ya existe un turno con ese nombre";
-  }
+  const nameError = shiftTemplateNameError(values.name, siblings);
+  if (nameError !== null) errors.name = nameError;
 
   if (!isTimeOfDay(values.start)) {
     errors.start = "La hora de entrada es obligatoria";

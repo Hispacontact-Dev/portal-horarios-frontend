@@ -2,11 +2,13 @@
 
 import { useId, type FormEvent } from "react";
 
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { SuccessState } from "@/components/ui/SuccessState";
+import { Switch } from "@/components/ui/Switch";
 import { WEEKDAY_LABELS, WEEKDAY_ORDER } from "@/lib/utils/constants";
 
 import { useShiftAssignmentForm } from "../../hooks/useShiftAssignmentForm";
@@ -18,7 +20,11 @@ import {
   formatWeekdayList,
   type ShiftAssignmentOutcome,
 } from "../../utils/shiftAssignmentForm";
-import { hasWeekday, type OperatingRange } from "../../utils/shiftTemplateForm";
+import {
+  hasWeekday,
+  MAX_SHIFT_TEMPLATE_NAME_LENGTH,
+  type OperatingRange,
+} from "../../utils/shiftTemplateForm";
 import {
   formatShiftDuration,
   shiftTemplateDurationMinutes,
@@ -75,6 +81,10 @@ interface AssignmentOutcomeProps {
   shiftLabel: string;
   /** Los días que se pidieron, escritos: "lunes, martes y viernes". */
   weekdaysLabel: string;
+  /** La jornada no salió de la biblioteca: es un turno personalizado (T-033). */
+  isCustom: boolean;
+  /** El nombre de la plantilla que este envío creó, o `null` si no creó ninguna. */
+  createdTemplateName: string | null;
 }
 
 /**
@@ -90,9 +100,17 @@ function AssignmentOutcome({
   weekLabel,
   shiftLabel,
   weekdaysLabel,
+  isCustom,
+  createdTemplateName,
 }: AssignmentOutcomeProps) {
   return (
     <div className="flex flex-col gap-3">
+      {/* La marca del turno personalizado. Va **acá y no en la grilla**, y no es la ubicación
+          preferida: `ShiftWindowOut` del backend devuelve solo `start` y `end`, así que ni
+          `GET /programacion` ni `GET /mi-horario` dicen de qué plantilla salió una jornada ya
+          guardada. Lo único que este panel sabe con certeza es lo que él mismo acaba de mandar, y
+          eso es lo que marca. El pedido para marcarlo en la grilla está en
+          `backlog/BACKEND-T033-MARCA-PERSONALIZADO.md`. */}
       {outcome.assigned ? (
         <SuccessState
           message={`Turno de ${shiftLabel} asignado a ${agentName}: ${weekdaysLabel}. Semana ${weekLabel}.`}
@@ -103,6 +121,26 @@ function AssignmentOutcome({
         <p role="status" className={NOTICE_CLASS}>
           No se asignó ningún día de la semana {weekLabel}. {agentName} sigue sin turno esa semana.
         </p>
+      )}
+
+      {/* La plantilla se dice **aunque no se haya asignado nada**: quedó creada en la biblioteca, y
+          callarlo mandaría a crearla de nuevo contra su propio 409. */}
+      {createdTemplateName !== null && (
+        <p className={HINT_CLASS}>
+          La jornada se guardó en la biblioteca como <strong>{createdTemplateName}</strong>: otros
+          agentes ya la pueden usar.
+        </p>
+      )}
+
+      {createdTemplateName === null && isCustom && outcome.assigned && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge className="border border-[var(--accent)] text-[var(--accent-700)]">
+            Turno personalizado
+          </Badge>
+          <span className={HINT_CLASS}>
+            No entró a la biblioteca: es solo de este agente y esta semana.
+          </span>
+        </div>
       )}
 
       {outcome.agentReasons.length > 0 && (
@@ -148,6 +186,9 @@ export function ShiftAssignmentForm({
     templates: library.templates,
     operatingRange,
     onAssigned,
+    // La plantilla recién creada pasa a estar elegida en el selector, así que la biblioteca cargada
+    // quedó vieja: sin esto sería un id que no está entre las opciones.
+    onTemplateCreated: library.reload,
   });
   const baseId = useId();
 
@@ -156,6 +197,7 @@ export function ShiftAssignmentForm({
   const endErrorId = `${baseId}-end-error`;
   const weekdaysErrorId = `${baseId}-weekdays-error`;
   const libraryHintId = `${baseId}-library-hint`;
+  const templateNameErrorId = `${baseId}-template-name-error`;
 
   // Solo los turnos en circulación: una plantilla deshabilitada dejó de ofrecerse justo para esto
   // (T-031). Las horas de una semana vieja no se reconstruyen desde acá, así que no hace falta
@@ -208,6 +250,8 @@ export function ShiftAssignmentForm({
             weekLabel={week.label}
             shiftLabel={`${form.submitted.start}–${form.submitted.end}`}
             weekdaysLabel={formatWeekdayList(form.submitted.weekdays)}
+            isCustom={form.submitted.templateId === CUSTOM_TEMPLATE_VALUE}
+            createdTemplateName={form.createdTemplate?.name ?? null}
           />
 
           <div className="flex items-center justify-end gap-2.5 border-t border-[var(--divider)] pt-4">
@@ -347,6 +391,55 @@ export function ShiftAssignmentForm({
               </span>
             )}
           </fieldset>
+
+          {/* Solo con jornada a medida: una que ya salió de una plantilla no se vuelve a guardar, y
+              la casilla ahí ofrecería duplicar lo que ya está en la biblioteca. Es lo que convierte
+              un turno personalizado en uno reutilizable sin salir del panel. */}
+          {form.values.templateId === CUSTOM_TEMPLATE_VALUE && (
+            <div className="flex flex-col gap-1.5 border-t border-[var(--divider)] pt-4">
+              <div className="flex items-center gap-2.5">
+                <Switch
+                  checked={form.values.saveAsTemplate}
+                  label="Guardar esta jornada en la biblioteca"
+                  onChange={() => form.setField("saveAsTemplate", !form.values.saveAsTemplate)}
+                  disabled={form.isSubmitting}
+                />
+                <span className="text-[13px] text-[var(--text)]">
+                  Guardar esta jornada en la biblioteca
+                </span>
+              </div>
+
+              <span className={HINT_CLASS}>
+                {form.values.saveAsTemplate
+                  ? "Se crea el turno y después se asigna, así queda disponible para otros agentes."
+                  : "Sin esto, la jornada es solo de este agente y esta semana: no entra a la biblioteca."}
+              </span>
+
+              {/* El nombre se monta recién con la casilla marcada: un campo deshabilitado al lado de
+                  un interruptor apagado es ruido, y el único que lo necesita es quien va a guardar. */}
+              {form.values.saveAsTemplate && (
+                <label className={`${LABEL_CLASS} mt-1.5`}>
+                  Nombre del turno
+                  <Input
+                    value={form.values.templateName}
+                    onChange={(event) => form.setField("templateName", event.target.value)}
+                    disabled={form.isSubmitting}
+                    maxLength={MAX_SHIFT_TEMPLATE_NAME_LENGTH}
+                    aria-invalid={form.errors.templateName !== undefined}
+                    aria-describedby={
+                      form.errors.templateName === undefined ? undefined : templateNameErrorId
+                    }
+                    placeholder="Mañana, Tarde, Fin de semana…"
+                  />
+                  {form.errors.templateName !== undefined && (
+                    <span id={templateNameErrorId} className={FIELD_ERROR_CLASS}>
+                      {form.errors.templateName}
+                    </span>
+                  )}
+                </label>
+              )}
+            </div>
+          )}
 
           {/* Las horas de la semana contra el contrato, que es el dato con el que se decide si la
               jornada alcanza. Derivado y no editable, igual que la duración. */}

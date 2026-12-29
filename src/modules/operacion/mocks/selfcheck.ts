@@ -526,6 +526,8 @@ const CHECKS_BY_SECTION: Record<ProbeableSectionKey, OpsMockCheck[]> = {
           agent_ids: [resting],
           start: "08:00",
           end: "16:00",
+          // Jornada a mano: no sale de la biblioteca (T-033).
+          template_id: null,
           weekdays: ["monday"],
           start_date: monday,
           end_date: monday,
@@ -553,6 +555,8 @@ const CHECKS_BY_SECTION: Record<ProbeableSectionKey, OpsMockCheck[]> = {
           agent_ids: [target.id],
           start: "08:00",
           end: "16:00",
+          // Jornada a mano: no sale de la biblioteca (T-033).
+          template_id: null,
           weekdays: ["monday"],
           start_date: monday,
           end_date: monday,
@@ -575,6 +579,8 @@ const CHECKS_BY_SECTION: Record<ProbeableSectionKey, OpsMockCheck[]> = {
             agent_ids: ["ag_001"],
             start: "08:00",
             end: "16:00",
+            // Jornada a mano: no sale de la biblioteca (T-033).
+            template_id: null,
             weekdays: ["monday"],
             start_date: monday,
             // Fecha fija y muy anterior: lo que se prueba es el rango invertido, no el calendario.

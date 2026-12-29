@@ -88,6 +88,13 @@ function assign(body: unknown): ShiftAssignmentResult {
     throw mockError(422, "La fecha final es anterior a la inicial");
   }
 
+  // Una plantilla inexistente voltea el lote entero con 404, y **no** es un agente saltado: el
+  // envío apuntaba a un turno que no existe, así que no hay nada que asignar a nadie. Es lo que
+  // hace `_resolve_shift_template` en el backend, y se chequea antes que nada por lo mismo.
+  if (input.template_id !== null) {
+    findOr404(store().shiftTemplates, input.template_id, NOT_FOUND);
+  }
+
   const { agents, campaigns, rests, shiftAssignments } = store();
   const assignedAgentIds: string[] = [];
   const skipped: ShiftAssignmentSkipped[] = [];
@@ -135,6 +142,7 @@ function assign(body: unknown): ShiftAssignmentResult {
         date,
         start: input.start,
         end: input.end,
+        template_id: input.template_id,
       };
       const existing = shiftAssignments.findIndex(
         (it) => it.agent_id === agentId && it.date === date,

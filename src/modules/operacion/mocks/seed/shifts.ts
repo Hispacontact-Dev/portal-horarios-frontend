@@ -127,6 +127,10 @@ export function buildSeedShiftAssignments(
           date,
           start: template.start,
           end: template.end,
+          // Lo sembrado sale de la biblioteca, así que lleva su plantilla. El turno personalizado
+          // —`template_id` en `null`— aparece recién cuando alguien lo carga a medida desde el
+          // panel: sembrar uno sería inventar una decisión que nadie tomó.
+          template_id: template.id,
         });
       }
     }
