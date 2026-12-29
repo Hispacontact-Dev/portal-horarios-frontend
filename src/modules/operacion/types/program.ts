@@ -71,15 +71,16 @@ export const dayProgramSchema = z.object({
    *
    * Sin este dato `ProgramCell.content = null` —"franja fuera del turno"— no se puede calcular, y
    * la grilla no puede distinguir una franja sin jornada de una franja dentro del turno todavía sin
-   * programar. Son dos celdas distintas: en la primera no hay nada que cubrir.
+   * programar. Son dos celdas distintas —en la primera no hay nada que cubrir— y dos de los seis
+   * estilos de celda de T-009.
    *
-   * **Opcional a propósito, y es pendiente del backend.** El backend ya guarda el turno así, por
-   * agente-día con su propio `start`/`end` (`ops_shift_assignments`), pero `GET /programacion`
-   * todavía no lo devuelve. Con `.default(null)` la respuesta de hoy, que omite la clave, sigue
-   * validando: un campo requerido rompería la lectura de la grilla contra el backend real. Cuando
-   * el backend lo exponga, se le saca el `.default()`.
+   * **Obligatorio: el backend lo entrega.** Tanto `GET /programacion` como `GET /mi-horario` mandan
+   * la clave en cada agente-día, con el turno que guarda `ops_shift_assignments`; un día de
+   * descanso llega como `null`. Tuvo `.default(null)` mientras fue pendiente del backend, y
+   * sacárselo es lo que hace que una respuesta sin la clave se detenga acá, con el campo exacto, en
+   * vez de pintar la grilla entera como si nadie tuviera turno.
    */
-  shift: timeRangeSchema.nullable().default(null),
+  shift: timeRangeSchema.nullable(),
   // `null` cuando el día todavía no tiene programación guardada: no hay versión que comparar. Se
   // reenvía tal cual en `expected_updated_at` (mismo criterio que `ScheduleDayEntry` en el portal
   // de Junta).

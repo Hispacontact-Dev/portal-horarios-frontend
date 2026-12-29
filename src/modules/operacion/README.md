@@ -3,8 +3,9 @@
 Todo el producto nuevo de Planeación vive acá. Hoy están construidos el **modelo de datos**
 (`types/`, T-004), la **capa que habla con el backend** (`api/`, T-005), la **capa de datos de
 ejemplo** (`mocks/`, T-006), la **lógica derivada y el estado de la semana** (`engine/`, `store/`
-y `hooks/`, T-007) los **permisos por rol** (`utils/permissions.ts`, T-008) y la primera vista del producto, el
-**horario del agente** (`pages/MiHorarioView.tsx`, T-008).
+y `hooks/`, T-007) los **permisos por rol** (`utils/permissions.ts`, T-008), la primera vista del producto, el
+**horario del agente** (`pages/MiHorarioView.tsx`, T-008) y las **utilidades de fechas, horas y
+franjas** (`engine/slots.ts`, `engine/week.ts`, `engine/time.ts` y `utils/format.ts`, T-010).
 
 El backend ya expone **las treinta y ocho rutas del módulo**: las etapas 1 a 6 del Anexo A más la
 cobertura, entregadas entre el 2026-11-27 y el 2026-12-01. El contrato quedó acordado en
@@ -32,7 +33,7 @@ desde `@ops/pages`.
 |---|---|---|
 | `api/` | Wrappers de los endpoints del módulo | `fetch` suelto: todo pasa por `apiFetch` de `@/lib/api/client` |
 | `components/` | Componentes del módulo (`layout/` es su chasis visual) | Vistas de página completas → `pages/` |
-| `engine/` | Lógica pura y derivada: cobertura por hora, cálculo de franjas | Nada que toque React o `fetch` |
+| `engine/` | Lógica pura y derivada: franjas, semana, horas, cobertura por hora | Nada que toque React o `fetch`; el formato del texto → `utils/` |
 | `hooks/` | Hooks del módulo, sobre `useAsyncResource` / `useAsyncAction` | Estado global |
 | `mocks/` | Las fixtures y el mock de las rutas, detrás de `NEXT_PUBLIC_OPS_MOCKS` | Datos de ejemplo fuera de acá: ningún componente ni servicio los conoce |
 | `pages/` | Vistas de página, una por sub-pestaña | `export default` de ruta (eso es de `src/app/`) |
@@ -104,8 +105,8 @@ El backend entregó su parte con T-008, y **la lectura no quedó en un guard sin
 
 | Guard | Roles | Rutas |
 |---|---|---|
-| `require_ops_read` | `planeacion`, `lider` | catálogos, `/agentes`, `/turnos`, `/descansos`, `/semanas`, `/historial`, `/notificaciones` |
-| `require_ops_schedule_read` | `planeacion`, `lider`, `agente` | `GET /programacion`, `GET /cobertura`, `GET /mi-horario` |
+| `require_ops_read` | `planeacion`, `lider` | `/agentes`, `/turnos`, `/descansos`, `/semanas`, `/historial`, `/notificaciones` |
+| `require_ops_schedule_read` | `planeacion`, `lider`, `agente` | `GET /programacion`, `GET /cobertura`, `GET /mi-horario`, `GET /campanas/{id}/actividades`, `GET /estados-programacion` |
 | `require_ops_write` | `planeacion` | escrituras, sin cambios |
 
 Partirlo así fue decisión del backend y es la correcta: abrir `require_ops_read` al `agente` le
@@ -136,16 +137,21 @@ Los tres errores de negocio llegan a pantalla con el copy de `getMySchedule`, no
 crudo: el `detail` del backend está escrito para Planeación, y acá quien lee es la única persona del
 módulo que no puede resolver nada por su cuenta.
 
-**Lo que el backend todavía debe**: mover `GET /campanas/{id}/actividades` y
-`GET /estados-programacion` a `require_ops_schedule_read`. Sin eso el horario del agente se ve con
-ids en vez de nombres de actividad, que es justamente el caso que `segmentLabel` tolera en
-`pages/MiHorarioView.tsx`. Al moverlas conviene acotar la primera a la campaña propia: toma el id
-por ruta, así que tal cual le abriría las actividades de cualquier campaña.
+**Las dos lecturas de catálogo ya se movieron** a `require_ops_schedule_read` (pedido de T-009, ya
+entregado): sin eso el horario del agente se veía con ids en vez de nombres de actividad, que es el
+caso que `segmentLabel` todavía tolera en `pages/MiHorarioView.tsx` por si una de las dos peticiones
+falla.
+
+Quedó **sin acotar a la campaña propia**, y fue decisión del backend: un agente puede listar las
+actividades de otra campaña. Son datos de referencia —nombre, color, `counts_for_coverage`— sin
+información de personas, y acotarlo exigía sacar `check_campaign_scope` de `ops_program_service`
+para no cerrar un ciclo de imports. La restricción por campaña sigue intacta donde importa, que es
+`GET /programacion` y `GET /mi-horario`.
 
 ## Modelo de datos (`types/`)
 
 **El esquema es la fuente de verdad y el tipo se deriva** con `z.infer`. Un archivo por dominio, y
-desde afuera solo el barril `@ops/types` (112 símbolos: 56 esquemas y sus 56 tipos). Si alguna vez
+desde afuera solo el barril `@ops/types` (114 símbolos: 57 esquemas y sus 57 tipos). Si alguna vez
 hay que declarar un tipo a mano al lado de su esquema, son dos definiciones del mismo contrato y se
 van a desincronizar: no se hace.
 
@@ -225,6 +231,11 @@ Tres archivos, ninguno con React:
 mano: o sale de la rampa del tema por `var(--…)`, o sale de esta capa. `theme/` no tiene consumidor
 fuera del módulo, así que no se exporta en ningún barril público.
 
+`hexColorSchema` (`types/primitives.ts`) no es una excepción: no guarda ningún color, valida el
+**formato** del que llega del backend, y es más estricto que `contrast.ts` a propósito. Al escribir
+se acepta solo `#RRGGBB`, que es lo que el backend acepta; al pintar se acepta también `#RGB`,
+porque ahí el trabajo es mostrar lo que ya está guardado, no juzgarlo.
+
 Está escrito acá, y no reusado, porque `@/lib/utils/scheduleStatus` —donde vive `statusVisualProps`,
 el equivalente del portal de Junta— está prohibido por la frontera (T-003). La forma es la misma a
 propósito: `{ className, style }`, y **solo color, nunca geometría**. El tamaño lo pone quien la usa,
@@ -246,9 +257,9 @@ Cuatro contenidos y dos modificadores, que se componen con cualquiera de ellos y
 
 `empty` y `blocked` **no son lo mismo**, y la diferencia es de negocio: en la primera hay jornada que
 cubrir y falta asignarla, en la segunda el agente no tiene turno en esa franja y no hay nada que
-cubrir. Distinguirlas necesita `DayProgram.shift`, que el backend todavía no devuelve en
-`GET /programacion` (ver la nota en `types/program.ts`): hasta que lo haga, el estilo existe pero la
-grilla no puede saber cuál de las dos celdas le toca.
+cubrir. Distinguirlas necesita `DayProgram.shift`, que el backend ya devuelve en `GET /programacion`
+—por eso el campo dejó de tener `.default(null)` en `types/program.ts`—, así que lo que falta para
+que la diferencia se vea no es el dato sino la grilla.
 
 La **selección** va hacia adentro (`outline-offset` negativo): en una grilla de franjas de 30 minutos
 un borde que crece hacia afuera se come la celda vecina y mueve la fila.
@@ -283,16 +294,18 @@ paleta los corre al tono vecino que sí pasa.
 
 La paleta no es un candado. `textOn` elige el mejor de los dos textos para **cualquier** color, así
 que una actividad configurada con un color de la franja ciega se pinta igual, con el texto más
-legible de los dos, por debajo de AA. Mientras `ActivityCreate.color` sea `str` libre en el backend
-no hay dónde avisarlo; con el formato validado se podrá advertir en el alta.
+legible de los dos, por debajo de AA. El formato ya está validado en las dos puntas —`#RRGGBB` en
+`hexColorSchema` y en el backend—, pero el formato no es el contraste: un color de la franja ciega
+pasa el regex. El aviso va en el selector de color del catálogo de actividades, que no existe
+todavía, y `ACTIVITY_PALETTE` es lo que va a ofrecer ahí.
 
 ### El respaldo neutro
 
 `activityColorOf` devuelve `NEUTRAL_CELL_BG` en tres casos distintos con el mismo final: la actividad
-trae `color: ""`, trae algo que no es un hex, o **no se pudo resolver contra el catálogo**. El tercero
-no es hipotético: el agente recibe 403 en `GET /campanas/{id}/actividades` y
-`GET /estados-programacion` mientras el backend no mueva esas dos lecturas a
-`require_ops_schedule_read`, así que hoy su horario se ve en neutro y con ids en vez de nombres. La
+trae `color: ""` —un documento guardado antes de que el backend validara el formato, que la lectura
+sigue tolerando a propósito—, trae algo que no es un hex, o **no se pudo resolver contra el
+catálogo**. El tercero no es hipotético aunque el 403 del agente ya no exista: el horario llega por
+una petición y los catálogos por otras dos, y esas dos pueden estar cargando o fallar solas. La
 celda se pinta igual: lo que se pierde es el color, no la programación.
 
 ### Dónde se ve
@@ -524,3 +537,40 @@ reemplazó por este módulo único, que es lo que permite expresar la frontera c
 zona de lint. El documento de T-001 queda como histórico; **la convención vigente sobre
 dónde vive el código del módulo es este README.** El resto de T-001 (vocabulario único
 ACTIVIDAD, nomenclatura, definición de "terminado") sigue en pie sin cambios.
+
+## Utilidades de fechas, horas y franjas (T-010)
+
+Toda la lógica de tiempo del módulo vive en `engine/` y su formato en `utils/format.ts`. Antes de
+T-010 estaba repetida en **cinco archivos**: `engine/coverage.ts`, `mocks/handlers/program.ts`,
+`mocks/handlers/coverage.ts`, `mocks/selfcheck.ts` y `mocks/generators/week.ts` tenían cada uno su
+`minutesOf`, su cuenta de franjas, su chequeo de alineación o su regla de solape. Cuatro de ellos
+reescribían `minutesOf` con el mismo cuerpo. Es justo lo que la grilla (BL-06) habría vuelto a
+copiar una sexta vez.
+
+| Qué | Dónde | Notas |
+|---|---|---|
+| `minutesOf`, `timeOf`, `hourLabelOf` | `engine/time.ts` | Minutos enteros, nunca horas decimales: los bordes de tramo se suman y comparan |
+| `buildSlots`, `slotCount`, `slotIndexOf`, `slotAt`, `isAlignedToSlot` | `engine/slots.ts` | El tamaño de franja es **dato de la campaña**, nunca constante |
+| `overlaps`, `overlapsMinutes`, `durationMinutes` | `engine/slots.ts` | `overlapsMinutes` es la definición única de "se cruzan" |
+| `weekStartOf`, `weekDatesOf`, `weekNumberOf` | `engine/week.ts` | Semana lunes-domingo; el número es **ISO 8601** |
+| `formatOpsDayLabel`, `formatOpsDate`, `formatSlotLabel`, … | `utils/format.ts` | Español, `es-CO`, zona del portal |
+
+Dos reglas que todo lo de arriba respeta:
+
+1. **Los intervalos son semiabiertos `[inicio, fin)`.** 07:00–07:30 y 07:30–08:00 son vecinas, no
+   solapadas, y `operating_end` es la hora de cierre: no pertenece a ninguna franja. Un cierre a las
+   20:30 con franjas de 30 minutos da 27 columnas, la última 20:00–20:30.
+2. **Solo franjas completas.** El mismo rango con franjas de 60 minutos da 13 columnas y los 30
+   minutos finales quedan afuera: media franja no es una columna, y el backend responde 422 a un
+   tramo desalineado, así que ofrecerla sería ofrecer un guardado que va a fallar.
+
+Las fechas se manejan como `IsoDate` ("YYYY-MM-DD") y la conversión a `Date` no sale de
+`engine/week.ts`: una fecha suelta no tiene hora ni zona, y en cuanto se vuelve `Date` empieza a
+tenerlas. La aritmética de días la hace el chasis (`@/lib/utils/week`), que ya resuelve el
+calendario local; Colombia no tiene horario de verano, así que el día nunca se corre.
+
+**Lo que T-010 no trae:** pruebas unitarias. El "Hecho cuando" de la tarea las pide, pero el
+proyecto no tiene runner y agregarlo lo decide el usuario (AGENTS.md): es T-095. Los criterios de
+aceptación de la tarea quedaron escritos como casos concretos —27 franjas de 30 minutos, 13 de 60,
+los solapes de 07:00–08:00 contra 08:00–09:00, las semanas ISO del cruce de año— para que se porten
+directo cuando el runner exista.

@@ -69,11 +69,11 @@ interface SegmentLabel {
 /**
  * El nombre y el color de un tramo, resueltos contra los catálogos.
  *
- * **Si el catálogo no está, cae en el id y sigue.** No es una precaución genérica: mientras el
- * backend no mueva `GET /campanas/{id}/actividades` y `GET /estados-programacion` al guard de
- * consulta, las dos lecturas le responden 403 al agente. Su horario tiene que verse igual —con las
- * horas, que es el dato que vino a buscar— aunque las etiquetas no se puedan resolver: una
- * actividad sin resolver entra con `color: undefined` y la capa de color le da el respaldo neutro.
+ * **Si el catálogo no está, cae en el id y sigue.** Las dos lecturas ya están en el guard de
+ * consulta y el agente las recibe, pero puede estar cargando o fallar sola —el horario llega por
+ * una petición y los catálogos por otras dos—, y las horas, que son el dato que el agente vino a
+ * buscar, no dependen de ellas. Una actividad sin resolver entra con `color: undefined` y la capa
+ * de color le da el respaldo neutro.
  */
 function segmentLabel(
   content: ProgramCellContent,

@@ -16,6 +16,7 @@ import type { CoverageCountsByHour, CoverageRow, CoverageTable } from "../types/
 import type { IsoDate } from "../types/primitives";
 import type { DayProgram, WeekProgram } from "../types/program";
 import { isActivityCell } from "../types/guards";
+import { overlapsMinutes } from "./slots";
 import { MINUTES_PER_HOUR, hourLabelOf, minutesOf } from "./time";
 
 /**
@@ -42,9 +43,13 @@ function coveringActivitiesInHour(day: DayProgram, hour: number, counting: Set<s
     const { content } = segment;
     if (!isActivityCell(content) || !counting.has(content.activity_id)) continue;
 
-    const overlaps =
-      minutesOf(segment.start) < hour + MINUTES_PER_HOUR && minutesOf(segment.end) > hour;
-    if (overlaps) found.add(content.activity_id);
+    const covers = overlapsMinutes(
+      minutesOf(segment.start),
+      minutesOf(segment.end),
+      hour,
+      hour + MINUTES_PER_HOUR,
+    );
+    if (covers) found.add(content.activity_id);
   }
 
   return [...found];

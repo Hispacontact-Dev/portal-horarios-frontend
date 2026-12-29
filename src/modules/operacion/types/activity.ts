@@ -8,7 +8,7 @@
 
 import { z } from "zod";
 
-import { auditFieldsSchema } from "./primitives";
+import { auditFieldsSchema, hexColorSchema } from "./primitives";
 
 export const activitySchema = auditFieldsSchema.extend({
   id: z.string(),
@@ -17,8 +17,9 @@ export const activitySchema = auditFieldsSchema.extend({
   campaign_id: z.string(),
   name: z.string(),
   // Dato de negocio que llega del backend, no un token del tema: es la única excepción sancionada
-  // al hex en componentes (T-001 §2.3). Puede venir vacío, y ahí la UI aplica un neutro de respaldo
-  // con texto de contraste calculado.
+  // al hex en componentes (T-001 §2.3). La lectura queda tolerante —`z.string()` y no
+  // `hexColorSchema`— porque el backend devuelve `""` para los documentos guardados antes de que
+  // validara el formato; ahí la UI aplica un neutro de respaldo con texto de contraste calculado.
   color: z.string(),
   // `true` en las actividades operativas, que son las que suman en la cobertura (brief §9). Misma
   // clave que en `AbsenceStatus`, para que el motor de cobertura lea un solo nombre de campo.
@@ -31,7 +32,9 @@ export type Activity = z.infer<typeof activitySchema>;
 export const activityCreateSchema = z.object({
   campaign_id: z.string(),
   name: z.string().min(1, "El nombre de la actividad es obligatorio"),
-  color: z.string(),
+  // Estricto al escribir: el backend responde 422 a cualquier otra cosa, así que el color inválido
+  // se detiene en el formulario y no sale a la red.
+  color: hexColorSchema,
   counts_for_coverage: z.boolean(),
 });
 

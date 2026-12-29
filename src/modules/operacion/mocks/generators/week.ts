@@ -12,6 +12,9 @@
 
 import { addDays, parseISODate, toISODate } from "@/lib/utils/week";
 
+import { slotCount } from "../../engine/slots";
+import { minutesOf, timeOf } from "../../engine/time";
+
 import type { Activity } from "../../types/activity";
 import type { Agent } from "../../types/agent";
 import type { Campaign } from "../../types/campaign";
@@ -26,18 +29,6 @@ const LUNCH_STATUS = "st_almuerzo";
 
 /** Qué proporción de los días con turno quedan sin programar en una semana "sparse". */
 const SPARSE_UNPROGRAMMED_RATIO = 0.7;
-
-// Conversión minutos <-> "HH:MM". Privadas del generador a propósito: las utilidades de horas y
-// franjas del módulo son de T-010, y adelantarlas acá sería decidir su forma desde una fixture.
-function toMinutes(time: string): number {
-  const [hours, minutes] = time.split(":").map(Number);
-  return hours * 60 + minutes;
-}
-
-function toTime(minutes: number): string {
-  const hours = Math.floor(minutes / 60);
-  return `${String(hours).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
-}
 
 function allowedActivitiesFor(agent: Agent, activities: readonly Activity[]): Activity[] {
   return activities.filter(
@@ -61,8 +52,8 @@ function fillShift(
   random: MockRandom,
 ): ProgramSegment[] {
   const slot = campaign.slot_minutes;
-  const start = toMinutes(shift.start);
-  const totalSlots = Math.floor((toMinutes(shift.end) - start) / slot);
+  const start = minutesOf(shift.start);
+  const totalSlots = slotCount(shift, slot);
   if (totalSlots <= 0 || allowed.length === 0) return [];
 
   const segments: ProgramSegment[] = [];
@@ -71,7 +62,7 @@ function fillShift(
   const push = (slots: number, content: ProgramCellContent): void => {
     if (slots <= 0) return;
     const next = cursor + slots * slot;
-    segments.push({ start: toTime(cursor), end: toTime(next), content });
+    segments.push({ start: timeOf(cursor), end: timeOf(next), content });
     cursor = next;
   };
 

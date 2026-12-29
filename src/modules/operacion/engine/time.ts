@@ -22,3 +22,21 @@ export function hourLabelOf(minutes: number): TimeOfDay {
   const hour = Math.floor(minutes / MINUTES_PER_HOUR);
   return `${String(hour).padStart(2, "0")}:00`;
 }
+
+/**
+ * `450` → `"07:30"`: la inversa de `minutesOf`.
+ *
+ * Es la conversión que el generador de fixtures tenía aparte como `toTime`, con la nota de que
+ * decidir su forma desde una fixture era adelantarse a T-010. Acá queda decidida: minutos desde la
+ * medianoche del mismo día, sin acarreo a la siguiente.
+ *
+ * **No valida el rango.** Fuera de [0, 1440) devuelve algo que no es una hora del día —`timeOf(1440)`
+ * da `"24:00"` y `timeOf(-30)` da `"-1:30"`—, y el backend lo rechazaría con 422. No se recorta ni
+ * se envuelve a propósito: un llamador que llegó ahí sumó mal un tramo, y un `"23:59"` silencioso
+ * esconde el error en vez de mostrarlo. Dentro del módulo no es alcanzable con datos del contrato:
+ * `operating_end` es 23:59 como máximo y `slotCount` solo cuenta franjas completas.
+ */
+export function timeOf(minutes: number): TimeOfDay {
+  const hours = Math.floor(minutes / MINUTES_PER_HOUR);
+  return `${String(hours).padStart(2, "0")}:${String(minutes % MINUTES_PER_HOUR).padStart(2, "0")}`;
+}

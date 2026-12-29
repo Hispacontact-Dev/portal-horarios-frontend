@@ -11,6 +11,7 @@
 
 export {
   auditFieldsSchema,
+  hexColorSchema,
   isoDateSchema,
   slotMinutesSchema,
   slotSchema,
@@ -20,6 +21,7 @@ export {
 } from "./primitives";
 export type {
   AuditFields,
+  HexColor,
   IsoDate,
   Slot,
   SlotMinutes,

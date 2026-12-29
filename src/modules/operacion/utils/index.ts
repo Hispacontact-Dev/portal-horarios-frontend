@@ -4,6 +4,14 @@ export type { OpsSection, OpsSectionKey, ProbeableSectionKey } from "./sections"
 export { canReadOpsSection, canWriteOpsSection, opsSectionsForRole } from "./permissions";
 export type { OpsCapability } from "./permissions";
 export {
+  formatDateRangeLabel,
+  formatOpsDate,
+  formatOpsDayLabel,
+  formatOpsWeekday,
+  formatSlotLabel,
+  formatTimeRangeLabel,
+} from "./format";
+export {
   isOpsModuleEnabled,
   areOpsMocksEnabled,
   opsMocksLatencyMs,

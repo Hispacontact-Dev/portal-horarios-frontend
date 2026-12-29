@@ -2,6 +2,9 @@
 
 import { addDays, parseISODate, toISODate } from "@/lib/utils/week";
 
+import { isAlignedToSlot } from "../../engine/slots";
+import { minutesOf } from "../../engine/time";
+
 import type { Campaign } from "../../types/campaign";
 import {
   dayProgramSaveInputSchema,
@@ -108,11 +111,6 @@ function readWeek(request: OpsMockRequest): WeekProgram {
   };
 }
 
-function minutesOf(time: string): number {
-  const [hours, minutes] = time.split(":").map(Number);
-  return hours * 60 + minutes;
-}
-
 /**
  * Las validaciones de un día que se guarda. Devuelve el motivo del 422, o `null` si está bien.
  *
@@ -127,6 +125,7 @@ function saveRejection(
   agent: { id: string; full_name: string; allowed_activity_ids: string[] },
 ): string | null {
   const { activities, absenceStatuses } = store();
+  const operatingRange = { start: campaign.operating_start, end: campaign.operating_end };
   const base = minutesOf(campaign.operating_start);
   const operatingEnd = minutesOf(campaign.operating_end);
   let previousEnd = base;
@@ -139,7 +138,10 @@ function saveRejection(
     if (start < base || end > operatingEnd) {
       return `El tramo ${segment.start}-${segment.end} se sale del horario de la campaña`;
     }
-    if ((start - base) % campaign.slot_minutes !== 0 || (end - base) % campaign.slot_minutes !== 0) {
+    if (
+      !isAlignedToSlot(segment.start, operatingRange, campaign.slot_minutes) ||
+      !isAlignedToSlot(segment.end, operatingRange, campaign.slot_minutes)
+    ) {
       return `El tramo ${segment.start}-${segment.end} está desalineado de la franja de ${campaign.slot_minutes} minutos`;
     }
     if (start < previousEnd) return `El tramo ${segment.start}-${segment.end} se solapa con el anterior`;

@@ -11,6 +11,9 @@
 import { ApiError } from "@/lib/api/client";
 import { addDays, addWeeks, mondayOf, toISODate } from "@/lib/utils/week";
 
+import { isAlignedToSlot } from "../engine/slots";
+import { minutesOf } from "../engine/time";
+
 import {
   createAbsenceStatus,
   listAbsenceStatuses,
@@ -109,11 +112,6 @@ function noFilters(campaignId: string, weekStart: string) {
   };
 }
 
-function minutesOf(time: string): number {
-  const [hours, minutes] = time.split(":").map(Number);
-  return hours * 60 + minutes;
-}
-
 /**
  * Comprueba las reglas que el generador de semanas no puede romper sin invalidar las pantallas que
  * se construyan sobre él. Devuelve el primer incumplimiento, o `null` si la semana está sana.
@@ -138,8 +136,11 @@ function weekInvariant(week: WeekProgram, agents: readonly Agent[]): string | nu
         previousEnd = end;
 
         // Alineación a la franja de la campaña: el backend rechaza con 422 un tramo desalineado.
-        const base = minutesOf(week.operating_start);
-        if ((start - base) % week.slot_minutes !== 0 || (end - base) % week.slot_minutes !== 0) {
+        const operatingRange = { start: week.operating_start, end: week.operating_end };
+        if (
+          !isAlignedToSlot(segment.start, operatingRange, week.slot_minutes) ||
+          !isAlignedToSlot(segment.end, operatingRange, week.slot_minutes)
+        ) {
           return `tramo desalineado de la franja en ${row.full_name} ${day.date}`;
         }
 
