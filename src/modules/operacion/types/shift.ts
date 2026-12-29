@@ -28,6 +28,24 @@ export const shiftTemplateSchema = z.object({
   created_by: z.string().nullable(),
   updated_at: z.string().nullable(),
   updated_by: z.string().nullable(),
+  /**
+   * Cuántos agentes **distintos** tienen este turno asignado de hoy en adelante.
+   *
+   * No se almacena: lo cuenta el servicio sobre las asignaciones, cruzando el `template_id` que
+   * cada agente-día guarda (`_with_agents_using` en `ops_catalog_service.py`). Cuenta agentes y no
+   * días —el mismo agente veinte días es un agente— y mira de hoy en adelante, porque lo que sirve
+   * para decidir si retirar un turno es quién lo tiene programado, no quién lo tuvo.
+   *
+   * **Sin `default`, a propósito.** El backend lo manda en todas las respuestas de `/turnos`
+   * (`_with_agents_using` las cubre a las cinco), así que un campo ausente es un contrato roto y
+   * tiene que fallar como tal. Con un default, esa respuesta se leería como cero y la pantalla
+   * diría "ningún agente lo tiene asignado" justo en el diálogo donde se decide retirar el turno.
+   *
+   * El cero que **sí** llega tampoco significa "nadie la usa": las asignaciones anteriores a T-032
+   * no guardaban de qué plantilla salían y no se pueden contar. Por eso todo el copy que lo muestra
+   * dice "de hoy en adelante" en vez de afirmar que está sin uso.
+   */
+  agents_using: z.number().int().nonnegative(),
   ...shiftSchema.shape,
 });
 

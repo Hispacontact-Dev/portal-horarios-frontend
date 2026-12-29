@@ -65,10 +65,23 @@ export function ShiftTemplateStatusConfirmation({
                 ofrecerse al asignar turnos, <strong>en todas las campañas</strong>: la biblioteca de
                 turnos es del módulo entero, no de una campaña.
               </p>
+              {/* Dónde se está usando, que es lo que el desglose de T-034 pide ver antes de
+                  retirarlo. El número sale de `agents_using`, que el backend cuenta sobre las
+                  asignaciones; el copy dice "de hoy en adelante" porque es la ventana que ese conteo
+                  mira, no una aproximación. */}
+              <p>
+                {template.agents_using === 0
+                  ? "Ningún agente lo tiene asignado de hoy en adelante."
+                  : template.agents_using === 1
+                    ? "1 agente lo tiene asignado de hoy en adelante."
+                    : `${template.agents_using} agentes lo tienen asignado de hoy en adelante.`}
+              </p>
+
               {/* Lo que el backend hace y lo que no: `_set_enabled` solo da vuelta la bandera. */}
               <p>
-                Los turnos <strong>ya asignados siguen en pie</strong>: se guardaron por agente y día
-                con sus propias horas, así que ninguna semana programada cambia.
+                Los turnos <strong>ya asignados siguen en pie</strong> —también los de antes de hoy,
+                que no entran en esa cuenta—: se guardaron por agente y día con sus propias horas, así
+                que ninguna semana programada cambia.
               </p>
               <p className="text-[var(--neutral-700)]">
                 Sigue en la biblioteca y se puede volver a activar cuando haga falta.

@@ -57,6 +57,64 @@ export const EMPTY_SHIFT_TEMPLATE_FORM_VALUES: ShiftTemplateFormValues = {
   weekdays: ["monday", "tuesday", "wednesday", "thursday", "friday"],
 };
 
+/**
+ * Los valores del formulario cargados con una plantilla existente, para duplicarla (T-034).
+ *
+ * Copia la jornada y los días, **no** la identidad: `id`, `is_enabled` y la auditoría no son valores
+ * del formulario, y por eso la copia nace como cualquier alta —activa, con su propio id y su propio
+ * `created_at`—. Es lo que hace que sea una copia **independiente**: editar o desactivar el original
+ * después no la toca, porque no hay ninguna referencia entre las dos.
+ */
+export function valuesFromShiftTemplate(
+  template: ShiftTemplate,
+  name: string,
+): ShiftTemplateFormValues {
+  return {
+    name,
+    start: template.start,
+    end: template.end,
+    weekdays: WEEKDAY_ORDER.filter((day) => template.weekdays.includes(day)),
+  };
+}
+
+/** El sufijo con el que se propone el nombre de una copia. */
+const COPY_SUFFIX = "copia";
+
+/**
+ * Un nombre libre para la copia: "Mañana (copia)", y si ese ya está tomado, "(copia 2)", "(copia 3)"…
+ *
+ * Se propone uno libre en vez de dejar que choque: duplicar es un atajo, y arrancar con el error del
+ * nombre repetido puesto convertiría el atajo en un formulario a corregir. Igual es una propuesta y
+ * no una decisión —el campo queda editable— y el 409 del servidor sigue teniendo la última palabra,
+ * porque la biblioteca cargada puede estar vieja.
+ *
+ * Si el nombre no entra en el largo que acepta el backend, se recorta la base y no el sufijo: lo que
+ * identifica a la copia es justamente el "(copia)".
+ */
+export function suggestedCopyName(
+  sourceName: string,
+  siblings: readonly ShiftTemplate[],
+): string {
+  const build = (attempt: number): string => {
+    const suffix = attempt === 1 ? ` (${COPY_SUFFIX})` : ` (${COPY_SUFFIX} ${attempt})`;
+    // `trimEnd` después del recorte: cortar en medio de un espacio dejaría "Nombre  (copia)".
+    const base = sourceName
+      .trim()
+      .slice(0, MAX_SHIFT_TEMPLATE_NAME_LENGTH - suffix.length)
+      .trimEnd();
+    return `${base}${suffix}`;
+  };
+
+  // El tope es la cantidad de plantillas más una: con N nombres tomados, a lo sumo hay que probar
+  // N + 1 veces para encontrar uno libre. Así el bucle termina siempre, sin un `while (true)`.
+  for (let attempt = 1; attempt <= siblings.length + 1; attempt += 1) {
+    const candidate = build(attempt);
+    if (!siblings.some((it) => sameShiftTemplateName(it.name, candidate))) return candidate;
+  }
+
+  return build(siblings.length + 1);
+}
+
 /** Si el texto es una hora del contrato (`"HH:MM"`, 24 horas). Un campo vacío no lo es. */
 export function isTimeOfDay(value: string): boolean {
   return timeOfDaySchema.safeParse(value).success;

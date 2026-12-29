@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { ErrorState } from "@/components/ui/ErrorState";
@@ -16,7 +16,10 @@ import {
 import {
   hasWeekday,
   MAX_SHIFT_TEMPLATE_NAME_LENGTH,
+  suggestedCopyName,
+  valuesFromShiftTemplate,
   type OperatingRange,
+  type ShiftTemplateFormValues,
 } from "../../utils/shiftTemplateForm";
 
 /**
@@ -42,6 +45,13 @@ interface ShiftTemplateFormProps {
   operatingRange: OperatingRange | null;
   onSaved: (template: ShiftTemplate) => void;
   onCancel: () => void;
+  /**
+   * La plantilla que se está duplicando (T-034), o `undefined` en un alta desde cero.
+   *
+   * **No cambia lo que hace el formulario**, que sigue siendo un `POST /turnos`: solo precarga la
+   * jornada y propone un nombre libre. Por eso la copia es independiente del original.
+   */
+  source?: ShiftTemplate;
 }
 
 const LABEL_CLASS = "flex flex-col gap-1.5 text-[13px] text-[var(--text)]";
@@ -53,9 +63,23 @@ export function ShiftTemplateForm({
   operatingRange,
   onSaved,
   onCancel,
+  source,
 }: ShiftTemplateFormProps) {
-  const form = useShiftTemplateForm({ siblings, operatingRange, onSaved });
+  // Se calcula una vez, en el primer render, porque es con lo que el formulario arranca: recalcularlo
+  // al recargar la biblioteca cambiaría el nombre debajo de quien lo está editando.
+  const [initialValues] = useState<ShiftTemplateFormValues | undefined>(() =>
+    source === undefined
+      ? undefined
+      : valuesFromShiftTemplate(source, suggestedCopyName(source.name, siblings)),
+  );
+  const form = useShiftTemplateForm({
+    siblings,
+    operatingRange,
+    onSaved,
+    ...(initialValues === undefined ? {} : { initialValues }),
+  });
   const baseId = useId();
+  const isDuplicating = source !== undefined;
 
   const titleId = `${baseId}-title`;
   const nameErrorId = `${baseId}-name-error`;
@@ -80,11 +104,20 @@ export function ShiftTemplateForm({
       className="panel max-h-[85vh] w-[min(92vw,520px)] overflow-y-auto px-[22px] py-5"
     >
       <h2 id={titleId} className="font-heading text-[22px] font-semibold uppercase leading-none">
-        Nuevo turno
+        {isDuplicating ? "Duplicar turno" : "Nuevo turno"}
       </h2>
 
+      {/* La copia se explica como lo que es: un turno nuevo con los valores de otro. Decirlo evita la
+          duda de si queda atado al original, que es justo lo que el "hecho cuando" de T-034 pide.
+          **Enumera los tres campos en vez de decir "la jornada"**, y no es un rodeo: el backend ya
+          guarda `breaks` y `campaign_id` en la plantilla, y el frontend todavía no los modela, así
+          que la copia no los arrastra. Prometer "la jornada" prometería los descansos. No se nombran
+          los que faltan porque esta pantalla no los muestra: nombrar un campo invisible no le dice
+          nada a quien duplica. Ver el pendiente de T-032. */}
       <p className={`mt-1.5 ${HINT_CLASS}`}>
-        Se agrega a la biblioteca de todas las campañas y queda activo para asignar.
+        {isDuplicating
+          ? `Se crea un turno nuevo con la entrada, la salida y los días de ${source.name}. Queda independiente: cambiar o desactivar el original no lo toca.`
+          : "Se agrega a la biblioteca de todas las campañas y queda activo para asignar."}
       </p>
 
       <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-4" noValidate>
@@ -207,7 +240,13 @@ export function ShiftTemplateForm({
             Cancelar
           </Button>
           <Button type="submit" disabled={form.isSubmitting}>
-            {form.isSubmitting ? "Creando…" : "Crear turno"}
+            {form.isSubmitting
+              ? isDuplicating
+                ? "Duplicando…"
+                : "Creando…"
+              : isDuplicating
+                ? "Duplicar turno"
+                : "Crear turno"}
           </Button>
         </div>
       </form>

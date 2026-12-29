@@ -191,7 +191,9 @@ export {
   operatingRangeWarning,
   shiftTemplateFormFieldForServerMessage,
   shiftTemplateNameError,
+  suggestedCopyName,
   toggleWeekday,
+  valuesFromShiftTemplate,
   validateShiftTemplateForm,
 } from "./shiftTemplateForm";
 export type {

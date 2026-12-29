@@ -50,6 +50,14 @@ export interface UseShiftTemplateFormOptions {
   operatingRange: OperatingRange | null;
   /** Se llama con el turno creado, después de que el backend confirmó. */
   onSaved: (template: ShiftTemplate) => void;
+  /**
+   * Con qué valores arranca el formulario. Sin esto, arranca vacío.
+   *
+   * Es lo que usa el duplicado (T-034): los valores de la plantilla de origen con un nombre libre
+   * propuesto. **Sigue siendo un alta**: lo precargado son valores, no una referencia al original,
+   * así que lo que se crea es una copia independiente.
+   */
+  initialValues?: ShiftTemplateFormValues;
 }
 
 export interface ShiftTemplateFormState {
@@ -74,9 +82,13 @@ export function useShiftTemplateForm({
   siblings,
   operatingRange,
   onSaved,
+  initialValues,
 }: UseShiftTemplateFormOptions): ShiftTemplateFormState {
+  // Solo del primer render: el `Modal` no renderiza nada cerrado, así que cada apertura monta el
+  // formulario de nuevo y vuelve a leer lo que le toca. Que los valores iniciales cambien en vivo no
+  // es un caso: cambiarían bajo lo que alguien está tipeando.
   const [values, setValues] = useState<ShiftTemplateFormValues>(
-    EMPTY_SHIFT_TEMPLATE_FORM_VALUES,
+    initialValues ?? EMPTY_SHIFT_TEMPLATE_FORM_VALUES,
   );
   const [clientErrors, setClientErrors] = useState<ShiftTemplateFormErrors>({});
 

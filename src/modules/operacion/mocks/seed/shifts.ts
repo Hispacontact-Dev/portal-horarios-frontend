@@ -56,7 +56,17 @@ const SEEDS: ShiftTemplateSeed[] = [
   { id: "sh_nocturno", name: "Nocturno", start: "14:00", end: "22:00", weekdays: WORKWEEK, is_enabled: false },
 ];
 
-export const SEED_SHIFT_TEMPLATES: ShiftTemplate[] = SEEDS.map((seed) => ({
+/**
+ * La plantilla **como está guardada**, sin el conteo de uso.
+ *
+ * `agents_using` no se almacena ni acá ni en el backend: se cuenta sobre las asignaciones en cada
+ * lectura (`_with_agents_using`). Guardarlo en el store serían dos fuentes de verdad que se
+ * contradicen apenas alguien asigne un turno. Los handlers lo agregan al responder, que es
+ * exactamente lo que hace el servicio.
+ */
+export type StoredShiftTemplate = Omit<ShiftTemplate, "agents_using">;
+
+export const SEED_SHIFT_TEMPLATES: StoredShiftTemplate[] = SEEDS.map((seed) => ({
   id: seed.id,
   name: seed.name,
   is_enabled: seed.is_enabled ?? true,
@@ -75,7 +85,7 @@ export const SEED_SHIFT_TEMPLATES: ShiftTemplate[] = SEEDS.map((seed) => ({
 const WEEKDAY_ROTATION = ["sh_manana", "sh_intermedio", "sh_tarde"];
 const WEEKEND_TEMPLATE = "sh_fin_semana";
 
-function templatesFor(index: number): ShiftTemplate[] {
+function templatesFor(index: number): StoredShiftTemplate[] {
   const rotation = SEED_SHIFT_TEMPLATES.find(
     (template) => template.id === WEEKDAY_ROTATION[index % WEEKDAY_ROTATION.length],
   );
@@ -84,7 +94,7 @@ function templatesFor(index: number): ShiftTemplate[] {
   return index % 4 === 0 && weekend !== undefined ? [...assigned, weekend] : assigned;
 }
 
-function fitsCampaign(template: ShiftTemplate, campaign: Campaign | undefined): boolean {
+function fitsCampaign(template: StoredShiftTemplate, campaign: Campaign | undefined): boolean {
   if (campaign === undefined) return false;
   // Las horas son "HH:MM" en 24 horas, así que compararlas como texto da el mismo orden que como
   // tiempo. Un turno que se sale del rango operativo no se puede programar en la grilla.
