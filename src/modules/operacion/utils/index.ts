@@ -33,6 +33,16 @@ export {
 } from "./agentsFilters";
 export type { AgentClientFilters, AgentStatusFilter } from "./agentsFilters";
 export {
+  agentFormFieldForServerMessage,
+  buildAgentCreate,
+  EMPTY_AGENT_FORM_VALUES,
+  MAX_WEEKLY_HOURS,
+  MIN_WEEKLY_HOURS,
+  parseWeeklyHours,
+  validateAgentForm,
+} from "./agentForm";
+export type { AgentFormErrors, AgentFormField, AgentFormValues } from "./agentForm";
+export {
   isOpsModuleEnabled,
   areOpsMocksEnabled,
   opsMocksLatencyMs,

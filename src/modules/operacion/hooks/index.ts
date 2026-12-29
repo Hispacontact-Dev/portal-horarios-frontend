@@ -10,6 +10,8 @@ export { useAgents } from "./useAgents";
 export type { UseAgentsOptions } from "./useAgents";
 export { useAgentsFilters } from "./useAgentsFilters";
 export type { AgentsFilters, AgentsFiltersState } from "./useAgentsFilters";
+export { useAgentForm } from "./useAgentForm";
+export type { AgentFormState, UseAgentFormOptions } from "./useAgentForm";
 export { useAgentsTable } from "./useAgentsTable";
 export type { AgentsTableState, UseAgentsTableOptions } from "./useAgentsTable";
 export { useWeekProgram } from "./useWeekProgram";

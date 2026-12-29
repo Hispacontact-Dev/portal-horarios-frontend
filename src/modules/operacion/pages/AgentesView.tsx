@@ -1,10 +1,15 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
+import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
+import { Modal } from "@/components/ui/Modal";
+import { Toast } from "@/components/ui/Toast";
+import { useToast } from "@/lib/hooks/useToast";
 
+import { AgentForm } from "../components/agents/AgentForm";
 import { AgentsFilters } from "../components/agents/AgentsFilters";
 import { AgentsPagination } from "../components/agents/AgentsPagination";
 import { AgentsTable } from "../components/agents/AgentsTable";
@@ -15,6 +20,7 @@ import { useAgentsFilters, type AgentsFiltersState } from "../hooks/useAgentsFil
 import { useAgentsTable } from "../hooks/useAgentsTable";
 import { useCampaignActivities } from "../hooks/useCampaignActivities";
 import { useCampaigns } from "../hooks/useCampaigns";
+import { useOpsPermissions } from "../hooks/useOpsPermissions";
 import type { Agent } from "../types/agent";
 import type { Campaign } from "../types/campaign";
 import { filterAgents, type AgentStatusFilter } from "../utils/agentsFilters";
@@ -22,11 +28,11 @@ import { opsSectionByKey } from "../utils/sections";
 
 /**
  * El maestro de agentes de una campaña: consultar, filtrar, buscar, ordenar y paginar (T-013 y
- * T-014).
+ * T-014), y dar de alta (T-015).
  *
- * **De solo lectura.** Las acciones de la fila se limitan a abrir el detalle con lo que la lista ya
- * trajo: el alta es T-015, la edición T-016 y activar/inactivar T-017, y cada una necesita su
- * formulario o su confirmación.
+ * El alta es la única escritura por ahora: las acciones de la fila se limitan a abrir el detalle con
+ * lo que la lista ya trajo, porque la edición es T-016 y activar/inactivar T-017, y cada una
+ * necesita su propio formulario o su confirmación.
  *
  * El reparto de los filtros no es una preferencia, es lo único que se puede hacer sin inventarle
  * parámetros al backend: `GET /agentes` filtra por campaña y estado y devuelve el arreglo completo
@@ -61,6 +67,9 @@ interface AgentsPanelProps {
   campaigns: readonly Campaign[];
   campaign: Campaign;
   filters: AgentsFiltersState;
+  /** El alta está abierta. La decide la vista, que es donde vive el botón. */
+  isCreateOpen: boolean;
+  onCloseCreate: () => void;
 }
 
 /**
@@ -70,12 +79,23 @@ interface AgentsPanelProps {
  * (`GET /campanas/{id}/actividades`): este componente solo se monta con una campaña resuelta, así
  * que el hook recibe un id y no un `string | null` que habría que custodiar en cada render. Monta
  * los dos paneles —controles y lista— porque el filtro de actividad necesita ese mismo catálogo.
+ *
+ * El formulario de alta también se monta acá, y no en la vista, por ese mismo catálogo: elegir las
+ * actividades del agente necesita el que ya está cargado, y pedirlo de nuevo arriba traería dos
+ * lecturas de lo mismo cada vez que se abre el alta.
  */
-function AgentsPanel({ campaigns, campaign, filters }: AgentsPanelProps) {
-  const { state, retry } = useAgents({
+function AgentsPanel({
+  campaigns,
+  campaign,
+  filters,
+  isCreateOpen,
+  onCloseCreate,
+}: AgentsPanelProps) {
+  const { state, retry, refresh } = useAgents({
     campaignId: campaign.id,
     status: filters.statusQuery,
   });
+  const toast = useToast();
   const {
     activities,
     isLoading: activitiesLoading,
@@ -107,6 +127,20 @@ function AgentsPanel({ campaigns, campaign, filters }: AgentsPanelProps) {
   // La consulta trajo agentes pero los filtros de cliente no dejaron ninguno: es un vacío distinto
   // del que informa el recurso, y el que se arregla con el botón de limpiar.
   const emptiedByClientFilters = state.status === "success" && visible.length === 0;
+
+  function handleCreated(agent: Agent) {
+    onCloseCreate();
+    // Vuelve a pedir la lista, que es lo que hace que el agente nuevo aparezca sin recargar la
+    // página. `refresh` y no `retry`: el recurso no está en error, está al día y quedó viejo.
+    refresh();
+    // El agente nace activo, así que con el estado en "Inactivos" la lista no lo va a mostrar
+    // aunque se haya creado bien. Se avisa en vez de dejar a alguien buscándolo.
+    toast.show(
+      filters.filters.status === "inactive"
+        ? `${agent.full_name} se creó y está activo: no aparece con el estado "Inactivos"`
+        : `${agent.full_name} se agregó al maestro`,
+    );
+  }
 
   return (
     <>
@@ -187,6 +221,23 @@ function AgentsPanel({ campaigns, campaign, filters }: AgentsPanelProps) {
           </div>
         )}
       </section>
+
+      {/* El formulario se monta recién al abrirse —`Modal` no renderiza nada cerrado—, así que cada
+          alta arranca con los campos vacíos sin tener que limpiarlos a mano. */}
+      <Modal isOpen={isCreateOpen} onClose={onCloseCreate}>
+        <AgentForm
+          campaignId={campaign.id}
+          campaignName={campaign.name}
+          activities={activities}
+          activitiesLoading={activitiesLoading}
+          activitiesError={activitiesError === null ? null : activitiesError.message}
+          onReloadActivities={reloadActivities}
+          onCreated={handleCreated}
+          onCancel={onCloseCreate}
+        />
+      </Modal>
+
+      {toast.message !== null && <Toast message={toast.message} />}
     </>
   );
 }
@@ -195,6 +246,8 @@ export function AgentesView() {
   const section = opsSectionByKey("agentes");
   const { state: campaignsState, retry: retryCampaigns } = useCampaigns();
   const filters = useAgentsFilters();
+  const { canWrite } = useOpsPermissions();
+  const [isCreateOpen, setCreateOpen] = useState(false);
 
   const campaigns: readonly Campaign[] =
     campaignsState.status === "success" ? campaignsState.data : NO_CAMPAIGNS;
@@ -204,9 +257,21 @@ export function AgentesView() {
   // vista muda. Por eso la elección cruda queda en el hook y la resuelta se pasa hacia abajo.
   const selected = campaigns.find((it) => it.id === filters.filters.campaignId) ?? campaigns[0] ?? null;
 
+  // El líder consulta el maestro pero no lo edita (matriz de T-008): sin permiso de escritura no
+  // hay botón, igual que no hay endpoint que le conteste. Sin campaña resuelta tampoco: el alta es
+  // en una campaña, y sin catálogo no hay ninguna donde ponerlo.
+  const canCreate = canWrite("agentes") && selected !== null;
+
   return (
     <div className="flex flex-col gap-[22px]">
-      <OpsPageHeader section={section} />
+      <OpsPageHeader
+        section={section}
+        action={
+          canCreate ? (
+            <Button onClick={() => setCreateOpen(true)}>Nuevo agente</Button>
+          ) : undefined
+        }
+      />
 
       {selected === null ? (
         <section className="panel anim-up px-[22px] py-5" style={{ animationDelay: ".1s" }}>
@@ -227,7 +292,13 @@ export function AgentesView() {
           )}
         </section>
       ) : (
-        <AgentsPanel campaigns={campaigns} campaign={selected} filters={filters} />
+        <AgentsPanel
+          campaigns={campaigns}
+          campaign={selected}
+          filters={filters}
+          isCreateOpen={isCreateOpen}
+          onCloseCreate={() => setCreateOpen(false)}
+        />
       )}
     </div>
   );
