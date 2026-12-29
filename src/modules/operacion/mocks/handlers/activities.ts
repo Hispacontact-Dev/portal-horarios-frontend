@@ -62,6 +62,17 @@ function update(campaignId: string, activityId: string, body: unknown): Activity
   return replace(activities, { ...current, ...input, ...auditOnUpdate() });
 }
 
+// Retirar una actividad del catálogo solo da vuelta la bandera: ni las celdas ya programadas con
+// ella ni las `allowed_activity_ids` de los agentes se tocan, igual que en el backend
+// (`ops_catalog_service._set_enabled`). Lo que cambia es que deja de ofrecerse.
+function setEnabled(campaignId: string, activityId: string, isEnabled: boolean): Activity {
+  const { activities } = store();
+  const current = findOr404(activitiesOf(campaignId), activityId, NOT_FOUND);
+  if (current.is_enabled === isEnabled) return current;
+
+  return replace(activities, { ...current, is_enabled: isEnabled, ...auditOnUpdate() });
+}
+
 export const ACTIVITY_ROUTES: OpsMockRoute[] = [
   route("GET", /^\/campanas\/([^/]+)\/actividades$/, (request) => activitiesOf(request.params[0])),
   route("POST", /^\/campanas\/([^/]+)\/actividades$/, (request) =>
@@ -69,5 +80,11 @@ export const ACTIVITY_ROUTES: OpsMockRoute[] = [
   ),
   route("PUT", /^\/campanas\/([^/]+)\/actividades\/([^/]+)$/, (request) =>
     update(request.params[0], request.params[1], request.body),
+  ),
+  route("PATCH", /^\/campanas\/([^/]+)\/actividades\/([^/]+)\/disable$/, (request) =>
+    setEnabled(request.params[0], request.params[1], false),
+  ),
+  route("PATCH", /^\/campanas\/([^/]+)\/actividades\/([^/]+)\/enable$/, (request) =>
+    setEnabled(request.params[0], request.params[1], true),
   ),
 ];

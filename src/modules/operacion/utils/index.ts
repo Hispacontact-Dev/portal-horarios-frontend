@@ -50,6 +50,22 @@ export {
 } from "./activitiesFilters";
 export type { ActivityClientFilters, ActivityStatusFilter } from "./activitiesFilters";
 export {
+  activityFormFieldForServerMessage,
+  buildActivityCreate,
+  buildActivityUpdate,
+  DEFAULT_ACTIVITY_COLOR,
+  EMPTY_ACTIVITY_FORM_VALUES,
+  hasActivityChanges,
+  MAX_ACTIVITY_NAME_LENGTH,
+  validateActivityForm,
+  valuesFromActivity,
+} from "./activityForm";
+export type {
+  ActivityFormErrors,
+  ActivityFormField,
+  ActivityFormValues,
+} from "./activityForm";
+export {
   agentFormFieldForServerMessage,
   buildAgentCreate,
   EMPTY_AGENT_FORM_VALUES,

@@ -38,3 +38,27 @@ export async function updateActivity(
     errorCopy: { 409: DUPLICATE_NAME_MESSAGE },
   });
 }
+
+/**
+ * Saca una actividad del catálogo, o la vuelve a poner. Sin cuerpo —la operación la dice la ruta— y
+ * devuelve la actividad con su `is_enabled` nuevo. Mismo par que `disableShiftTemplate`.
+ *
+ * Va por `PATCH` y no por el `PUT`: `ActivityUpdate` no admite `is_enabled` a propósito, porque
+ * retirar una actividad no es editar su configuración.
+ *
+ * **Deshabilitar no limpia nada.** Las celdas ya programadas con esta actividad siguen en pie y los
+ * agentes la conservan en `allowed_activity_ids`: el backend solo da vuelta la bandera
+ * (`ops_catalog_service._set_enabled`). Lo que cambia es que deja de ofrecerse de acá en adelante.
+ */
+export async function setActivityEnabled(
+  campaignId: string,
+  activityId: string,
+  isEnabled: boolean,
+): Promise<Activity> {
+  const operation = isEnabled ? "enable" : "disable";
+  return opsFetch(
+    `/campanas/${campaignId}/actividades/${activityId}/${operation}`,
+    activitySchema,
+    { method: "PATCH" },
+  );
+}

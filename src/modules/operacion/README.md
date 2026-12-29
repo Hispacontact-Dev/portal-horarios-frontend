@@ -10,7 +10,8 @@ franjas** (`engine/slots.ts`, `engine/week.ts`, `engine/time.ts` y `utils/format
 agentes** (`pages/AgentesView.tsx` con `components/agents/`): la lista con sus filtros (T-013 y
 T-014), el alta individual (T-015) y la edición con aviso de impacto (T-016). La **campaña activa**
 es del módulo entero (`store/OpsCampaignProvider.tsx`, T-022), y el **catálogo de actividades**
-(`pages/ActividadesView.tsx` con `components/activities/`, T-023) se lee por campaña.
+(`pages/ActividadesView.tsx` con `components/activities/`, T-023 y T-024) se lee y se mantiene por
+campaña.
 
 El backend ya expone **las treinta y ocho rutas del módulo**: las etapas 1 a 6 del Anexo A más la
 cobertura, entregadas entre el 2026-11-27 y el 2026-12-01. El contrato quedó acordado en
@@ -184,6 +185,41 @@ Tres cosas que se decidieron acá:
 - **`mi-horario` queda afuera**, y con él el rol `agente`: el portal del agente no elige campaña —la
   suya sale de `/mi-horario`— y `GET /campanas` le contesta 403, así que ahí ni se pide el catálogo
   ni se muestra el selector.
+
+## El catálogo de actividades (T-023 y T-024)
+
+La actividad es el concepto único del producto, y su catálogo cuelga de la campaña: no hay actividad
+sin campaña, y el nombre es único **dentro** de ella.
+
+| Pieza | Dónde | Qué hace |
+|---|---|---|
+| La vista | `pages/ActividadesView.tsx` | Orquesta: campaña activa, catálogo, maestro para el conteo, y los dos modales |
+| Las reglas | `utils/activityForm.ts` | Qué está completo, qué nombre choca y qué cambió. Sin React ni red |
+| El envío | `hooks/useActivityForm.ts` | Estado del formulario sobre `useAsyncAction`, y de qué campo cuelga cada error del servidor |
+| Retirarla | `hooks/useActivityStatusToggle.ts` + `components/activities/ActivityStatusConfirmation.tsx` | `PATCH …/disable` y `…/enable`, con su confirmación |
+
+Cuatro cosas que se decidieron acá:
+
+- **El estado no es un campo del formulario.** `ActivityUpdate` no admite `is_enabled` a propósito, así
+  que retirar una actividad va por `PATCH …/disable` y es una acción propia de la fila. Nace activa.
+- **Deshabilitar no limpia nada.** El backend solo da vuelta la bandera
+  (`ops_catalog_service._set_enabled`): las celdas ya programadas siguen en pie y los agentes la
+  conservan en `allowed_activity_ids`. La confirmación lo dice con todas las letras, porque es lo que
+  no se ve desde esta pantalla.
+- **El nombre repetido se avisa dos veces.** En el cliente contra el catálogo cargado y con el 409 del
+  servidor, que es el que gana cuando el catálogo de la pestaña quedó viejo. La comparación del cliente
+  es `trim().toLocaleLowerCase("es")`, que es la collation del índice de Mongo
+  (`{"locale": "es", "strength": 2}`): insensible a mayúsculas y **sensible a tildes**, así que
+  "Ventas" y "ventas" chocan y "Ventás" no. `normalizeSearchText` no sirve acá —quita las tildes— y
+  usarla bloquearía altas que el backend acepta.
+- **La vista previa es la celda, no una muestra de color.** Usa el mismo `ActivityChip` con el mismo
+  `opsCellVisual` que la grilla y la leyenda, así que lo que se ve antes de guardar es exactamente lo
+  que se va a ver al programar, con el color de texto que la capa de contraste calcula.
+
+La campaña no se puede cambiar, ni al editar: `activityUpdateSchema` excluye `campaign_id` porque
+mover una actividad dejaría huérfanas las celdas ya programadas con ella. El **orden** configurable es
+T-026 —hoy no hay campo de orden en el contrato ni en el backend, así que la tabla sale alfabética— y
+el selector de color con validaciones de contraste es T-025.
 
 ## Modelo de datos (`types/`)
 
