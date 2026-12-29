@@ -2,3 +2,9 @@
 export { OpsSidebar } from "./layout/OpsSidebar";
 export { OpsPageHeader } from "./layout/OpsPageHeader";
 export { OpsSectionAccess } from "./layout/OpsSectionAccess";
+export { ActivityChip, resolveCellLabel } from "./shared/ActivityChip";
+export type { CellLabel } from "./shared/ActivityChip";
+export { OpsSkeleton } from "./shared/OpsSkeleton";
+export { WeekSelector } from "./shared/WeekSelector";
+export { WeekStateBadge } from "./shared/WeekStateBadge";
+export { ProgramCellLegend } from "./program/ProgramCellLegend";
