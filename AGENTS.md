@@ -43,9 +43,11 @@ Si no está claro en qué fase estás, preguntá antes de arrancar. Ninguna de l
 ## Flujo agéntico (Jira → rama → revisión)
 - Jira (proyecto `SCRUM`, sitio `marinstvvnn.atlassian.net`) es el backlog. El servidor MCP de Atlassian está en `.mcp.json`; la primera vez pide iniciar sesión (OAuth). Por defecto los agentes solo **leen** Jira: transicionar o comentar tareas lo hace el usuario o lo pide explícitamente.
 - `/backlog [BL-NN]`: lista lo pendiente del frontend y recomienda cuál tomar.
-- `/tarea SCRUM-N` (o `T-0NN`): lee la tarea, aplica `story`, muestra el plan y, **sin esperar aprobación**, crea la rama `feature/SCRUM-N-…`, implementa con `pair` en lote, se autorrevisa y entrega resumen, verificación manual pendiente y los commits hechos. Las paradas obligatorias de `pair` siguen vigentes.
+- `/tarea SCRUM-N` (o `T-0NN`): lee la tarea, aplica `story`, muestra el plan y, **sin esperar aprobación**, crea la rama `feature/SCRUM-N-…`, implementa con `pair` en lote, se autorrevisa abre el PR y entrega resumen y verificación manual pendiente. Las paradas obligatorias de `pair` siguen vigentes.
 - `/revisar-rama [base]`: corre `scripts/check-ops-rules.sh`, `npm run lint` y `npm run build`, y lanza revisores en paralelo (`revisor-arquitectura`, `revisor-contrato-api`, `revisor-ui`) sobre el diff, incluido lo no commiteado. Solo informa.
-- Los agentes **commitean** cada unidad lógica en la rama de la tarea, nunca en `main` (reglas en la sección 5 de `pair`). **No pushean ni instalan paquetes** (denegado en `.claude/settings.json`): el push, el PR y el merge los hace el usuario.
-- En CI, `.github/workflows/revision-rama.yml` corre lint, build, las reglas de T-001 y una revisión con Claude en cada PR (requiere el secreto `ANTHROPIC_API_KEY`).
+- Los agentes **commitean** cada unidad lógica en la rama de la tarea, nunca en `main` (reglas en la sección 5 de `pair`). Al terminar suben la rama y abren el PR. **No mergean ni instalan paquetes**: el merge lo hace el usuario al revisar el PR.
+- **Frontend y backend van juntos**: antes de la pantalla se comprueba en el código del backend que exista cada endpoint y campo; lo que falte se hace en la misma tarea, primero en `../Portal-Horarios-Backend/` y con el mismo nombre de rama.
+- Los PR van encadenados: la base de cada uno es la rama de la que salió. Se mergean de abajo hacia arriba, con merge commit y borrando la rama, para que GitHub pase el siguiente a la nueva base.
+- En CI, `.github/workflows/revision-rama.yml` corre lint, build, las reglas de T-001 y una revisión con Claude en cada PR (requiere el secreto `CLAUDE_CODE_OAUTH_TOKEN` y la app de Claude instalada en el repo).
 - Reglas por carpeta: `src/app/CLAUDE.md`, `src/lib/api/CLAUDE.md`.
 - Referencias versionadas para la revisión: `docs/constitution.md`, `backlog/CONVENCIONES-T001.md`, `backlog/ANEXO-A-T005-CONTRATO-API.md`.
