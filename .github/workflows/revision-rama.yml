@@ -1,0 +1,55 @@
+name: Revisión de rama
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: revision-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  lint-build-reglas:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    env:
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:8000
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - name: Reglas de T-001 (no intrusión, vocabulario)
+        run: bash scripts/check-ops-rules.sh "origin/${{ github.base_ref }}"
+
+  revision-claude:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            Revisá este pull request siguiendo las instrucciones de .claude/commands/revisar-rama.md,
+            con base origin/${{ github.base_ref }}. Usá los subagentes de .claude/agents/ y las reglas de
+            AGENTS.md, docs/constitution.md y backlog/CONVENCIONES-T001.md. El job "lint-build-reglas"
+            ya corre lint, build y check-ops-rules: omití el paso 3 y marcalo como "ver job
+            lint-build-reglas". El backend hermano no está en este checkout: lo que dependa de él va en
+            "No verificado". No uses Jira. Publicá el informe como un comentario del PR con
+            `gh pr comment ${{ github.event.pull_request.number }} --body-file <archivo>`.
+          claude_args: >-
+            --max-turns 25
+            --allowedTools "Read,Grep,Glob,Agent,Write,Bash(git diff:*),Bash(git log:*),Bash(git merge-base:*),Bash(git status:*),Bash(gh pr comment:*),Bash(gh pr diff:*)"
