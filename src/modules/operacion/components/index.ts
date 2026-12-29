@@ -27,6 +27,7 @@ export { OpsSkeleton } from "./shared/OpsSkeleton";
 export { WeekSelector } from "./shared/WeekSelector";
 export { WeekStateBadge } from "./shared/WeekStateBadge";
 export { ProgramApplyShift } from "./program/ProgramApplyShift";
+export { RestMatrixTable } from "./rests/RestMatrixTable";
 export { ProgramCellLegend } from "./program/ProgramCellLegend";
 export { AgentBulkReview } from "./agents/AgentBulkReview";
 export { ShiftTemplatesFilters } from "./shifts/ShiftTemplatesFilters";

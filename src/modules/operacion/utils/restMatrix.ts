@@ -1,0 +1,122 @@
+// La matriz semanal de descansos (T-042): agentes en filas, días en columnas, el descanso resaltado.
+//
+// Lógica pura: cruza el maestro de agentes de la campaña con lo que contestó `GET /descansos` y deja
+// la forma que la tabla pinta, con sus conteos ya hechos. Sin React y sin red, igual que el resto de
+// `utils/`.
+//
+// **Una sola lectura, al revés que la matriz de turnos.** Allá hacían falta dos porque la
+// programación manda `shift: null` tanto para el día sin turno como para el de descanso, y la
+// diferencia había que reconstruirla. Acá el dato es el descanso mismo: quién descansa cada día es
+// exactamente lo que la respuesta dice.
+//
+// **Los nombres salen del maestro, no de la respuesta.** `GET /descansos` viaja con ids y no con
+// nombres a propósito (ver `types/rest.ts`), así que las filas son los agentes de la campaña y el
+// descanso se cruza contra ellas.
+//
+// **Con qué estado quedó registrado el descanso no se sabe.** El descanso es un estado de
+// programación y lleva su `status_id`, pero la consulta semanal devuelve `{date, agent_ids}` y nada
+// más. Por eso la celda dice que descansa y no si es el descanso semanal, unas vacaciones o una
+// incapacidad: distinguirlos pide un dato que esta consulta no trae, y deducirlo sería inventarlo.
+
+import { weekDatesOf } from "../engine/week";
+import type { Agent } from "../types/agent";
+import type { IsoDate } from "../types/primitives";
+import type { RestsByDay } from "../types/rest";
+
+export interface RestMatrixCell {
+  date: IsoDate;
+  /** Ese agente descansa ese día. */
+  resting: boolean;
+}
+
+export interface RestMatrixRow {
+  agentId: string;
+  fullName: string;
+  /** Una celda por día de la semana, en orden. */
+  cells: RestMatrixCell[];
+  /** Cuántos descansos le tocaron en la semana. */
+  restCount: number;
+}
+
+export interface RestMatrix {
+  /** Los siete días de la semana, en orden: son las columnas. */
+  dates: IsoDate[];
+  rows: RestMatrixRow[];
+  /** Cuántos agentes de la tabla descansan cada día, en el mismo orden que `dates`. */
+  countByDate: number[];
+  /** Los descansos de la semana, sumando los siete días. */
+  total: number;
+  /** A cuántos agentes de la tabla no se les asignó ningún descanso. */
+  agentsWithoutRest: number;
+  /**
+   * Descansos asignados a agentes que no están en la tabla.
+   *
+   * Pasa con alguien dado de baja después de que le asignaran el descanso: sigue en la respuesta de
+   * la semana pero ya no está en el maestro de activos. Se cuentan aparte en vez de descartarlos
+   * para que el conteo de la columna no esconda a nadie: el pie dice de cuántos agentes habla.
+   */
+  unknownAgentRests: number;
+}
+
+/**
+ * La matriz de la semana con sus conteos.
+ *
+ * Las columnas salen de `weekStart` y no de las fechas que vinieron en la respuesta: el backend
+ * manda los siete días, también los vacíos, pero depender de eso haría que una respuesta recortada
+ * dibujara una semana más corta en vez de una semana con días sin descanso.
+ *
+ * Las filas van por nombre y no en el orden en que llegó el maestro: la matriz se recorre buscando a
+ * alguien, y `GET /agentes` no promete ningún orden.
+ */
+export function buildRestMatrix(
+  weekStart: IsoDate,
+  agents: readonly Agent[],
+  rests: readonly RestsByDay[],
+): RestMatrix {
+  const dates = weekDatesOf(weekStart);
+  // Agente y fecha en una sola clave: es el mismo par con el que el backend identifica el descanso.
+  const resting = new Set<string>();
+  // Solo los días de esta semana: una respuesta con fechas de otra no tiene columna donde caer, y
+  // contarla igual inflaría el total de la semana que se está mirando.
+  const weekDates = new Set(dates);
+  for (const day of rests) {
+    if (!weekDates.has(day.date)) continue;
+    for (const agentId of day.agent_ids) resting.add(`${agentId}|${day.date}`);
+  }
+
+  const rows = [...agents]
+    .sort((a, b) => a.full_name.localeCompare(b.full_name, "es"))
+    .map((agent): RestMatrixRow => {
+      const cells = dates.map((date): RestMatrixCell => ({
+        date,
+        resting: resting.has(`${agent.id}|${date}`),
+      }));
+
+      return {
+        agentId: agent.id,
+        fullName: agent.full_name,
+        cells,
+        restCount: cells.filter((cell) => cell.resting).length,
+      };
+    });
+
+  const countByDate = dates.map(
+    (date) => rows.filter((row) => resting.has(`${row.agentId}|${date}`)).length,
+  );
+
+  const listed = new Set(agents.map((agent) => agent.id));
+  let unknownAgentRests = 0;
+  for (const day of rests) {
+    if (!weekDates.has(day.date)) continue;
+    unknownAgentRests += day.agent_ids.filter((id) => !listed.has(id)).length;
+  }
+
+  return {
+    dates,
+    rows,
+    countByDate,
+    total: countByDate.reduce((sum, count) => sum + count, 0),
+    agentsWithoutRest: rows.filter((row) => row.restCount === 0).length,
+    unknownAgentRests,
+  };
+}

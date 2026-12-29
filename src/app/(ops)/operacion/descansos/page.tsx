@@ -1,5 +1,5 @@
-import { OpsSectionPlaceholder } from "@ops/pages";
+import { DescansosView } from "@ops/pages";
 
 export default function DescansosPage() {
-  return <OpsSectionPlaceholder sectionKey="descansos" />;
+  return <DescansosView />;
 }

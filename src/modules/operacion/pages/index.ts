@@ -7,3 +7,4 @@ export { ProgramacionView } from "./ProgramacionView";
 export { MiHorarioView } from "./MiHorarioView";
 export { TurnosView } from "./TurnosView";
 export { TurnosMatrizView } from "./TurnosMatrizView";
+export { DescansosView } from "./DescansosView";
