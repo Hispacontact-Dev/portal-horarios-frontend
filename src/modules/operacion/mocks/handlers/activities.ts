@@ -2,6 +2,7 @@
 
 import {
   activityCreateSchema,
+  activityOrderSchema,
   activityUpdateSchema,
   type Activity,
 } from "../../types/activity";
@@ -19,6 +20,10 @@ import {
 
 const DUPLICATE_NAME = "Ya existe una actividad con ese nombre en la campaña";
 const NOT_FOUND = "La actividad no existe";
+// Los mensajes son los del backend, palabra por palabra (`ops_catalog_service._NOT_FOUND_MESSAGES`
+// e `InvalidActivityOrderError`): un error probado contra el mock tiene que leerse igual contra el
+// backend real, que es el motivo de que esta carpeta exista.
+const CAMPAIGN_NOT_FOUND = "No existe una campaña con ese id";
 
 // La actividad existe dentro de su campaña, así que lo primero es que la campaña de la ruta sirva:
 // pedir las actividades de una campaña inventada es un 422, no una lista vacía.
@@ -43,9 +48,78 @@ function create(campaignId: string, body: unknown): Activity {
   // propia actividad "Chat".
   assertUniqueName(activitiesOf(campaignId), input.name, DUPLICATE_NAME);
 
-  const created: Activity = { id: nextId("act"), ...input, is_enabled: true, ...auditOnCreate() };
+  // Nace al final del catálogo de su campaña, igual que en el backend (`_next_sort_order`): el alta
+  // no recibe `sort_order`, lo calcula quien guarda.
+  const created: Activity = {
+    id: nextId("act"),
+    ...input,
+    sort_order: nextSortOrder(campaignId),
+    is_enabled: true,
+    ...auditOnCreate(),
+  };
   activities.push(created);
   return created;
+}
+
+/** El `sort_order` que le toca a una actividad nueva: uno más que el mayor de su campaña. */
+function nextSortOrder(campaignId: string): number {
+  const current = activitiesOf(campaignId);
+  if (current.length === 0) return 0;
+  return Math.max(...current.map((activity) => activity.sort_order)) + 1;
+}
+
+/**
+ * Aplica el orden pedido y devuelve el catálogo completo de la campaña, ya reordenado (T-026).
+ *
+ * Replica las tres validaciones del backend y **no repara nada en silencio**: completar lo que
+ * falta o ignorar lo que sobra dejaría a la pantalla dando por guardado un orden que no es el que
+ * muestra. El detalle dice cuáles son, con el mismo formato que `InvalidActivityOrderError`.
+ *
+ * La campaña tiene que existir, pero **puede estar deshabilitada**: reordenar su catálogo no está
+ * prohibido, igual que no lo está editar sus actividades. Por eso acá no se usa
+ * `requireUsableCampaign`, que además exige que esté habilitada.
+ */
+function reorder(campaignId: string, body: unknown): Activity[] {
+  const { activity_ids: requested } = parseMockBody(activityOrderSchema, body);
+  const state = store();
+  findOr404(state.campaigns, campaignId, CAMPAIGN_NOT_FOUND);
+
+  const current = state.activities.filter((activity) => activity.campaign_id === campaignId);
+  const byId = new Map(current.map((activity) => [activity.id, activity]));
+
+  const duplicated = [...new Set(requested.filter((id, index) => requested.indexOf(id) !== index))];
+  const missing = current.filter((activity) => !requested.includes(activity.id)).map((a) => a.id);
+  const extra = [...new Set(requested.filter((id) => !byId.has(id)))];
+
+  if (duplicated.length > 0 || missing.length > 0 || extra.length > 0) {
+    const detail = (
+      [
+        ["repetidas", duplicated.sort()],
+        ["faltan", missing.sort()],
+        ["sobran", extra.sort()],
+      ] as const
+    )
+      .filter(([, ids]) => ids.length > 0)
+      .map(([label, ids]) => `${label}: ${ids.join(", ")}`)
+      .join("; ");
+
+    throw mockError(
+      422,
+      `El orden debe incluir exactamente una vez cada actividad de la campaña (${detail})`,
+    );
+  }
+
+  // Solo se toca —y solo se audita— la que efectivamente cambió de lugar, como hace
+  // `_apply_activity_order`: guardar las once con el mismo `updated_at` diría que se movieron todas.
+  requested.forEach((id, position) => {
+    const activity = byId.get(id)!;
+    if (activity.sort_order === position) return;
+    replace(state.activities, { ...activity, sort_order: position, ...auditOnUpdate() });
+  });
+
+  return state.activities
+    .filter((activity) => activity.campaign_id === campaignId)
+    .sort((a, b) => a.sort_order - b.sort_order);
 }
 
 function update(campaignId: string, activityId: string, body: unknown): Activity {
@@ -74,9 +148,20 @@ function setEnabled(campaignId: string, activityId: string, isEnabled: boolean):
 }
 
 export const ACTIVITY_ROUTES: OpsMockRoute[] = [
-  route("GET", /^\/campanas\/([^/]+)\/actividades$/, (request) => activitiesOf(request.params[0])),
+  // Sale ordenado por `sort_order` y desempata por nombre, igual que el backend
+  // (`list_activities` con `sort_keys`): el orden del catálogo es del backend, no de quien pinta.
+  route("GET", /^\/campanas\/([^/]+)\/actividades$/, (request) =>
+    [...activitiesOf(request.params[0])].sort(
+      (a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, "es"),
+    ),
+  ),
   route("POST", /^\/campanas\/([^/]+)\/actividades$/, (request) =>
     create(request.params[0], request.body),
+  ),
+  // Antes que cualquier ruta que capture un id, igual que en el backend: `/orden` no es el id de
+  // una actividad, y `mocks/resolve.ts` se queda con el primer patrón que coincide.
+  route("PATCH", /^\/campanas\/([^/]+)\/actividades\/orden$/, (request) =>
+    reorder(request.params[0], request.body),
   ),
   route("PUT", /^\/campanas\/([^/]+)\/actividades\/([^/]+)$/, (request) =>
     update(request.params[0], request.params[1], request.body),

@@ -14,6 +14,8 @@ export { useActivitiesFilters } from "./useActivitiesFilters";
 export type { ActivitiesFilters, ActivitiesFiltersState } from "./useActivitiesFilters";
 export { useActivityForm } from "./useActivityForm";
 export type { ActivityFormState, UseActivityFormOptions } from "./useActivityForm";
+export { useActivityReorder } from "./useActivityReorder";
+export type { ActivityReorderState } from "./useActivityReorder";
 export { useActivityStatusToggle } from "./useActivityStatusToggle";
 export type { ActivityStatusToggleState } from "./useActivityStatusToggle";
 export { useAbsenceStatuses } from "./useAbsenceStatuses";

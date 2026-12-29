@@ -17,6 +17,7 @@ export {
   createActivity,
   updateActivity,
   setActivityEnabled,
+  reorderActivities,
 } from "./activities";
 
 export {

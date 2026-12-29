@@ -217,9 +217,21 @@ Cuatro cosas que se decidieron acá:
   que se va a ver al programar, con el color de texto que la capa de contraste calcula.
 
 La campaña no se puede cambiar, ni al editar: `activityUpdateSchema` excluye `campaign_id` porque
-mover una actividad dejaría huérfanas las celdas ya programadas con ella. El **orden** configurable es
-T-026 —hoy no hay campo de orden en el contrato ni en el backend, así que la tabla sale alfabética— y
-el selector de color con validaciones de contraste es T-025.
+mover una actividad dejaría huérfanas las celdas ya programadas con ella. El selector de color con
+validaciones de contraste es T-025.
+
+El **orden** configurable es T-026 y ya está: `sort_order` llega en `activitySchema`, el `GET` del
+catálogo sale ordenado por él —desempatando por nombre— y cambiarlo es una operación propia,
+`reorderActivities` contra `PATCH /campanas/{id}/actividades/orden`, que manda **todas** las
+actividades de la campaña en el orden deseado y recibe el catálogo completo ya reordenado. El
+movimiento se pinta antes de que conteste el backend y vuelve atrás si el guardado falla
+(`useActivityReorder`). Reordenar se apaga cuando hay filtros puestos: la vista recortada no describe
+un orden completo y el backend contesta 422 a una lista que no cubre el catálogo entero.
+
+Dos consumidores del orden siguen pendientes: la paleta de la grilla (T-057) y las filas de la tabla
+de cobertura (T-073). `engine/coverage.ts` filtra por `counts_for_coverage` pero no ordena por
+`sort_order`, así que el "Hecho cuando" de T-026 —"el orden elegido se respeta en la cobertura"— no se
+puede verificar hasta que esa tabla exista.
 
 ## Modelo de datos (`types/`)
 

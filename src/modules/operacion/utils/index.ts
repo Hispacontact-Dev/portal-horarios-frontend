@@ -46,7 +46,8 @@ export {
   filterActivities,
   isActivityStatusFilter,
   matchesActivitySearch,
-  sortActivitiesByName,
+  moveActivityInOrder,
+  sortActivitiesByOrder,
 } from "./activitiesFilters";
 export type { ActivityClientFilters, ActivityStatusFilter } from "./activitiesFilters";
 export {

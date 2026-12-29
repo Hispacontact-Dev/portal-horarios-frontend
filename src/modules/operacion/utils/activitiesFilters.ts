@@ -1,4 +1,4 @@
-// Filtros, búsqueda y orden del catálogo de actividades (T-023).
+// Filtros, búsqueda y orden del catálogo de actividades (T-023 y T-026).
 //
 // Los tres se resuelven **en cliente**: `GET /campanas/{campaign_id}/actividades` no acepta ningún
 // parámetro —devuelve el catálogo entero de la campaña, deshabilitadas incluidas— así que el estado
@@ -82,14 +82,47 @@ export function filterActivities(
 const collator = new Intl.Collator("es", { sensitivity: "base", numeric: true });
 
 /**
- * El catálogo ordenado alfabéticamente.
+ * El catálogo en el orden que configuró Planeación (T-026), desempatando por nombre.
  *
- * Alfabético y no por el orden en que vino la respuesta porque ese cambia entre pedidos y haría
- * saltar las filas sin que nadie tocara nada. **No es el orden configurable del desglose**: ese
- * necesita un campo que ni el contrato ni el backend tienen todavía, y lo trae T-026.
+ * El desempate importa mientras el backfill del backend
+ * (`python -m src.cli backfill-ops-activity-order`) no haya corrido: ahí los documentos viejos se
+ * leen todos con `sort_order: 0` y, sin segundo criterio, las filas saldrían en el orden en que vino
+ * la respuesta, que cambia entre pedidos y las haría saltar sin que nadie tocara nada.
+ *
+ * Se ordena acá aunque el `GET` ya venga ordenado, y no es trabajo repetido: el reordenamiento
+ * actualiza la caché de forma optimista antes de que conteste el backend, y así lo que se pinta sale
+ * del `sort_order` de cada fila y no del orden del arreglo que quedó en el store.
  */
-export function sortActivitiesByName(activities: readonly Activity[]): Activity[] {
-  return [...activities].sort((a, b) => collator.compare(a.name, b.name));
+export function sortActivitiesByOrder(activities: readonly Activity[]): Activity[] {
+  return [...activities].sort(
+    (a, b) => a.sort_order - b.sort_order || collator.compare(a.name, b.name),
+  );
+}
+
+/**
+ * Los ids del catálogo en el orden en que quedarían si se mueve una actividad `offset` lugares.
+ *
+ * Es lo que viaja en `PATCH …/actividades/orden`, así que sale del catálogo **completo** de la
+ * campaña y no de la vista filtrada: una lista que no cubre todas las actividades es un 422.
+ * Devuelve `null` cuando el movimiento no tiene a dónde ir —la primera hacia arriba, la última hacia
+ * abajo—, que es la señal para no mandar nada.
+ */
+export function moveActivityInOrder(
+  activities: readonly Activity[],
+  activityId: string,
+  offset: number,
+): string[] | null {
+  const ordered = sortActivitiesByOrder(activities);
+  const from = ordered.findIndex((activity) => activity.id === activityId);
+  if (from === -1) return null;
+
+  const to = from + offset;
+  if (to < 0 || to >= ordered.length) return null;
+
+  const ids = ordered.map((activity) => activity.id);
+  const [moved] = ids.splice(from, 1);
+  ids.splice(to, 0, moved!);
+  return ids;
 }
 
 /**
