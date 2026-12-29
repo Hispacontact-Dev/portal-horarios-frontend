@@ -10,6 +10,7 @@ import { AGENT_BULK_BATCH_SIZE, useAgentBulkSubmit } from "../../hooks/useAgentB
 import type { Activity } from "../../types/activity";
 import type { AgentBulkRow } from "../../types/agent";
 import type { Campaign } from "../../types/campaign";
+import type { AgentBulkRowReport } from "../../utils/agentBulkRead";
 import { OpsSkeleton } from "../shared/OpsSkeleton";
 import { AgentBulkPreview } from "./AgentBulkPreview";
 import { AgentBulkResult } from "./AgentBulkResult";
@@ -65,6 +66,17 @@ export function AgentBulkReview({
   // La confirmación es un paso de esta pantalla y no un modal: abrir un diálogo encima del de la
   // plantilla dejaría la vista previa tapada justo cuando hay que mirarla por última vez.
   const [isConfirming, setConfirming] = useState(false);
+  /**
+   * Las filas tal como estaban cuando se confirmó, congeladas.
+   *
+   * **El informe no sirve para leer el resultado.** `report` es un derivado vivo del maestro, y al
+   * terminar el envío se pide el maestro de nuevo: mientras esa lectura viaja el informe queda en
+   * `null`, y cuando vuelve trae a los agentes recién creados, así que revalida sus propias filas
+   * como nombre repetido. Leer el resultado de ahí mostraría las altas que acaban de entrar como si
+   * fueran filas con error del archivo. La foto se saca antes de mandar, que es el único momento en
+   * que el informe describe lo que se está por enviar.
+   */
+  const [sentRows, setSentRows] = useState<readonly AgentBulkRowReport[]>([]);
   const { report } = file;
 
   // Solo las filas que la revisión dejó listas. Las que tienen error no viajan: el backend las
@@ -81,6 +93,8 @@ export function AgentBulkReview({
 
   async function handleConfirm() {
     setConfirming(false);
+    // Antes de mandar: después, el informe ya no describe este envío.
+    setSentRows(report?.rows ?? []);
     onSendingChange(true);
     const result = await submit.send(rowsToSend);
     onSendingChange(false);
@@ -95,6 +109,7 @@ export function AgentBulkReview({
   function handleAnother() {
     submit.reset();
     file.clear();
+    setSentRows([]);
   }
 
   const progressPercent =
@@ -105,7 +120,12 @@ export function AgentBulkReview({
       <h3 className="text-[13px] font-semibold">Cargar un archivo</h3>
 
       {submit.state.status === "done" ? (
-        <AgentBulkResult state={submit.state} onAnother={handleAnother} />
+        <AgentBulkResult
+          state={submit.state}
+          campaign={campaign}
+          rows={sentRows}
+          onAnother={handleAnother}
+        />
       ) : submit.state.status === "sending" ? (
         <div className="flex flex-col gap-1.5 text-[13px]">
           {/* `role="status"` y no una alerta: es un avance esperado, y una alerta interrumpiría al
