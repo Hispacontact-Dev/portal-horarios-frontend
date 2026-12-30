@@ -12,6 +12,7 @@ import {
   type PublishInput,
   type WeekPublication,
 } from "../types/publication";
+import { weekCopyResultSchema, type WeekCopyInput, type WeekCopyResult } from "../types/weekCopy";
 import { opsFetch } from "./client";
 import { buildQuery } from "./query";
 
@@ -32,4 +33,15 @@ export async function publishWeek(input: PublishInput): Promise<WeekPublication>
     body: input,
     errorCopy: { 409: "Esta semana ya está publicada. Recargá para ver su estado." },
   });
+}
+
+/**
+ * Copia una semana a otra (T-047). Con `dry_run` devuelve la revisión: la misma respuesta, sin
+ * escribir.
+ *
+ * Sin copy propio para los errores: el backend dice cuál de los dos 409 es —destino publicado o con
+ * datos— y qué descanso no entra, y un texto fijo los taparía.
+ */
+export async function copyWeek(input: WeekCopyInput): Promise<WeekCopyResult> {
+  return opsFetch("/semanas/copiar", weekCopyResultSchema, { method: "POST", body: input });
 }

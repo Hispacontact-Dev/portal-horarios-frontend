@@ -154,3 +154,18 @@ export { opsNotificationSchema } from "./notification";
 export type { OpsNotification } from "./notification";
 
 export { isAbsenceCell, isActivityCell, isPublished } from "./guards";
+
+export {
+  restDateAdjustmentSchema,
+  weekCopyInputSchema,
+  weekCopyPartSchema,
+  weekCopyResultSchema,
+} from "./weekCopy";
+export type {
+  RestDateAdjustment,
+  WeekCopyCounts,
+  WeekCopyInput,
+  WeekCopyPart,
+  WeekCopyRestMove,
+  WeekCopyResult,
+} from "./weekCopy";

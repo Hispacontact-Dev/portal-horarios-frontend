@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
+import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
 import { Spinner } from "@/components/ui/Spinner";
 import { Table, Th, TheadRow } from "@/components/ui/Table";
@@ -24,6 +25,7 @@ import { listAbsenceStatuses } from "../api/absenceStatuses";
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
 import { ProgramApplyShift } from "../components/program/ProgramApplyShift";
 import { ProgramCellLegend } from "../components/program/ProgramCellLegend";
+import { WeekCopyDialog } from "../components/program/WeekCopyDialog";
 import { dayKey } from "../engine";
 import { useCampaignActivities } from "../hooks/useCampaignActivities";
 import { useOpsPermissions } from "../hooks/useOpsPermissions";
@@ -167,6 +169,9 @@ function CoverageBlock({ campaignId, date, computed }: CoverageBlockProps) {
 interface WeekPanelProps {
   campaignId: string;
   weekStart: string;
+  /** Los lunes a los que se puede navegar: son los que se ofrecen al copiar una semana. */
+  weeks: readonly string[];
+  onOpenWeek: (weekStart: string) => void;
 }
 
 /**
@@ -175,7 +180,7 @@ interface WeekPanelProps {
  * Va aparte de la vista para que el estado de la lectura dependa solo de la campaña y el lunes: la
  * selección vive arriba y acá solo se pide, se deriva y se pinta.
  */
-function WeekPanel({ campaignId, weekStart }: WeekPanelProps) {
+function WeekPanel({ campaignId, weekStart, weeks, onOpenWeek }: WeekPanelProps) {
   const { state, key, isRevalidating, revalidateError, refresh } = useWeekProgram(
     campaignId,
     weekStart,
@@ -212,6 +217,9 @@ function WeekPanel({ campaignId, weekStart }: WeekPanelProps) {
   // Se le pasa la semana **ya mezclada con el borrador**: reaplicar un turno tiene que partir de lo
   // que se está editando, no de lo último que contestó el servidor.
   const shiftApply = useProgramShiftApply(week, setDaySegments);
+
+  // La copia de una semana (T-047).
+  const [isCopyOpen, setCopyOpen] = useState(false);
 
   const [chosenDate, setChosenDate] = useState<string | null>(null);
   const dates = week === null ? [] : datesInRange(week.week_start, week.week_end);
@@ -268,6 +276,15 @@ function WeekPanel({ campaignId, weekStart }: WeekPanelProps) {
                     Descartar borrador
                   </button>
                 </>
+              )}
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => setCopyOpen(true)}
+                  className="h-[26px] border border-[var(--accent)] px-3 text-[11px] uppercase tracking-[.12em] text-[var(--accent-700)] hover:bg-[var(--accent-100)]"
+                >
+                  Copiar una semana
+                </button>
               )}
               {canEdit && week.state === "draft" && (
                 <button
@@ -470,6 +487,20 @@ function WeekPanel({ campaignId, weekStart }: WeekPanelProps) {
       {coverage !== null && date !== null && (
         <CoverageBlock campaignId={campaignId} date={date} computed={coverage} />
       )}
+
+      <Modal isOpen={isCopyOpen} onClose={() => setCopyOpen(false)}>
+        <WeekCopyDialog
+          campaignId={campaignId}
+          weekStart={weekStart}
+          isPublished={week?.state === "published"}
+          weeks={weeks}
+          onOpenWeek={(target) => {
+            setCopyOpen(false);
+            onOpenWeek(target);
+          }}
+          onClose={() => setCopyOpen(false)}
+        />
+      </Modal>
     </>
   );
 }
@@ -513,6 +544,15 @@ export function ProgramacionView() {
     anchorMonday === null ? null : toISODate(addWeeks(parseISODate(anchorMonday), -WEEK_RANGE));
   const maxWeek =
     anchorMonday === null ? null : toISODate(addWeeks(parseISODate(anchorMonday), WEEK_RANGE));
+  const weeks = useMemo(
+    () =>
+      anchorMonday === null
+        ? []
+        : Array.from({ length: WEEK_RANGE * 2 + 1 }, (_unused, index) =>
+            toISODate(addWeeks(parseISODate(anchorMonday), index - WEEK_RANGE)),
+          ),
+    [anchorMonday],
+  );
   const canGoPrev = weekStart !== null && minWeek !== null && weekStart > minWeek;
   const canGoNext = weekStart !== null && maxWeek !== null && weekStart < maxWeek;
 
@@ -569,7 +609,12 @@ export function ProgramacionView() {
       )}
 
       {campaignId !== null && weekStart !== null && (
-        <WeekPanel campaignId={campaignId} weekStart={weekStart} />
+        <WeekPanel
+          campaignId={campaignId}
+          weekStart={weekStart}
+          weeks={weeks}
+          onOpenWeek={setWeekStart}
+        />
       )}
     </div>
   );

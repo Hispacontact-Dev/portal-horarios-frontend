@@ -322,3 +322,11 @@ export type {
 } from "./restBulkAssignment";
 export { restChangeImpact, restDayOptions } from "./restChange";
 export type { CoverageShift, RestChangeImpact, RestDayOption } from "./restChange";
+export {
+  initialWeekCopyValues,
+  weekCopyCountsLabel,
+  weekCopyInput,
+  weekCopyProblem,
+  withRestAdjustment,
+} from "./weekCopy";
+export type { WeekCopyValues } from "./weekCopy";
