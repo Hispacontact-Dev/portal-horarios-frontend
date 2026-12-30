@@ -39,8 +39,17 @@ export interface DayGridCell extends ProgramCell {
    * turno —se reasignó la jornada después de programar— y es justo lo que hay que poder ver:
    * esconderlo haría que la grilla mostrara un día limpio mientras el backend guarda tramos que
    * nadie puede cubrir. Quien los quiere sacar es `applyShiftToDay`.
+   *
+   * La excepción es el día de descanso: también va bloqueado y con contenido, pero ese contenido es
+   * el estado del descanso y no un tramo desalineado.
    */
   blocked: boolean;
+}
+
+/** El estado con el que se pinta un día de descanso, o `null` si no descansa o no se sabe cuál es. */
+export function restContent(day: DayProgram): ProgramCellContent | null {
+  if (!day.is_rest || day.rest_status_id === null) return null;
+  return { kind: "absence", status_id: day.rest_status_id };
 }
 
 /**
@@ -60,6 +69,10 @@ export function buildDayCells(
 ): DayGridCell[] {
   return buildSlots(range, slotMinutes).map((slot) => {
     const slotRange: TimeRange = { start: slot.slot_start, end: slot.slot_end };
+    // El descanso ocupa el día completo y le gana a lo programado: los tramos que el día conserve no
+    // se están cumpliendo, así que pintarlos mostraría trabajo donde no lo hay (T-048).
+    if (day.is_rest) return { ...slot, blocked: true, content: restContent(day) };
+
     // Los tramos guardados están alineados a la rejilla —el backend responde 422 a los que no—, así
     // que para una franja hay a lo sumo un tramo que la cruza. Con datos viejos desalineados gana el
     // primero, y el resto se ve igual porque la celda queda ocupada.

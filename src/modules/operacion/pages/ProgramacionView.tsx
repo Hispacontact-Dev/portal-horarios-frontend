@@ -26,6 +26,7 @@ import { OpsPageHeader } from "../components/layout/OpsPageHeader";
 import { ProgramApplyShift } from "../components/program/ProgramApplyShift";
 import { ProgramCellLegend } from "../components/program/ProgramCellLegend";
 import { WeekCopyDialog } from "../components/program/WeekCopyDialog";
+import { RestDayChip } from "../components/shared/RestDayChip";
 import { dayKey } from "../engine";
 import { useCampaignActivities } from "../hooks/useCampaignActivities";
 import { useOpsPermissions } from "../hooks/useOpsPermissions";
@@ -375,7 +376,12 @@ function WeekPanel({ campaignId, weekStart, weeks, onOpenWeek }: WeekPanelProps)
 
                   return (
                     <tr key={agent.agent_id} className="border-b border-[rgba(29,31,32,.12)]">
-                      <td className="px-3 py-1.5">{agent.full_name}</td>
+                      <td className="px-3 py-1.5">
+                        <span className="flex flex-wrap items-center gap-2">
+                          {agent.full_name}
+                          {day !== undefined && <RestDayChip day={day} statuses={statuses} />}
+                        </span>
+                      </td>
                       <td className="px-3 py-1.5 text-right tabular-nums">
                         {hours(hoursByAgent[agent.agent_id] ?? 0)}
                       </td>

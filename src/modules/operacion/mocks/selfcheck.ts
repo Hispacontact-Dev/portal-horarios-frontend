@@ -11,6 +11,9 @@
 import { ApiError } from "@/lib/api/client";
 import { addDays, addWeeks, mondayOf, toISODate } from "@/lib/utils/week";
 
+import { buildCoverageTable } from "../engine/coverage";
+import { dayScheduledHours } from "../engine/hours";
+import { buildDayCells } from "../engine/program";
 import { isAlignedToSlot } from "../engine/slots";
 import { minutesOf } from "../engine/time";
 
@@ -51,7 +54,7 @@ import {
 import type { Agent } from "../types/agent";
 import type { ShiftTemplate } from "../types/shift";
 import type { Campaign } from "../types/campaign";
-import type { WeekProgram } from "../types/program";
+import type { DayProgram, WeekProgram } from "../types/program";
 import type { ProbeableSectionKey } from "../utils/sections";
 import { resetOpsMockStore } from "./store";
 
@@ -981,6 +984,60 @@ const CHECKS_BY_SECTION: Record<ProbeableSectionKey, OpsMockCheck[]> = {
     },
   ],
   cobertura: [
+    {
+      label: "Motor: el día de descanso no suma y se pinta entero (T-048)",
+      run: async (signal) => {
+        const campaign = await firstCampaign(signal);
+        const activities = await listActivities(campaign.id, signal);
+        const week = await getWeekProgram(
+          {
+            campaign_id: campaign.id,
+            week_start: currentMonday(),
+            date: null,
+            agent_id: null,
+            activity_id: null,
+          },
+          signal,
+        );
+        const counting = new Set(activities.filter((it) => it.counts_for_coverage).map((it) => it.id));
+        const worked = week.agents
+          .flatMap((agent) => agent.days)
+          .find((day) =>
+            day.segments.some(
+              ({ content }) => content.kind === "activity" && counting.has(content.activity_id),
+            ),
+          );
+        if (worked === undefined) throw new Error("No hay ningún día programado que probar");
+
+        // El mismo día, con sus tramos puestos, pero descansando: es como queda uno al que se le
+        // asigna el descanso después de programarlo.
+        const rested = { ...worked, shift: null, is_rest: true, rest_status_id: WEEKLY_REST_STATUS };
+        const total = (day: DayProgram): number =>
+          Object.values(
+            buildCoverageTable(
+              { ...week, agents: [{ agent_id: day.agent_id, full_name: "", days: [day] }] },
+              day.date,
+              activities,
+            ).totals,
+          ).reduce((sum, count) => sum + count, 0);
+        if (total(worked) === 0) throw new Error("El día de prueba no sumaba en la cobertura");
+        if (total(rested) !== 0) throw new Error("Quien descansa siguió sumando en la cobertura");
+        if (dayScheduledHours(rested) !== 0) throw new Error("El día de descanso sumó horas");
+
+        const cells = buildDayCells(
+          rested,
+          { start: week.operating_start, end: week.operating_end },
+          week.slot_minutes,
+        );
+        const painted = cells.filter(
+          ({ content }) => content?.kind === "absence" && content.status_id === WEEKLY_REST_STATUS,
+        );
+        if (cells.length === 0 || painted.length !== cells.length) {
+          throw new Error(`${painted.length} de ${cells.length} franjas pintadas de descanso`);
+        }
+        return `${cells.length} franjas de descanso · 0 horas · 0 en cobertura`;
+      },
+    },
     {
       label: "GET /cobertura",
       run: async (signal) => {

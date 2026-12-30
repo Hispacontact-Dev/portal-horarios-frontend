@@ -17,6 +17,7 @@ export {
   applyShiftToDay,
   applyShiftToDays,
   buildDayCells,
+  restContent,
   type AppliedDay,
   type ApplyShiftOptions,
   type ApplyShiftResult,

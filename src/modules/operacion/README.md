@@ -587,7 +587,7 @@ el módulo funciona completo" sería falso.
 
 ### El auto-chequeo
 
-Cincuenta y siete filas repartidas en las ocho sub-pestañas (`OpsMockSelfCheck`). Existe porque el
+Cincuenta y ocho filas repartidas en las ocho sub-pestañas (`OpsMockSelfCheck`). Existe porque el
 módulo todavía no tiene pantallas: es la única forma de ver si una ruta mockeada contesta lo que el
 contrato pide. Cada fila llama a **la función de servicio de verdad**, no al mock por abajo, así que
 pasa por `opsFetch`, por `normalizeOpsPayload` y por el esquema de T-004.

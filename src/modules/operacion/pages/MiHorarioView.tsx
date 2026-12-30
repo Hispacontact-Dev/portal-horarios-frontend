@@ -12,6 +12,7 @@ import { listAbsenceStatuses } from "../api/absenceStatuses";
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
 import { ActivityChip, resolveCellLabel } from "../components/shared/ActivityChip";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
+import { RestDayChip } from "../components/shared/RestDayChip";
 import { WeekSelector } from "../components/shared/WeekSelector";
 import { DAYS_PER_WEEK, dayScheduledHours, weekDatesOf, weekScheduledHours } from "../engine";
 import { useCampaignActivities } from "../hooks/useCampaignActivities";
@@ -63,14 +64,22 @@ function DayRow({ date, day, isToday, activities, statuses }: DayRowProps) {
 
       <td className="px-3 py-2 align-top tabular-nums">
         {day?.shift == null ? (
-          <span className="text-[12px] text-[var(--neutral-700)]">Sin turno</span>
+          <span className="text-[12px] text-[var(--neutral-700)]">
+            {day?.is_rest === true ? "Día completo" : "Sin turno"}
+          </span>
         ) : (
           `${day.shift.start} – ${day.shift.end}`
         )}
       </td>
 
       <td className="px-3 py-2 align-top">
-        {day === undefined || day.segments.length === 0 ? (
+        {/* El descanso antes que los tramos: el día puede conservar lo que tenía programado, y
+            mostrárselo al agente le diría que trabaja el día que descansa. */}
+        {day?.is_rest === true ? (
+          <span className="flex">
+            <RestDayChip day={day} statuses={statuses} />
+          </span>
+        ) : day === undefined || day.segments.length === 0 ? (
           <span className="text-[12px] text-[var(--neutral-700)]">—</span>
         ) : (
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
