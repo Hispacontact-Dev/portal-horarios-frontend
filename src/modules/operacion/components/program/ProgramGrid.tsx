@@ -133,17 +133,29 @@ const GridRowCells = memo(function GridRowCells({ row, range, slotMinutes, paint
         {row.fullName}
       </th>
 
-      {buildDayCells(day, range, slotMinutes).map((cell) => {
+      {buildDayCells(day, range, slotMinutes).map((cell, index) => {
         const { label, style } = paint(cell);
+        const description = `${formatSlotLabel(cell)} · ${label}`;
         return (
           <td
             key={cell.slot_start}
             // La celda no lleva texto a la vista: a este ancho el nombre no entra, y lo que se lee
-            // de un vistazo es el color. Qué es cada color lo dice la leyenda.
-            title={`${formatSlotLabel(cell)} · ${label}`}
-            className={cn(CELL, "h-[26px] w-[44px] min-w-[44px] bg-[var(--ops-cell-bg)]")}
+            // de un vistazo es el color. Qué es cada color lo dice la leyenda, y a un lector de
+            // pantalla se lo dice la etiqueta.
+            title={description}
+            aria-label={description}
+            className={cn(CELL, "h-[26px] w-[44px] min-w-[44px] bg-[var(--ops-cell-bg)] p-0")}
             style={style}
-          />
+          >
+            {/* La excepción es el descanso: ocupa la fila entera, así que su nombre sí entra —se
+                apoya sobre las celdas de al lado, que son iguales— y sin él se confunde con un
+                break, que lleva el mismo gris. */}
+            {day.is_rest && index === 0 && (
+              <span aria-hidden="true" className="block w-0 whitespace-nowrap pl-2 text-[11px]">
+                {cell.content === null ? "Descanso" : label}
+              </span>
+            )}
+          </td>
         );
       })}
 

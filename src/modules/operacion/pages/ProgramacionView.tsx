@@ -76,10 +76,6 @@ function weekLabel(weekStart: string): string {
   return `${formatDayKey(weekStart)} – ${formatDayKey(end)}`;
 }
 
-function hours(value: number): string {
-  return value.toFixed(1);
-}
-
 interface CoverageBlockProps {
   campaignId: string;
   date: string;
