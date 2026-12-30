@@ -139,6 +139,7 @@ export function buildSeedDayPrograms(input: BuildDayProgramsInput): DayProgram[]
             agent_id: agent.id,
             date,
             shift: null,
+            is_rest: true,
             segments: [
               {
                 start: campaign.operating_start,
@@ -154,7 +155,7 @@ export function buildSeedDayPrograms(input: BuildDayProgramsInput): DayProgram[]
         const shift = assignments.find((it) => it.agent_id === agent.id && it.date === date);
         if (shift === undefined) {
           // Sin turno asignado no hay jornada ni nada que programar.
-          programs.push({ agent_id: agent.id, date, shift: null, segments: [], updated_at: null });
+          programs.push({ agent_id: agent.id, date, shift: null, is_rest: false, segments: [], updated_at: null });
           continue;
         }
 
@@ -165,6 +166,7 @@ export function buildSeedDayPrograms(input: BuildDayProgramsInput): DayProgram[]
           agent_id: agent.id,
           date,
           shift: { start: shift.start, end: shift.end },
+          is_rest: false,
           segments: unprogrammed ? [] : fillShift(shift, campaign, allowed, random),
           // Un día con turno pero sin programar no tiene versión guardada que comparar.
           updated_at: unprogrammed ? null : updatedAt,

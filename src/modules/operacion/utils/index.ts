@@ -320,3 +320,5 @@ export type {
   RestBulkPlan,
   RestBulkValues,
 } from "./restBulkAssignment";
+export { restChangeImpact, restDayOptions } from "./restChange";
+export type { CoverageShift, RestChangeImpact, RestDayOption } from "./restChange";

@@ -32,6 +32,16 @@ export const restAssignmentInputSchema = z.object({
 
 export type RestAssignmentInput = z.infer<typeof restAssignmentInputSchema>;
 
+// Mover un descanso a otro día. Sin `status_id`: el backend conserva el que tenía, y la pantalla no lo
+// conoce porque la consulta semanal no lo devuelve.
+export const restMoveInputSchema = z.object({
+  agent_id: z.string(),
+  date: isoDateSchema,
+  new_date: isoDateSchema,
+});
+
+export type RestMoveInput = z.infer<typeof restMoveInputSchema>;
+
 // Vista "agentes que descansan por día" del brief §7. Viajan los ids y no los nombres: la pantalla
 // ya tiene cargado el maestro de agentes de la campaña, así que denormalizar el nombre acá sería
 // duplicar un dato que puede quedar viejo.

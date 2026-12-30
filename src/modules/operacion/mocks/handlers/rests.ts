@@ -4,12 +4,13 @@ import { addDays, parseISODate, toISODate } from "@/lib/utils/week";
 
 import {
   restAssignmentInputSchema,
+  restMoveInputSchema,
   restSchema,
   type Rest,
   type RestsByDay,
 } from "../../types/rest";
 import { mockError, parseMockBody, route, type OpsMockRequest, type OpsMockRoute } from "../http";
-import { requireUsableCampaign, store } from "../store";
+import { recordHistory, requireUsableCampaign, store } from "../store";
 
 const NOT_FOUND = "No hay un descanso asignado para ese agente en esa fecha";
 
@@ -101,8 +102,7 @@ function assign(body: unknown): Rest[] {
  * Cambia con qué estado queda registrado el descanso de un agente-día (de descanso semanal a
  * vacaciones, por ejemplo).
  *
- * No sirve para mover el descanso de día: la clave es agente + fecha, así que mover es asignar el
- * día nuevo y quitar el anterior con `DELETE /descansos`.
+ * No sirve para mover el descanso de día: para eso está `moveRest`.
  */
 function updateRest(body: unknown): Rest {
   const input = parseMockBody(restSchema, body);
@@ -116,6 +116,31 @@ function updateRest(body: unknown): Rest {
 
   rests[index] = input;
   return input;
+}
+
+/** Pasa el descanso a otro día con el estado que tenía, y lo deja en el historial (T-045). */
+function moveRest(body: unknown): Rest {
+  const input = parseMockBody(restMoveInputSchema, body);
+  if (input.new_date === input.date) {
+    throw mockError(422, "El día nuevo tiene que ser distinto del actual");
+  }
+  requireActiveAgent(input.agent_id);
+
+  const { rests } = store();
+  const index = rests.findIndex(
+    (rest) => rest.agent_id === input.agent_id && rest.date === input.date,
+  );
+  if (index === -1) throw mockError(404, NOT_FOUND);
+  if (rests.some((it) => it.agent_id === input.agent_id && it.date === input.new_date)) {
+    throw mockError(409, "El agente ya tiene un descanso asignado en el día nuevo");
+  }
+
+  const moved: Rest = { ...rests[index], date: input.new_date };
+  rests[index] = moved;
+  recordHistory("agent", input.agent_id, "move_rest", [
+    { field: "rest", old_value: input.date, new_value: input.new_date },
+  ]);
+  return moved;
 }
 
 /**
@@ -139,5 +164,6 @@ export const REST_ROUTES: OpsMockRoute[] = [
   route("GET", /^\/descansos$/, (request) => listByDay(request)),
   route("POST", /^\/descansos$/, (request) => assign(request.body)),
   route("PUT", /^\/descansos$/, (request) => updateRest(request.body)),
+  route("POST", /^\/descansos\/mover$/, (request) => moveRest(request.body)),
   route("DELETE", /^\/descansos$/, (request) => remove(request)),
 ];

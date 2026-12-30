@@ -81,6 +81,13 @@ export const dayProgramSchema = z.object({
    * vez de pintar la grilla entera como si nadie tuviera turno.
    */
   shift: timeRangeSchema.nullable(),
+  /**
+   * Ese día el agente descansa (T-045). Separa los dos casos de `shift: null`: el descanso conserva
+   * los tramos que el día tenía, y sin este dato las horas y la cobertura los seguirían contando.
+   *
+   * Con valor por omisión mientras el backend desplegado pueda ser anterior a T-045.
+   */
+  is_rest: z.boolean().default(false),
   // `null` cuando el día todavía no tiene programación guardada: no hay versión que comparar. Se
   // reenvía tal cual en `expected_updated_at` (mismo criterio que `ScheduleDayEntry` en el portal
   // de Junta).

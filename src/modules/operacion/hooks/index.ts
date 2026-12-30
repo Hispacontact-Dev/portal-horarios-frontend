@@ -104,3 +104,5 @@ export { useRestAssignment } from "./useRestAssignment";
 export type { RestAssignmentState, UseRestAssignmentOptions } from "./useRestAssignment";
 export { useRestBulkAssignment } from "./useRestBulkAssignment";
 export type { RestBulkAssignmentState, RestBulkPreview } from "./useRestBulkAssignment";
+export { useRestChange } from "./useRestChange";
+export type { RestChangeState } from "./useRestChange";

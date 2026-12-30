@@ -38,7 +38,7 @@ export {
   assignShift,
 } from "./shifts";
 
-export { listRests, assignRests, updateRest, deleteRest } from "./rests";
+export { listRests, assignRests, updateRest, moveRest, deleteRest } from "./rests";
 
 export { getWeekProgram, getMySchedule, saveDayProgram } from "./program";
 

@@ -17,8 +17,12 @@ import { MINUTES_PER_HOUR, minutesOf } from "./time";
  * Suma todas las actividades, también las que no cuentan en la cobertura (`counts_for_coverage` en
  * `false`, como una capacitación o una reunión): son tiempo trabajado igual. La cobertura es otra
  * pregunta —cuántos agentes atienden a cada hora— y la responde `coverage.ts`.
+ *
+ * Un día de descanso son cero horas aunque conserve los tramos que tenía: el descanso no los borra.
  */
 export function dayScheduledHours(day: DayProgram): number {
+  if (day.is_rest) return 0;
+
   const minutes = day.segments.reduce(
     (total, segment) =>
       isActivityCell(segment.content)

@@ -39,7 +39,7 @@ import { listOpsHistory } from "../api/history";
 import { listOpsNotifications, markOpsNotificationRead } from "../api/notifications";
 import { getWeekProgram, saveDayProgram } from "../api/program";
 import { getWeekPublication, publishWeek } from "../api/publications";
-import { assignRests, deleteRest, listRests, updateRest } from "../api/rests";
+import { assignRests, deleteRest, listRests, moveRest, updateRest } from "../api/rests";
 import {
   assignShift,
   createShiftTemplate,
@@ -663,6 +663,78 @@ const CHECKS_BY_SECTION: Record<ProbeableSectionKey, OpsMockCheck[]> = {
         // retirado del catálogo.
         return expectFailure(422, () =>
           updateRest({ agent_id: agentId, date: currentMonday(), status_id: "st_otro" }),
+        );
+      },
+    },
+    {
+      label: "POST /descansos/mover (jornada y cobertura lo ven)",
+      run: async (signal) => {
+        const campaign = await firstCampaign(signal);
+        const before = await getWeekProgram(
+          {
+            campaign_id: campaign.id,
+            week_start: currentMonday(),
+            date: null,
+            agent_id: null,
+            activity_id: null,
+          },
+          signal,
+        );
+        // Alguien que descanse un día y tenga otro programado: es al que mover el descanso le cambia
+        // la jornada y la cobertura.
+        const found = before.agents
+          .map((agent) => ({
+            agentId: agent.agent_id,
+            from: agent.days.find((day) => day.is_rest),
+            to: agent.days.find(
+              (day) => day.shift !== null && day.segments.some((it) => it.content.kind === "activity"),
+            ),
+          }))
+          .find((it) => it.from !== undefined && it.to !== undefined);
+        if (found?.from === undefined || found.to === undefined) {
+          throw new Error("No hay nadie con un descanso y un día programado");
+        }
+
+        const { agentId, from, to } = found;
+        const total = async (): Promise<number> => {
+          const table = await getCoverage({ campaign_id: campaign.id, date: to.date }, signal);
+          return Object.values(table.totals).reduce((sum, count) => sum + count, 0);
+        };
+        const totalBefore = await total();
+        await moveRest({ agent_id: agentId, date: from.date, new_date: to.date });
+
+        const after = await getWeekProgram(
+          {
+            campaign_id: campaign.id,
+            week_start: currentMonday(),
+            date: null,
+            agent_id: agentId,
+            activity_id: null,
+          },
+          signal,
+        );
+        const moved = after.agents[0].days.find((day) => day.date === to.date);
+        if (moved?.is_rest !== true || moved.shift !== null) {
+          throw new Error("El día nuevo siguió con jornada");
+        }
+        const totalAfter = await total();
+        if (totalAfter >= totalBefore) throw new Error("La cobertura siguió contando a quien descansa");
+        return `${from.date} → ${to.date} · cobertura ${totalBefore} → ${totalAfter}`;
+      },
+    },
+    {
+      label: "POST /descansos/mover (el día nuevo ya tiene descanso)",
+      run: async (signal) => {
+        const campaign = await firstCampaign(signal);
+        const agentId = (await listRests(campaign.id, currentMonday(), signal))[0].agent_ids[0];
+        if (agentId === undefined) throw new Error("No hay descansos que mover el lunes");
+        await assignRests({
+          agent_ids: [agentId],
+          date: martesDeEstaSemana(),
+          status_id: WEEKLY_REST_STATUS,
+        });
+        return expectFailure(409, () =>
+          moveRest({ agent_id: agentId, date: currentMonday(), new_date: martesDeEstaSemana() }),
         );
       },
     },
