@@ -337,5 +337,13 @@ export type {
   RestIssueRule,
   RestWeekIssues,
 } from "./restWeekIssues";
+export {
+  daysFromParams,
+  daysToParams,
+  filterDates,
+  filterProgramRows,
+  toggleDay,
+} from "./programFilters";
+export type { ProgramDaysFilter, ProgramGridFilters } from "./programFilters";
 export { fitsSlots, programGridRows, slotHourGroups } from "./programGrid";
 export type { ProgramGridRow, SlotHourGroup } from "./programGrid";

@@ -19,18 +19,14 @@ export interface ProgramGridRow {
 }
 
 /**
- * Las filas de un día, o de la semana entera si `date` es `null`.
+ * Las filas de los días pedidos.
  *
- * Con la semana entera van **por día y después por agente**, que es el orden de las primeras
+ * Con varios días van **por día y después por agente**, que es el orden de las primeras
  * columnas de la tabla: se lee el lunes completo y después el martes. Un agente sin nada programado
  * también tiene su fila, con las horas en cero: es donde se lo va a programar.
  */
-export function programGridRows(week: WeekProgram, date: IsoDate | null): ProgramGridRow[] {
+export function programGridRows(week: WeekProgram, dates: readonly IsoDate[]): ProgramGridRow[] {
   const agents = week.agents.map((agent) => ({ agent, weekHours: weekScheduledHours(agent) }));
-  const dates =
-    date !== null
-      ? [date]
-      : [...new Set(week.agents.flatMap((agent) => agent.days.map((day) => day.date)))].sort();
 
   return dates.flatMap((current) =>
     agents.flatMap(({ agent, weekHours }): ProgramGridRow[] => {

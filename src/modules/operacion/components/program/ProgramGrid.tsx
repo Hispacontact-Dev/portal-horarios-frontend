@@ -279,7 +279,7 @@ export function ProgramGrid({
             </th>
             {renderActions !== undefined && (
               <th scope="col" rowSpan={headRows} className={cn(HEAD, HOUR_HEAD)}>
-                Borrador
+                Cambios
               </th>
             )}
           </tr>

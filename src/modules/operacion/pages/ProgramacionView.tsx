@@ -6,7 +6,6 @@ import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Modal } from "@/components/ui/Modal";
-import { Select } from "@/components/ui/Select";
 import { Spinner } from "@/components/ui/Spinner";
 import { Table, Th, TheadRow } from "@/components/ui/Table";
 import { useAsyncResource } from "@/lib/hooks/useAsyncResource";
@@ -18,13 +17,13 @@ import {
   mondayOf,
   parseISODate,
   toISODate,
-  weekdayOf,
 } from "@/lib/utils/week";
 
 import { listAbsenceStatuses } from "../api/absenceStatuses";
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
 import { ProgramApplyShift } from "../components/program/ProgramApplyShift";
 import { ProgramCellLegend } from "../components/program/ProgramCellLegend";
+import { ProgramFilters } from "../components/program/ProgramFilters";
 import { ProgramGrid } from "../components/program/ProgramGrid";
 import { WeekCopyDialog } from "../components/program/WeekCopyDialog";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
@@ -32,6 +31,7 @@ import { dayKey } from "../engine";
 import { useCampaignActivities } from "../hooks/useCampaignActivities";
 import { useOpsPermissions } from "../hooks/useOpsPermissions";
 import { useProgramDraft } from "../hooks/useProgramDraft";
+import { useProgramFilters, type ProgramFiltersState } from "../hooks/useProgramFilters";
 import { useProgramSave } from "../hooks/useProgramSave";
 import { usePublishWeek } from "../hooks/usePublishWeek";
 import { useCoverageCheck } from "../hooks/useCoverageCheck";
@@ -44,6 +44,7 @@ import type { Weekday } from "../types/primitives";
 import type { DayProgram } from "../types/program";
 import type { WeekPublicationState } from "../types/publication";
 import { sortActivitiesByOrder } from "../utils/activitiesFilters";
+import { filterDates, filterProgramRows } from "../utils/programFilters";
 import { fitsSlots, programGridRows } from "../utils/programGrid";
 import { opsSectionByKey } from "../utils/sections";
 
@@ -51,9 +52,6 @@ import { opsSectionByKey } from "../utils/sections";
 // (no hay `can_navigate_prev/next` en `WeekProgramOut`) y C-17 —qué rango necesita Planeación para
 // trabajar semanas futuras— sigue abierta, así que el rango lo fija el cliente.
 const WEEK_RANGE = 8;
-
-/** La opción del selector de día que muestra los siete. No puede chocar con una fecha. */
-const WHOLE_WEEK = "week";
 
 // Copy del acuerdo: en pantalla una semana está "En construcción" o "Publicada", nunca "Borrador".
 const WEEK_STATE_LABEL: Record<WeekPublicationState, string> = {
@@ -175,6 +173,7 @@ interface WeekPanelProps {
   /** Los lunes a los que se puede navegar: son los que se ofrecen al copiar una semana. */
   weeks: readonly string[];
   onOpenWeek: (weekStart: string) => void;
+  filtersState: ProgramFiltersState;
 }
 
 /**
@@ -183,7 +182,13 @@ interface WeekPanelProps {
  * Va aparte de la vista para que el estado de la lectura dependa solo de la campaña y el lunes: la
  * selección vive arriba y acá solo se pide, se deriva y se pinta.
  */
-function WeekPanel({ campaignId, weekStart, weeks, onOpenWeek }: WeekPanelProps) {
+function WeekPanel({
+  campaignId,
+  weekStart,
+  weeks,
+  onOpenWeek,
+  filtersState,
+}: WeekPanelProps) {
   const { state, key, isRevalidating, revalidateError, refresh } = useWeekProgram(
     campaignId,
     weekStart,
@@ -224,27 +229,35 @@ function WeekPanel({ campaignId, weekStart, weeks, onOpenWeek }: WeekPanelProps)
   // La copia de una semana (T-047).
   const [isCopyOpen, setCopyOpen] = useState(false);
 
-  const [chosenDate, setChosenDate] = useState<string | null>(null);
-  const dates = week === null ? [] : datesInRange(week.week_start, week.week_end);
-  // `server_today` manda sobre el reloj del navegador para decidir cuál es el día en curso; si la
-  // semana mirada no lo contiene, se arranca por el lunes.
-  const defaultDate =
-    week === null || dates.length === 0
-      ? null
-      : dates.includes(week.server_today)
-        ? week.server_today
-        : dates[0];
-  // El día elegido solo vale si cae en la semana que está en pantalla: al cambiar de semana, el de
-  // la anterior no se arrastra.
-  // `null` es la semana entera: ahí no hay un día del cual resumir la cobertura ni al que aplicarle un
-  // turno, así que esos dos bloques no se muestran.
-  const showsWholeWeek = chosenDate === WHOLE_WEEK;
-  const date = showsWholeWeek
-    ? null
-    : chosenDate !== null && dates.includes(chosenDate)
-      ? chosenDate
-      : defaultDate;
-  const rows = useMemo(() => (week === null ? [] : programGridRows(week, date)), [week, date]);
+  const { filters } = filtersState;
+  const dates = useMemo(
+    () => (week === null ? [] : datesInRange(week.week_start, week.week_end)),
+    [week],
+  );
+  // `server_today` manda sobre el reloj del navegador para decidir cuál es el día en curso.
+  const shownDates = useMemo(
+    () => (week === null ? [] : filterDates(dates, filters.days, week.server_today)),
+    [week, dates, filters.days],
+  );
+  // Con varios días no hay uno del cual resumir la cobertura ni al que aplicarle un turno, así que
+  // esos dos bloques no se muestran.
+  const date = shownDates.length === 1 ? shownDates[0]! : null;
+  const allRows = useMemo(
+    () => (week === null ? [] : programGridRows(week, shownDates)),
+    [week, shownDates],
+  );
+  const rows = useMemo(
+    () => filterProgramRows(allRows, filters, dirtyDayKeys),
+    [allRows, filters, dirtyDayKeys],
+  );
+  const agentOptions = useMemo(
+    () => (week?.agents ?? []).map((agent) => ({ id: agent.agent_id, label: agent.full_name })),
+    [week?.agents],
+  );
+  const activityOptions = useMemo(
+    () => legendActivities.map((activity) => ({ id: activity.id, label: activity.name })),
+    [legendActivities],
+  );
 
   // Los días que se programaron con otras franjas y hay que rehacer para poder guardarlos.
   const misfits = useMemo(
@@ -419,29 +432,21 @@ function WeekPanel({ campaignId, weekStart, weeks, onOpenWeek }: WeekPanelProps)
           </div>
         )}
 
-        {(state.status === "empty" || (state.status === "success" && rows.length === 0)) && (
+        {(state.status === "empty" || (state.status === "success" && allRows.length === 0)) && (
           <EmptyState message="Esta campaña no tiene agentes activos en la semana elegida." />
         )}
 
-        {state.status === "success" && week !== null && rows.length > 0 && (
+        {state.status === "success" && week !== null && allRows.length > 0 && (
           <>
-            <label className="mb-3 flex items-center gap-2">
-              <span className="text-[11px] uppercase tracking-[.12em] text-[var(--neutral-700)]">
-                Día
-              </span>
-              <Select
-                value={date ?? WHOLE_WEEK}
-                onChange={(event) => setChosenDate(event.target.value)}
-              >
-                <option value={WHOLE_WEEK}>Toda la semana</option>
-                {dates.map((day) => (
-                  <option key={day} value={day}>
-                    {WEEKDAY_LABEL[weekdayOf(day)]} {formatDayKey(day)}
-                    {day === week?.server_today ? " · hoy" : ""}
-                  </option>
-                ))}
-              </Select>
-            </label>
+            <ProgramFilters
+              state={filtersState}
+              dates={dates}
+              shownDates={shownDates}
+              today={week.server_today}
+              agents={agentOptions}
+              activities={activityOptions}
+              weekdayLabels={WEEKDAY_LABEL}
+            />
 
             {misfits > 0 && (
               <p
@@ -455,14 +460,18 @@ function WeekPanel({ campaignId, weekStart, weeks, onOpenWeek }: WeekPanelProps)
               </p>
             )}
 
-            <ProgramGrid
-              rows={rows}
-              range={{ start: week.operating_start, end: week.operating_end }}
-              slotMinutes={week.slot_minutes}
-              activities={activities}
-              statuses={statuses}
-              {...(canEdit ? { renderActions } : {})}
-            />
+            {rows.length === 0 ? (
+              <EmptyState message="Nadie cumple con estos filtros." />
+            ) : (
+              <ProgramGrid
+                rows={rows}
+                range={{ start: week.operating_start, end: week.operating_end }}
+                slotMinutes={week.slot_minutes}
+                activities={activities}
+                statuses={statuses}
+                {...(canEdit ? { renderActions } : {})}
+              />
+            )}
           </>
         )}
       </section>
@@ -481,12 +490,9 @@ function WeekPanel({ campaignId, weekStart, weeks, onOpenWeek }: WeekPanelProps)
           statuses={enabledStatuses}
           blockedBy={shiftApply.blockedBy}
           lastResult={shiftApply.lastResult}
-          agentCount={week.agents.length}
-          onApplyAll={() =>
-            shiftApply.applyToDays(
-              week.agents.flatMap((agent) => agent.days.filter((it) => it.date === date)),
-            )
-          }
+          // Solo a los que se ven: con un filtro puesto, tocar a los demás sería una sorpresa.
+          agentCount={rows.length}
+          onApplyAll={() => shiftApply.applyToDays(rows.map((row) => row.day))}
         />
       )}
 
@@ -534,23 +540,17 @@ export function ProgramacionView() {
   const { state: campaignsState, campaign } = useOpsCampaign();
   const campaignId = campaign?.id ?? null;
 
-  // El lunes de referencia y el elegido se resuelven **después de montar**: `new Date()` en el
+  const filtersState = useProgramFilters();
+  const { weekParam, setWeek } = filtersState;
+
+  // El lunes de referencia se resuelve **después de montar**: `new Date()` en el
   // render daría un lunes distinto en el servidor y en el navegador si sus zonas no coinciden, y
   // eso es un desajuste de hidratación. Mismo criterio que `useNowTick` en el chasis.
   const [anchorMonday, setAnchorMonday] = useState<string | null>(null);
-  const [weekStart, setWeekStart] = useState<string | null>(null);
 
   useEffect(() => {
-    const monday = toISODate(mondayOf(new Date()));
-    setAnchorMonday(monday);
-    setWeekStart(monday);
+    setAnchorMonday(toISODate(mondayOf(new Date())));
   }, []);
-
-  function shiftWeek(weeks: number) {
-    setWeekStart((current) =>
-      current === null ? current : toISODate(addWeeks(parseISODate(current), weeks)),
-    );
-  }
 
   // Las fechas ISO se comparan como strings sin ambigüedad, así que el rango no necesita aritmética.
   const minWeek =
@@ -566,6 +566,19 @@ export function ProgramacionView() {
           ),
     [anchorMonday],
   );
+  // La semana elegida sale de la URL. Una que no es un lunes al que se pueda navegar —un enlace viejo
+  // o escrito a mano— cae en la de hoy.
+  const weekStart = weekParam !== null && weeks.includes(weekParam) ? weekParam : anchorMonday;
+
+  function openWeek(target: string) {
+    setWeek(target === anchorMonday ? null : target);
+  }
+
+  function shiftWeek(offset: number) {
+    if (weekStart === null) return;
+    openWeek(toISODate(addWeeks(parseISODate(weekStart), offset)));
+  }
+
   const canGoPrev = weekStart !== null && minWeek !== null && weekStart > minWeek;
   const canGoNext = weekStart !== null && maxWeek !== null && weekStart < maxWeek;
 
@@ -598,7 +611,7 @@ export function ProgramacionView() {
           </button>
           <button
             type="button"
-            onClick={() => setWeekStart(anchorMonday)}
+            onClick={() => setWeek(null)}
             disabled={weekStart === null || weekStart === anchorMonday}
             className="ml-2 h-[38px] border border-[var(--accent)] px-4 text-sm text-[var(--accent-700)] hover:bg-[var(--accent-100)] disabled:opacity-45"
           >
@@ -626,7 +639,8 @@ export function ProgramacionView() {
           campaignId={campaignId}
           weekStart={weekStart}
           weeks={weeks}
-          onOpenWeek={setWeekStart}
+          onOpenWeek={openWeek}
+          filtersState={filtersState}
         />
       )}
     </div>
