@@ -165,12 +165,20 @@ export function matrixAssignmentLabel(
 ): string {
   const resting = result.skipped.filter((it) => it.skipped_date !== null).length;
   const rejected = result.skipped.filter((it) => it.skipped_date === null);
-  const assigned = result.assigned_agent_ids.length;
   const applied = datesForTemplate(template, chosen);
+  // El backend da por asignado también a quien descansaba todos los días pedidos, y a ese no le
+  // escribió ninguno: contarlo diría que quedó con un turno que no tiene.
+  const assigned = result.assigned_agent_ids.filter(
+    (agentId) =>
+      result.skipped.filter((it) => it.agent_id === agentId && it.skipped_date !== null).length <
+      applied.length,
+  ).length;
   const uncovered = chosen.filter((date) => !applied.includes(date)).map((date) => weekdayOf(date));
 
   return [
-    `${template.name} para ${agentsLabel(assigned)}`,
+    assigned === 0
+      ? `${template.name} no se asignó a nadie`
+      : `${template.name} para ${agentsLabel(assigned)}`,
     resting > 0 && `${resting} ${agree(resting, "día de descanso quedó igual", "días de descanso quedaron igual")}`,
     uncovered.length > 0 && `no se programa ${formatWeekdayList(uncovered)}`,
     rejected.length > 0 && `${agentsLabel(rejected.length)} sin asignar: ${rejected[0]!.reason}`,
