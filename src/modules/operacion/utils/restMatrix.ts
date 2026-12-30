@@ -18,11 +18,31 @@
 // más. Por eso la celda dice que descansa y no si es el descanso semanal, unas vacaciones o una
 // incapacidad: distinguirlos pide un dato que esta consulta no trae, y deducirlo sería inventarlo.
 
+import { weekdayOf } from "@/lib/utils/week";
+
 import { weekDatesOf } from "../engine/week";
 import type { Agent } from "../types/agent";
 import type { IsoDate } from "../types/primitives";
 import type { WeekProgram } from "../types/program";
 import type { RestsByDay } from "../types/rest";
+import { formatOpsDate } from "./format";
+
+// Los días de la semana abreviados, que es lo que entra en siete columnas. Mismo criterio que la
+// matriz de turnos y que la cabecera de la grilla.
+const SHORT_WEEKDAY: Record<string, string> = {
+  monday: "Lun",
+  tuesday: "Mar",
+  wednesday: "Mié",
+  thursday: "Jue",
+  friday: "Vie",
+  saturday: "Sáb",
+  sunday: "Dom",
+};
+
+/** El día como lo lee la cabecera de una columna: "Lun 22/12". El año queda afuera: la semana entera es del mismo. */
+export function restColumnLabel(date: IsoDate): string {
+  return `${SHORT_WEEKDAY[weekdayOf(date)]} ${formatOpsDate(date).slice(0, 5)}`;
+}
 
 export interface RestMatrixCell {
   date: IsoDate;
@@ -64,6 +84,25 @@ export interface RestMatrix {
    * para que el conteo de la columna no esconda a nadie: el pie dice de cuántos agentes habla.
    */
   unknownAgentRests: number;
+  /** Los mismos, día por día y en el orden de `dates`. */
+  unknownByDate: number[];
+}
+
+/** Los que descansan un día (T-046). */
+export interface RestingOnDate {
+  /** Las filas de la matriz que descansan ese día, por nombre. */
+  rows: RestMatrixRow[];
+  /** Cuántos más descansan ese día sin estar en la tabla. */
+  unknownAgents: number;
+}
+
+/** La columna de un día, leída como lista. Un día de otra semana no tiene a nadie. */
+export function restingOnDate(matrix: RestMatrix, date: IsoDate): RestingOnDate {
+  const index = matrix.dates.indexOf(date);
+  return {
+    rows: matrix.rows.filter((row) => row.cells[index]?.resting === true),
+    unknownAgents: matrix.unknownByDate[index] ?? 0,
+  };
 }
 
 /**
@@ -158,11 +197,11 @@ export function buildRestMatrix(
   );
 
   const listed = new Set(agents.map((agent) => agent.id));
-  let unknownAgentRests = 0;
-  for (const day of rests) {
-    if (!weekDates.has(day.date)) continue;
-    unknownAgentRests += day.agent_ids.filter((id) => !listed.has(id)).length;
-  }
+  const unknownByDate = dates.map((date) =>
+    rests
+      .filter((day) => day.date === date)
+      .reduce((sum, day) => sum + day.agent_ids.filter((id) => !listed.has(id)).length, 0),
+  );
 
   return {
     dates,
@@ -170,6 +209,7 @@ export function buildRestMatrix(
     countByDate,
     total: countByDate.reduce((sum, count) => sum + count, 0),
     agentsWithoutRest: rows.filter((row) => row.restCount === 0).length,
-    unknownAgentRests,
+    unknownAgentRests: unknownByDate.reduce((sum, count) => sum + count, 0),
+    unknownByDate,
   };
 }
