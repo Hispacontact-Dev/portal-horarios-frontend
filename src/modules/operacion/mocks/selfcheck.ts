@@ -46,6 +46,7 @@ import { getWeekPublication, publishWeek } from "../api/publications";
 import { assignRests, deleteRest, listRests, moveRest, updateRest } from "../api/rests";
 import {
   assignShift,
+  removeShifts,
   createShiftTemplate,
   disableShiftTemplate,
   enableShiftTemplate,
@@ -550,6 +551,36 @@ const CHECKS_BY_SECTION: Record<ProbeableSectionKey, OpsMockCheck[]> = {
           throw new Error(`Saltó con la fecha ${skipped.skipped_date} en vez de ${monday}`);
         }
         return `${result.assigned_agent_ids.length} asignados · saltó ${skipped.skipped_date}: ${skipped.reason}`;
+      },
+    },
+    {
+      label: "POST /asignaciones-turno/quitar (el descanso queda, repetirlo no hace nada)",
+      run: async (signal) => {
+        const campaign = await firstCampaign(signal);
+        const monday = currentMonday();
+        const days = await listRests(campaign.id, monday, signal);
+        const resting = days[0].agent_ids[0];
+        const agent = (await listAgents({ campaign_id: campaign.id, status: "active" }, signal)).find(
+          (it) => !days[0].agent_ids.includes(it.id),
+        );
+        if (resting === undefined || agent === undefined) throw new Error("Falta con quién probar");
+
+        await assignShift({
+          agent_ids: [agent.id],
+          start: "08:00",
+          end: "16:00",
+          template_id: null,
+          weekdays: ["monday"],
+          start_date: monday,
+          end_date: monday,
+        });
+        const input = { agent_ids: [agent.id, resting], dates: [monday] };
+        const first = await removeShifts(input);
+        const second = await removeShifts(input);
+        if (first.removed_days !== 1 || second.removed_days !== 0) {
+          throw new Error(`Quitó ${first.removed_days} y después ${second.removed_days}`);
+        }
+        return `1 turno quitado · ${first.skipped.length} días de descanso sin tocar`;
       },
     },
     {

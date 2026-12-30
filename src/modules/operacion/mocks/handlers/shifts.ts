@@ -7,9 +7,11 @@ import { datesInRange } from "@/lib/utils/week";
 
 import {
   shiftAssignmentInputSchema,
+  shiftRemovalInputSchema,
   shiftTemplateCreateSchema,
   type ShiftAssignmentResult,
   type ShiftAssignmentSkipped,
+  type ShiftRemovalResult,
   type ShiftTemplate,
 } from "../../types/shift";
 import { mockError, parseMockBody, route, type OpsMockRoute } from "../http";
@@ -206,6 +208,48 @@ function assign(body: unknown): ShiftAssignmentResult {
   return { assigned_agent_ids: assignedAgentIds, skipped };
 }
 
+/** Quita turnos con las reglas del backend: ni los descansos ni lo programado se tocan. */
+function remove(body: unknown): ShiftRemovalResult {
+  const input = parseMockBody(shiftRemovalInputSchema, body);
+  const { agents, dayPrograms, rests, shiftAssignments } = store();
+  const result: ShiftRemovalResult = { removed_days: 0, programmed_days: 0, skipped: [] };
+
+  for (const agentId of new Set(input.agent_ids)) {
+    if (agents.find((it) => it.id === agentId)?.status !== "active") {
+      result.skipped.push({
+        agent_id: agentId,
+        skipped_date: null,
+        reason: "El agente no existe o está inactivo",
+      });
+      continue;
+    }
+    for (const date of new Set(input.dates)) {
+      const isDay = (it: { agent_id: string; date: string }) =>
+        it.agent_id === agentId && it.date === date;
+      const index = shiftAssignments.findIndex(isDay);
+      if (index === -1) continue;
+      if (rests.some(isDay)) {
+        result.skipped.push({
+          agent_id: agentId,
+          skipped_date: date,
+          reason: "El agente descansa ese día",
+        });
+        continue;
+      }
+      shiftAssignments.splice(index, 1);
+      result.removed_days += 1;
+      if (
+        dayPrograms
+          .find(isDay)
+          ?.segments.some(({ content }) => content.kind === "activity")
+      ) {
+        result.programmed_days += 1;
+      }
+    }
+  }
+  return result;
+}
+
 export const SHIFT_ROUTES: OpsMockRoute[] = [
   // El conteo se arma en la lectura, no se guarda: es la misma decisión del backend.
   route("GET", /^\/turnos$/, () => store().shiftTemplates.map(withAgentsUsing)),
@@ -214,4 +258,5 @@ export const SHIFT_ROUTES: OpsMockRoute[] = [
   route("PATCH", /^\/turnos\/([^/]+)\/disable$/, (request) => setEnabled(request.params[0], false)),
   route("PATCH", /^\/turnos\/([^/]+)\/enable$/, (request) => setEnabled(request.params[0], true)),
   route("POST", /^\/asignaciones-turno$/, (request) => assign(request.body)),
+  route("POST", /^\/asignaciones-turno\/quitar$/, (request) => remove(request.body)),
 ];

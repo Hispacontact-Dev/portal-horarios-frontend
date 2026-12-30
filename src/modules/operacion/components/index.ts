@@ -54,5 +54,6 @@ export { ShiftAssignmentForm } from "./shifts/ShiftAssignmentForm";
 export { ShiftBulkAssignmentForm } from "./shifts/ShiftBulkAssignmentForm";
 export { ShiftBulkAssignmentReview } from "./shifts/ShiftBulkAssignmentReview";
 export { ShiftMatrixTable } from "./shifts/ShiftMatrixTable";
+export { RemoveShiftsDialog } from "./shifts/RemoveShiftsDialog";
 export { ShiftPalette } from "./shifts/ShiftPalette";
 export { ShiftSectionTabs } from "./shifts/ShiftSectionTabs";

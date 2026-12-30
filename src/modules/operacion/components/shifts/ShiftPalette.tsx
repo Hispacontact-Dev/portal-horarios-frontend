@@ -13,16 +13,19 @@ interface ShiftPaletteProps {
   templates: readonly ShiftTemplate[];
   /** Qué hay marcado, en palabras, o `null` si no hay nada. */
   selectionLabel: string | null;
-  isAssigning: boolean;
+  isSaving: boolean;
   onAssign: (template: ShiftTemplate) => void;
+  /** Quitarle el turno a lo marcado. */
+  onRemove: () => void;
   onClearSelection: () => void;
 }
 
 export function ShiftPalette({
   templates,
   selectionLabel,
-  isAssigning,
+  isSaving,
   onAssign,
+  onRemove,
   onClearSelection,
 }: ShiftPaletteProps) {
   return (
@@ -36,7 +39,7 @@ export function ShiftPalette({
         <button
           key={template.id}
           type="button"
-          disabled={isAssigning}
+          disabled={isSaving}
           onClick={() => onAssign(template)}
           title={`Se programa ${formatShiftWeekdayInitials(template.weekdays)}`}
           className={cn(
@@ -52,18 +55,27 @@ export function ShiftPalette({
       ))}
       <span className="ml-1 flex items-center gap-2 text-[12px] text-[var(--neutral-700)]">
         <span role="status">
-          {isAssigning
+          {isSaving
             ? "Guardando…"
             : (selectionLabel ?? "Marcá días en la tabla y tocá el turno. Se guarda al tocarlo.")}
         </span>
-        {selectionLabel !== null && !isAssigning && (
-          <button
-            type="button"
-            onClick={onClearSelection}
-            className="text-[var(--accent-700)] underline"
-          >
-            Desmarcar
-          </button>
+        {selectionLabel !== null && !isSaving && (
+          <>
+            <button
+              type="button"
+              onClick={onRemove}
+              className="text-[var(--accent-700)] underline"
+            >
+              Quitar turno
+            </button>
+            <button
+              type="button"
+              onClick={onClearSelection}
+              className="text-[var(--accent-700)] underline"
+            >
+              Desmarcar
+            </button>
+          </>
         )}
       </span>
     </div>

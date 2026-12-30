@@ -32,6 +32,8 @@ interface ShiftMatrixTableProps {
   selection: GridSelection | null;
   /** Sin esto la matriz es de solo consulta. */
   onSelect?: (selection: GridSelection | null) => void;
+  /** Suprimir sobre lo marcado. */
+  onErase?: () => void;
 }
 
 const CELL = "border-b border-r border-[var(--divider)]";
@@ -62,12 +64,14 @@ export function ShiftMatrixTable({
   outside,
   selection,
   onSelect,
+  onErase,
 }: ShiftMatrixTableProps) {
   const grid = useGridSelection({
     rowCount: rows.length,
     slotCount: dates.length,
     selection,
     onSelect,
+    onErase,
   });
   const bounds = selection === null ? null : selectionBounds(selection);
 

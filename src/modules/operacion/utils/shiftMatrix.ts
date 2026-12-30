@@ -21,7 +21,12 @@ import { weekDatesOf } from "../engine/week";
 import type { IsoDate, TimeRange } from "../types/primitives";
 import type { WeekProgram } from "../types/program";
 import type { RestsByDay } from "../types/rest";
-import type { ShiftAssignmentInput, ShiftAssignmentResult, ShiftTemplate } from "../types/shift";
+import type {
+  ShiftAssignmentInput,
+  ShiftAssignmentResult,
+  ShiftRemovalResult,
+  ShiftTemplate,
+} from "../types/shift";
 import { agentsLabel, agree } from "./format";
 import { formatWeekdayList } from "./shiftAssignmentForm";
 
@@ -182,6 +187,26 @@ export function matrixAssignmentLabel(
     resting > 0 && `${resting} ${agree(resting, "día de descanso quedó igual", "días de descanso quedaron igual")}`,
     uncovered.length > 0 && `no se programa ${formatWeekdayList(uncovered)}`,
     rejected.length > 0 && `${agentsLabel(rejected.length)} sin asignar: ${rejected[0]!.reason}`,
+  ]
+    .filter((it) => it !== false)
+    .join(" · ");
+}
+
+/** Cómo salió quitar turnos, en una línea. Lo que quedó programado se dice: nadie lo va a cubrir. */
+export function matrixRemovalLabel(result: ShiftRemovalResult): string {
+  const { removed_days: removed, programmed_days: programmed } = result;
+  const resting = result.skipped.filter((it) => it.skipped_date !== null).length;
+  const rejected = result.skipped.filter((it) => it.skipped_date === null);
+
+  return [
+    removed === 0
+      ? "No había turnos que quitar"
+      : `${removed} ${agree(removed, "turno quitado", "turnos quitados")}`,
+    programmed > 0 &&
+      `${programmed} ${agree(programmed, "día conserva", "días conservan")} actividades en Programación`,
+    resting > 0 &&
+      `${resting} ${agree(resting, "día de descanso quedó igual", "días de descanso quedaron igual")}`,
+    rejected.length > 0 && `${agentsLabel(rejected.length)} sin cambios: ${rejected[0]!.reason}`,
   ]
     .filter((it) => it !== false)
     .join(" · ");

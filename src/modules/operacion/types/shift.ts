@@ -158,3 +158,26 @@ export const shiftAssignmentResultSchema = z.object({
 });
 
 export type ShiftAssignmentResult = z.infer<typeof shiftAssignmentResultSchema>;
+
+/**
+ * Quitar turnos: agentes por fechas sueltas (acuerdo §16).
+ *
+ * Sin rango ni días de la semana, al revés que asignar: se corrigen días puntuales de una semana a la
+ * vista.
+ */
+export const shiftRemovalInputSchema = z.object({
+  agent_ids: z.array(z.string()).min(1, "Hay que elegir al menos un agente"),
+  dates: z.array(isoDateSchema).min(1, "Hay que elegir al menos un día"),
+});
+
+export type ShiftRemovalInput = z.infer<typeof shiftRemovalInputSchema>;
+
+export const shiftRemovalResultSchema = z.object({
+  /** Cuántos agente-día tenían turno y ya no. */
+  removed_days: z.number().int().nonnegative(),
+  /** De esos, cuántos conservan actividades: quitar el turno no las borra. */
+  programmed_days: z.number().int().nonnegative(),
+  skipped: z.array(shiftAssignmentSkippedSchema),
+});
+
+export type ShiftRemovalResult = z.infer<typeof shiftRemovalResultSchema>;

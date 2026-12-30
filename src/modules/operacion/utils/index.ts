@@ -280,6 +280,7 @@ export {
   buildShiftMatrix,
   datesForTemplate,
   matrixAssignmentLabel,
+  matrixRemovalLabel,
 } from "./shiftMatrix";
 export type {
   ShiftMatrix,
