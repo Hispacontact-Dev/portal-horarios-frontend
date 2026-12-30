@@ -72,6 +72,8 @@ export type {
 export {
   shiftAssignmentInputSchema,
   shiftAssignmentResultSchema,
+  shiftRemovalInputSchema,
+  shiftRemovalResultSchema,
   shiftAssignmentSkippedSchema,
   shiftBreakSchema,
   shiftSchema,
@@ -82,6 +84,8 @@ export type {
   Shift,
   ShiftAssignmentInput,
   ShiftAssignmentResult,
+  ShiftRemovalInput,
+  ShiftRemovalResult,
   ShiftAssignmentSkipped,
   ShiftBreak,
   ShiftBreakKind,

@@ -7,10 +7,10 @@ import { useAsyncAction } from "@/lib/hooks/useAsyncAction";
 import { useAsyncResource } from "@/lib/hooks/useAsyncResource";
 
 import { listRests } from "../api/rests";
-import { assignShift } from "../api/shifts";
+import { assignShift, removeShifts } from "../api/shifts";
 import type { IsoDate } from "../types/primitives";
 import type { WeekPublicationState } from "../types/publication";
-import type { ShiftAssignmentResult, ShiftTemplate } from "../types/shift";
+import type { ShiftAssignmentResult, ShiftRemovalResult, ShiftTemplate } from "../types/shift";
 import {
   buildMatrixAssignmentInput,
   buildShiftMatrix,
@@ -54,16 +54,23 @@ export interface ShiftMatrixState {
    * que capaz no existe.
    */
   restsError: ClassifiedError | null;
-  /** Hay una asignación en viaje. */
-  isAssigning: boolean;
+  /** Hay una asignación o una quita en viaje. */
+  isSaving: boolean;
   /** El error de la última asignación, o `null`. */
   assignError: ClassifiedError | null;
+  /** El error de la última quita, o `null`. */
+  removeError: ClassifiedError | null;
   /** Asigna un turno a esos agentes en esos días. Devuelve qué alcanzó, o `null` si falló. */
   assign: (
     agentIds: readonly string[],
     dates: readonly IsoDate[],
     template: ShiftTemplate,
   ) => Promise<ShiftAssignmentResult | null>;
+  /** Quita el turno de esos agentes en esos días. Devuelve qué alcanzó, o `null` si falló. */
+  remove: (
+    agentIds: readonly string[],
+    dates: readonly IsoDate[],
+  ) => Promise<ShiftRemovalResult | null>;
   /** Vuelve a pedir la semana y los descansos. */
   reload: () => void;
 }
@@ -82,6 +89,7 @@ export function useShiftMatrix(campaignId: string, weekStart: string): ShiftMatr
   );
 
   const { state: assignState, submit } = useAsyncAction(assignShift);
+  const { state: removeState, submit: submitRemoval } = useAsyncAction(removeShifts);
   // `refresh` sale del hook de la semana ya memorizado: se guarda aparte para que `assign` no
   // dependa del objeto entero, que es nuevo en cada render.
   const refreshWeek = week.refresh;
@@ -120,6 +128,15 @@ export function useShiftMatrix(campaignId: string, weekStart: string): ShiftMatr
     [submit, refreshWeek],
   );
 
+  const remove = useCallback(
+    async (agentIds: readonly string[], dates: readonly IsoDate[]) => {
+      const result = await submitRemoval({ agent_ids: [...agentIds], dates: [...dates] });
+      refreshWeek();
+      return result ?? null;
+    },
+    [submitRemoval, refreshWeek],
+  );
+
   function reload() {
     refreshWeek();
     rests.refresh();
@@ -137,9 +154,11 @@ export function useShiftMatrix(campaignId: string, weekStart: string): ShiftMatr
     isRevalidating: week.isRevalidating,
     error: week.state.status === "error" ? week.state.error : null,
     restsError: rests.state.status === "error" ? rests.state.error : null,
-    isAssigning: assignState.status === "submitting",
+    isSaving: assignState.status === "submitting" || removeState.status === "submitting",
     assignError: assignState.status === "error" ? assignState.error : null,
+    removeError: removeState.status === "error" ? removeState.error : null,
     assign,
+    remove,
     reload,
   };
 }

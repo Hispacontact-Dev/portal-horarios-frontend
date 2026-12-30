@@ -11,9 +11,12 @@ import { z } from "zod";
 
 import {
   shiftAssignmentResultSchema,
+  shiftRemovalResultSchema,
   shiftTemplateSchema,
   type ShiftAssignmentInput,
   type ShiftAssignmentResult,
+  type ShiftRemovalInput,
+  type ShiftRemovalResult,
   type ShiftTemplate,
   type ShiftTemplateCreate,
   type ShiftTemplateUpdate,
@@ -74,4 +77,15 @@ export async function enableShiftTemplate(templateId: string): Promise<ShiftTemp
  */
 export async function assignShift(input: ShiftAssignmentInput): Promise<ShiftAssignmentResult> {
   return opsFetch("/asignaciones-turno", shiftAssignmentResultSchema, { method: "POST", body: input });
+}
+
+/**
+ * Quita el turno de esos agentes en esas fechas. Tampoco es todo o nada: salta los días de descanso y a
+ * los agentes inactivos, y no borra lo que el día tenga programado.
+ */
+export async function removeShifts(input: ShiftRemovalInput): Promise<ShiftRemovalResult> {
+  return opsFetch("/asignaciones-turno/quitar", shiftRemovalResultSchema, {
+    method: "POST",
+    body: input,
+  });
 }

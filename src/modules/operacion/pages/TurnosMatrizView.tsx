@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Input } from "@/components/ui/Input";
+import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/lib/hooks/useToast";
 
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
@@ -12,6 +13,7 @@ import { OpsSkeleton } from "../components/shared/OpsSkeleton";
 import { OpsToast } from "../components/shared/OpsToast";
 import { ViewTabs } from "../components/shared/ViewTabs";
 import { WeekSelector } from "../components/shared/WeekSelector";
+import { RemoveShiftsDialog } from "../components/shifts/RemoveShiftsDialog";
 import { ShiftMatrixTable } from "../components/shifts/ShiftMatrixTable";
 import { ShiftPalette } from "../components/shifts/ShiftPalette";
 import { ShiftSectionTabs } from "../components/shifts/ShiftSectionTabs";
@@ -31,7 +33,7 @@ import { selectionBounds, type GridSelection } from "../utils/gridSelection";
 import { restColumnLabel } from "../utils/restMatrix";
 import { opsSectionByKey } from "../utils/sections";
 import { buildHoursSummaries, hasHoursDifference } from "../utils/shiftHoursSummary";
-import { matrixAssignmentLabel, type ShiftView } from "../utils/shiftMatrix";
+import { matrixAssignmentLabel, matrixRemovalLabel, type ShiftView } from "../utils/shiftMatrix";
 import { sortShiftTemplatesByName } from "../utils/shiftTemplatesFilters";
 import { buildShiftWeekIssues } from "../utils/shiftWeekIssues";
 
@@ -67,6 +69,7 @@ function MatrixPanel({ campaign, weekStart, canWrite }: MatrixPanelProps) {
   const [view, setView] = useState<ShiftView>("all");
   const [query, setQuery] = useState("");
   const [selection, setSelection] = useState<GridSelection | null>(null);
+  const [isRemoving, setRemoving] = useState(false);
 
   // Solo los activos: una plantilla retirada "deja de ofrecerse para asignar" (C-11).
   const options = useMemo(
@@ -170,6 +173,15 @@ function MatrixPanel({ campaign, weekStart, canWrite }: MatrixPanelProps) {
     if (result !== null) toast.show(matrixAssignmentLabel(template, chosen, result));
   }
 
+  async function removeSelected() {
+    setRemoving(false);
+    const result = await matrix.remove(
+      selectedRows.map((row) => row.agentId),
+      selectedDates,
+    );
+    if (result !== null) toast.show(matrixRemovalLabel(result));
+  }
+
   /** Por qué no se puede asignar, cuando el rol sí podría. */
   function assignBlock(): string | null {
     if (!canWrite || canAssign) return null;
@@ -210,8 +222,9 @@ function MatrixPanel({ campaign, weekStart, canWrite }: MatrixPanelProps) {
         <ShiftPalette
           templates={options}
           selectionLabel={selectionLabel}
-          isAssigning={matrix.isAssigning}
+          isSaving={matrix.isSaving}
           onAssign={(template) => void assign(template)}
+          onRemove={() => setRemoving(true)}
           onClearSelection={() => setSelection(null)}
         />
       )}
@@ -223,6 +236,9 @@ function MatrixPanel({ campaign, weekStart, canWrite }: MatrixPanelProps) {
       )}
       {matrix.assignError !== null && (
         <ErrorState message={`No se pudo guardar el turno: ${matrix.assignError.message}`} />
+      )}
+      {matrix.removeError !== null && (
+        <ErrorState message={`No se pudo quitar el turno: ${matrix.removeError.message}`} />
       )}
       {agents.state.status === "error" && (
         <p className={NOTICE_CLASS} role="status">
@@ -249,9 +265,17 @@ function MatrixPanel({ campaign, weekStart, canWrite }: MatrixPanelProps) {
           summaries={summaries}
           outside={outside}
           selection={selection}
-          {...(canAssign ? { onSelect: setSelection } : {})}
+          {...(canAssign ? { onSelect: setSelection, onErase: () => setRemoving(true) } : {})}
         />
       )}
+
+      <Modal isOpen={isRemoving && selectionLabel !== null} onClose={() => setRemoving(false)}>
+        <RemoveShiftsDialog
+          selectionLabel={selectionLabel ?? ""}
+          onConfirm={() => void removeSelected()}
+          onClose={() => setRemoving(false)}
+        />
+      </Modal>
 
       {toast.message !== null && <OpsToast message={toast.message} />}
     </>

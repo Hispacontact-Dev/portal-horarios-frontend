@@ -274,7 +274,7 @@ programado que deja de calzar no se reacomoda: su fila se marca con «No calza»
 ## Modelo de datos (`types/`)
 
 **El esquema es la fuente de verdad y el tipo se deriva** con `z.infer`. Un archivo por dominio, y
-desde afuera solo el barril `@ops/types` (114 símbolos: 57 esquemas y sus 57 tipos). Si alguna vez
+desde afuera solo el barril `@ops/types` (118 símbolos: 59 esquemas y sus 59 tipos). Si alguna vez
 hay que declarar un tipo a mano al lado de su esquema, son dos definiciones del mismo contrato y se
 van a desincronizar: no se hace.
 
@@ -456,7 +456,7 @@ Un archivo por recurso, con funciones sueltas tipadas, igual que `src/lib/api/` 
 | Actividades | `activities.ts` | `/campanas/{id}/actividades` |
 | Estados de ausencia | `absenceStatuses.ts` | `/estados-programacion` |
 | Agentes | `agents.ts` | `/agentes`, `/agentes/carga-masiva` |
-| Turnos | `shifts.ts` | `/turnos`, `/turnos/{id}/disable` y `/enable`, `/asignaciones-turno` |
+| Turnos | `shifts.ts` | `/turnos`, `/turnos/{id}/disable` y `/enable`, `/asignaciones-turno` y `/quitar` |
 | Descansos | `rests.ts` | `/descansos` (GET, POST, PUT y DELETE), `/descansos/mover` |
 | Programación | `program.ts` | `/programacion`, `/programacion/guardar` |
 | Publicación | `publications.ts` | `/semanas`, `/semanas/publicar`, `/semanas/copiar` |
@@ -585,7 +585,7 @@ el módulo funciona completo" sería falso.
 
 ### El auto-chequeo
 
-Cincuenta y nueve filas repartidas en las ocho sub-pestañas (`OpsMockSelfCheck`). Existe porque el
+Sesenta filas repartidas en las ocho sub-pestañas (`OpsMockSelfCheck`). Existe porque el
 módulo todavía no tiene pantallas: es la única forma de ver si una ruta mockeada contesta lo que el
 contrato pide. Cada fila llama a **la función de servicio de verdad**, no al mock por abajo, así que
 pasa por `opsFetch`, por `normalizeOpsPayload` y por el esquema de T-004.
