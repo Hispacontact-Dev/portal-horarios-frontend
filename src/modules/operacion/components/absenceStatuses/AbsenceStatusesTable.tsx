@@ -35,18 +35,10 @@ function ShiftBadge({ blocksShifts }: { blocksShifts: boolean }) {
   // asignar turno ese día.
   return blocksShifts ? (
     <Badge className="border border-[var(--divider)] text-[var(--neutral-700)]">
-      Bloquea el turno
+      Día completo
     </Badge>
   ) : (
-    <span className={MUTED_CELL}>Convive con el turno</span>
-  );
-}
-
-function StatusBadge({ isEnabled }: { isEnabled: boolean }) {
-  return isEnabled ? (
-    <Badge className="border border-[var(--accent)] text-[var(--accent-700)]">Activo</Badge>
-  ) : (
-    <Badge className="border border-[var(--divider)] text-[var(--neutral-700)]">Inactivo</Badge>
+    <span className={MUTED_CELL}>Dentro de la jornada</span>
   );
 }
 
@@ -64,22 +56,24 @@ export function AbsenceStatusesTable({
       <thead>
         <TheadRow>
           <Th>Estado</Th>
-          <Th>Asignación de turnos</Th>
-          <Th>Disponibilidad</Th>
-          {hasActions && <Th>Acciones</Th>}
+          <Th>Ocupa</Th>
+          {hasActions && <Th className="w-[220px]">Acciones</Th>}
         </TheadRow>
       </thead>
       <tbody>
         {rows.map((status) => (
           <tr key={status.id} className="border-b border-[var(--divider)]">
-            <td className={`${CELL} font-medium`}>{status.name}</td>
-
-            <td className={CELL}>
-              <ShiftBadge blocksShifts={status.blocks_shifts} />
+            <td className={`${CELL} font-medium`}>
+              {status.name}
+              {!status.is_enabled && (
+                <Badge className="ml-2 border border-[var(--divider)] text-[var(--neutral-700)]">
+                  Inactivo
+                </Badge>
+              )}
             </td>
 
             <td className={CELL}>
-              <StatusBadge isEnabled={status.is_enabled} />
+              <ShiftBadge blocksShifts={status.blocks_shifts} />
             </td>
 
             {hasActions && (

@@ -5,7 +5,6 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
-import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/lib/hooks/useToast";
 
 import { AbsenceStatusConfirmation } from "../components/absenceStatuses/AbsenceStatusConfirmation";
@@ -13,10 +12,12 @@ import { AbsenceStatusForm } from "../components/absenceStatuses/AbsenceStatusFo
 import { AbsenceStatusesTable } from "../components/absenceStatuses/AbsenceStatusesTable";
 import { ActivitiesFilters } from "../components/activities/ActivitiesFilters";
 import { ActivitiesTable } from "../components/activities/ActivitiesTable";
+import { CatalogTabs, type CatalogTab } from "../components/activities/CatalogTabs";
 import { ActivityCloneDialog } from "../components/activities/ActivityCloneDialog";
 import { ActivityForm } from "../components/activities/ActivityForm";
 import { ActivityStatusConfirmation } from "../components/activities/ActivityStatusConfirmation";
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
+import { OpsModal } from "../components/shared/OpsModal";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
 import { OpsToast } from "../components/shared/OpsToast";
 import { useAbsenceStatuses } from "../hooks/useAbsenceStatuses";
@@ -82,6 +83,10 @@ interface ActivitiesPanelProps {
   /** El alta está abierta. La decide la vista, que es donde vive el botón. */
   isCreateOpen: boolean;
   onCloseCreate: () => void;
+  /** Copiar un catálogo entero (T-030). También lo abre la vista. */
+  isCloneOpen: boolean;
+  onOpenClone: () => void;
+  onCloseClone: () => void;
   /** Si quien mira puede escribir: de eso dependen el alta y las acciones de la fila. */
   canWrite: boolean;
 }
@@ -103,6 +108,9 @@ function ActivitiesPanel({
   filters,
   isCreateOpen,
   onCloseCreate,
+  isCloneOpen,
+  onOpenClone,
+  onCloseClone,
   canWrite,
 }: ActivitiesPanelProps) {
   const { activities, isLoading, error, reload } = useCampaignActivities(campaign.id);
@@ -114,8 +122,6 @@ function ActivitiesPanel({
   const [editing, setEditing] = useState<Activity | null>(null);
   // La actividad cuyo cambio de estado espera confirmación, o `null` si no hay ninguna.
   const [togglingStatus, setTogglingStatus] = useState<Activity | null>(null);
-  // Si está abierto el diálogo de copiar un catálogo entero (T-030).
-  const [isCloneOpen, setCloneOpen] = useState(false);
 
   // El conteo no está en el contrato: sale de cruzar el maestro de la campaña con
   // `allowed_activity_ids`. Se piden los **activos**, que son con los que se programa y el mismo
@@ -209,38 +215,19 @@ function ActivitiesPanel({
 
   return (
     <>
-      <section className="panel anim-up px-[22px] py-5" style={{ animationDelay: ".1s" }}>
-        <ActivitiesFilters
-          status={filters.filters.status}
-          onStatusChange={filters.setStatus}
-          draftQuery={filters.draftQuery}
-          onDraftQueryChange={filters.setDraftQuery}
-          hasFilters={filters.hasFilters}
-          onClear={filters.clear}
-        />
-      </section>
+      <ActivitiesFilters
+        status={filters.filters.status}
+        onStatusChange={filters.setStatus}
+        counts={{
+          enabled: activities.filter((it) => it.is_enabled).length,
+          disabled: activities.filter((it) => !it.is_enabled).length,
+          all: activities.length,
+        }}
+        draftQuery={filters.draftQuery}
+        onDraftQueryChange={filters.setDraftQuery}
+      />
 
-      <section className="panel anim-up px-[22px] py-5" style={{ animationDelay: ".15s" }}>
-        <header className="mb-3 flex items-start justify-between gap-3">
-          <div>
-            <h2 className="font-heading text-[15px] font-semibold uppercase tracking-[.04em]">
-              Actividades de {campaign.name}
-            </h2>
-            <p className="text-[12px] text-[var(--neutral-700)]">
-              Las actividades se configuran por campaña. La muestra de color es la que después se ve
-              en la grilla de programación, y el orden de esta tabla es el que usa la leyenda de la
-              grilla.
-            </p>
-          </div>
-          {/* Sirve con el catálogo vacío y con uno a medio cargar: lo que ya está no se pisa, se
-              omite por nombre y la vista previa lo dice antes de escribir. */}
-          {canWrite && (
-            <Button variant="secondary" onClick={() => setCloneOpen(true)}>
-              Copiar catálogo
-            </Button>
-          )}
-        </header>
-
+      <div>
         {isLoading && <OpsSkeleton rows={6} label="Cargando actividades…" />}
 
         {error !== null && <ErrorState message={error.message} onRetry={reload} />}
@@ -251,7 +238,7 @@ function ActivitiesPanel({
             {/* El objetivo de T-030 es que una campaña vacía quede operativa en un clic, y este es
                 el clic: el vacío es donde se descubre que falta el catálogo. */}
             {canWrite && (
-              <Button onClick={() => setCloneOpen(true)}>Copiar desde otra campaña o plantilla</Button>
+              <Button onClick={onOpenClone}>Copiar desde otra campaña o plantilla</Button>
             )}
           </div>
         )}
@@ -284,12 +271,13 @@ function ActivitiesPanel({
                   </div>
                 )}
 
-                {/* Se dice solo a quien podría reordenar y hoy no puede: con el catálogo recortado
-                    por un filtro, mover una fila no describe un orden completo. */}
-                {canWrite && filters.hasFilters && (
-                  <p className="mb-3 text-[12px] text-[var(--neutral-700)]">
-                    Para cambiar el orden, limpiá los filtros: el orden vale para todas las
-                    actividades de la campaña.
+                {/* Con el catálogo recortado por un filtro, mover una fila no describe un orden
+                    completo. */}
+                {canWrite && (
+                  <p className="mb-2 text-[12px] text-[var(--neutral-700)]">
+                    {filters.hasFilters
+                      ? "Para cambiar el orden, volvé a Activas y borrá la búsqueda."
+                      : "El orden y los colores son los de la grilla de Programación."}
                   </p>
                 )}
 
@@ -313,12 +301,12 @@ function ActivitiesPanel({
             )}
           </>
         )}
-      </section>
+      </div>
 
       {/* El formulario se monta recién al abrirse —`Modal` no renderiza nada cerrado—, así que cada
           alta arranca vacía y cada edición precargada con la actividad de su fila, sin tener que
           limpiar ni recargar nada a mano. */}
-      <Modal isOpen={isCreateOpen || editing !== null} onClose={closeForm}>
+      <OpsModal isOpen={isCreateOpen || editing !== null} onClose={closeForm}>
         <ActivityForm
           campaignId={campaign.id}
           campaignName={campaign.name}
@@ -327,11 +315,11 @@ function ActivitiesPanel({
           onSaved={handleSaved}
           onCancel={closeForm}
         />
-      </Modal>
+      </OpsModal>
 
       {/* Modal propio, y no un paso del formulario: el cambio de estado se pide desde la fila y no
           arrastra nada de lo que se haya tipeado en una edición. */}
-      <Modal isOpen={togglingStatus !== null} onClose={() => setTogglingStatus(null)}>
+      <OpsModal isOpen={togglingStatus !== null} onClose={() => setTogglingStatus(null)}>
         {togglingStatus !== null && (
           <ActivityStatusConfirmation
             campaignId={campaign.id}
@@ -348,21 +336,21 @@ function ActivitiesPanel({
             onCancel={() => setTogglingStatus(null)}
           />
         )}
-      </Modal>
+      </OpsModal>
 
       {/* Modal propio: copiar un catálogo entero no es un alta ni una edición de fila, y arrastra su
           propia lectura del origen. */}
-      <Modal isOpen={isCloneOpen} onClose={() => setCloneOpen(false)}>
+      <OpsModal isOpen={isCloneOpen} onClose={onCloseClone}>
         {isCloneOpen && (
           <ActivityCloneDialog
             campaign={campaign}
             activities={activities}
             campaigns={campaigns}
             onApplied={handleApplied}
-            onClose={() => setCloneOpen(false)}
+            onClose={onCloseClone}
           />
         )}
-      </Modal>
+      </OpsModal>
 
       {toast.message !== null && <OpsToast message={toast.message} />}
     </>
@@ -372,7 +360,7 @@ function ActivitiesPanel({
 /**
  * El catálogo de estados de programación no operativos (T-027).
  *
- * **No recibe campaña y se monta fuera de la rama que la exige**, a diferencia de
+ * **No recibe campaña y va en su propia pestaña**, a diferencia de
  * `ActivitiesPanel`: `GET /estados-programacion` no toma campaña y el índice único del backend no
  * tiene campo de alcance, así que este catálogo es del módulo entero. Sin campaña activa las
  * actividades no se pueden consultar, pero los estados sí.
@@ -381,17 +369,21 @@ function ActivitiesPanel({
  * maestro visto desde dos lados, y el estado de ausencia sale en la misma paleta de la grilla que la
  * actividad. Por eso también reusa el permiso de `actividades`: no hay sub-pestaña propia de la que
  * colgar una fila nueva de la matriz de T-008.
- *
- * El botón de alta va en la cabecera de este panel y no en la de la página, que ya tiene el de
- * actividades: dos botones de "nuevo" en el mismo encabezado no dirían de qué es cada uno.
  */
-function AbsenceStatusesPanel({ canWrite }: { canWrite: boolean }) {
+function AbsenceStatusesPanel({
+  isCreateOpen,
+  onCloseCreate,
+  canWrite,
+}: {
+  isCreateOpen: boolean;
+  onCloseCreate: () => void;
+  canWrite: boolean;
+}) {
   const { statuses, isLoading, error, reload } = useAbsenceStatuses();
   const toast = useToast();
   // El estado que se está editando, o `null` cuando el modal está dando de alta. Es el mismo
   // formulario: lo que cambia es si arranca precargado.
   const [editing, setEditing] = useState<AbsenceStatus | null>(null);
-  const [isCreateOpen, setCreateOpen] = useState(false);
   // El estado cuyo cambio de disponibilidad espera confirmación, o `null` si no hay ninguno.
   const [togglingStatus, setTogglingStatus] = useState<AbsenceStatus | null>(null);
 
@@ -401,7 +393,7 @@ function AbsenceStatusesPanel({ canWrite }: { canWrite: boolean }) {
   const isEmpty = !isLoading && error === null && statuses.length === 0;
 
   function closeForm() {
-    setCreateOpen(false);
+    onCloseCreate();
     setEditing(null);
   }
 
@@ -429,22 +421,11 @@ function AbsenceStatusesPanel({ canWrite }: { canWrite: boolean }) {
 
   return (
     <>
-      <section className="panel anim-up px-[22px] py-5" style={{ animationDelay: ".2s" }}>
-        <header className="mb-3 flex flex-wrap items-start justify-between gap-2.5">
-          <div>
-            <h2 className="font-heading text-[15px] font-semibold uppercase tracking-[.04em]">
-              Estados de programación
-            </h2>
-            {/* El ítem 3 del desglose de T-027, dicho una vez para todas las filas: es constante, no
-                una propiedad que cada estado pueda tener distinta. */}
-            <p className="text-[12px] text-[var(--neutral-700)]">
-              Break, almuerzo, descanso semanal, vacaciones, incapacidad, permisos y cualquier otro
-              ausentismo. Valen para todas las campañas y ninguno suma nunca en la cobertura.
-            </p>
-          </div>
-          {canWrite && <Button onClick={() => setCreateOpen(true)}>Nuevo estado</Button>}
-        </header>
+      <p className="text-[12px] text-[var(--neutral-700)]">
+        Valen para todas las campañas y no cuentan en la cobertura.
+      </p>
 
+      <div>
         {isLoading && <OpsSkeleton rows={4} label="Cargando estados de programación…" />}
 
         {error !== null && <ErrorState message={error.message} onRetry={reload} />}
@@ -459,20 +440,20 @@ function AbsenceStatusesPanel({ canWrite }: { canWrite: boolean }) {
             {...(canWrite ? { onEdit: setEditing, onToggleStatus: setTogglingStatus } : {})}
           />
         )}
-      </section>
+      </div>
 
       {/* Mismo recurso que en actividades: `Modal` no renderiza nada cerrado, así que cada alta
           arranca vacía y cada edición precargada, sin limpiar nada a mano. */}
-      <Modal isOpen={isCreateOpen || editing !== null} onClose={closeForm}>
+      <OpsModal isOpen={isCreateOpen || editing !== null} onClose={closeForm}>
         <AbsenceStatusForm
           siblings={statuses}
           {...(editing === null ? {} : { status: editing })}
           onSaved={handleSaved}
           onCancel={closeForm}
         />
-      </Modal>
+      </OpsModal>
 
-      <Modal isOpen={togglingStatus !== null} onClose={() => setTogglingStatus(null)}>
+      <OpsModal isOpen={togglingStatus !== null} onClose={() => setTogglingStatus(null)}>
         {togglingStatus !== null && (
           <AbsenceStatusConfirmation
             status={togglingStatus}
@@ -480,7 +461,7 @@ function AbsenceStatusesPanel({ canWrite }: { canWrite: boolean }) {
             onCancel={() => setTogglingStatus(null)}
           />
         )}
-      </Modal>
+      </OpsModal>
 
       {toast.message !== null && <OpsToast message={toast.message} />}
     </>
@@ -492,36 +473,56 @@ export function ActividadesView() {
   const { state: campaignsState, campaign, campaigns } = useOpsCampaign();
   const filters = useActivitiesFilters();
   const { canWrite } = useOpsPermissions();
+  const [tab, setTab] = useState<CatalogTab>("activities");
   const [isCreateOpen, setCreateOpen] = useState(false);
+  const [isCloneOpen, setCloneOpen] = useState(false);
 
   // El líder consulta el catálogo pero no lo configura (matriz de T-008): sin permiso de escritura
   // no hay botón, igual que no hay endpoint que le conteste. Sin campaña resuelta tampoco: la
   // actividad se crea en una campaña, y sin catálogo no hay ninguna donde ponerla.
-  const canCreate = canWrite("actividades") && campaign !== null;
+  const canCreate = canWrite("actividades") && (tab === "statuses" || campaign !== null);
 
   return (
-    <div className="flex flex-col gap-[22px]">
+    <div className="flex flex-col gap-3">
       <OpsPageHeader
         section={section}
         action={
-          canCreate ? (
-            <Button onClick={() => setCreateOpen(true)}>Nueva actividad</Button>
-          ) : undefined
+          <div className="flex flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <CatalogTabs current={tab} onChange={setTab} />
+            {canCreate && (
+              <div className="flex items-center gap-2">
+                {tab === "activities" && (
+                  <Button variant="secondary" onClick={() => setCloneOpen(true)}>
+                    Copiar catálogo
+                  </Button>
+                )}
+                <Button onClick={() => setCreateOpen(true)}>
+                  {tab === "activities" ? "Nueva actividad" : "Nuevo estado"}
+                </Button>
+              </div>
+            )}
+          </div>
         }
       />
 
       {/* Sin campaña activa no hay catálogo que consultar. El error de la lectura de campañas no se
           repite acá: lo muestra el selector de la cabecera, con su reintento, que es de quien es esa
           lectura (mismo criterio que el maestro de agentes). */}
-      {campaign === null ? (
+      {tab === "statuses" ? (
+        <AbsenceStatusesPanel
+          isCreateOpen={isCreateOpen}
+          onCloseCreate={() => setCreateOpen(false)}
+          canWrite={canWrite("actividades")}
+        />
+      ) : campaign === null ? (
         (campaignsState.status === "loading" || campaignsState.status === "empty") && (
-          <section className="panel anim-up px-[22px] py-5" style={{ animationDelay: ".1s" }}>
+          <div>
             {campaignsState.status === "loading" ? (
               <OpsSkeleton rows={1} label="Cargando campañas…" />
             ) : (
               <EmptyState message="Todavía no hay campañas habilitadas. Las actividades se configuran por campaña." />
             )}
-          </section>
+          </div>
         )
       ) : (
         <ActivitiesPanel
@@ -530,13 +531,12 @@ export function ActividadesView() {
           filters={filters}
           isCreateOpen={isCreateOpen}
           onCloseCreate={() => setCreateOpen(false)}
+          isCloneOpen={isCloneOpen}
+          onOpenClone={() => setCloneOpen(true)}
+          onCloseClone={() => setCloneOpen(false)}
           canWrite={canWrite("actividades")}
         />
       )}
-
-      {/* Fuera de la rama de la campaña a propósito: el catálogo de estados es global y se puede
-          consultar aunque todavía no haya ninguna campaña habilitada. */}
-      <AbsenceStatusesPanel canWrite={canWrite("actividades")} />
     </div>
   );
 }

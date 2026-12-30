@@ -5,10 +5,10 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
-import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/lib/hooks/useToast";
 
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
+import { OpsModal } from "../components/shared/OpsModal";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
 import { OpsToast } from "../components/shared/OpsToast";
 import { ShiftSectionTabs } from "../components/shifts/ShiftSectionTabs";
@@ -256,7 +256,7 @@ export function TurnosView() {
 
       {/* El formulario se monta recién al abrirse —`Modal` no renderiza nada cerrado—, así que cada
           alta arranca vacía sin tener que limpiar nada a mano. */}
-      <Modal isOpen={isFormOpen} onClose={closeForm}>
+      <OpsModal isOpen={isFormOpen} onClose={closeForm}>
         {isFormOpen && (
           <ShiftTemplateForm
             siblings={templates}
@@ -268,11 +268,11 @@ export function TurnosView() {
             {...(editing === null ? {} : { template: editing })}
           />
         )}
-      </Modal>
+      </OpsModal>
 
       {/* La asignación masiva escribe la programación, no la biblioteca: panel aparte, con su propia
           revisión antes de confirmar. */}
-      <Modal isOpen={assigning !== null} onClose={closeAssignment}>
+      <OpsModal isOpen={assigning !== null} onClose={closeAssignment}>
         {assigning !== null && (
           <ShiftBulkAssignmentForm
             templates={templates}
@@ -283,11 +283,11 @@ export function TurnosView() {
             onClose={closeAssignment}
           />
         )}
-      </Modal>
+      </OpsModal>
 
       {/* Modal propio, y no un paso del formulario: el cambio de disponibilidad se pide desde la
           fila y no arrastra nada de lo que se haya tipeado en un alta. */}
-      <Modal isOpen={togglingStatus !== null} onClose={() => setTogglingStatus(null)}>
+      <OpsModal isOpen={togglingStatus !== null} onClose={() => setTogglingStatus(null)}>
         {togglingStatus !== null && (
           <ShiftTemplateStatusConfirmation
             template={togglingStatus}
@@ -295,7 +295,7 @@ export function TurnosView() {
             onCancel={() => setTogglingStatus(null)}
           />
         )}
-      </Modal>
+      </OpsModal>
 
       {toast.message !== null && <OpsToast message={toast.message} />}
     </div>

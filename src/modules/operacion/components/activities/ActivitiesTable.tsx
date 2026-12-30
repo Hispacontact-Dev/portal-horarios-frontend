@@ -7,6 +7,8 @@ import { Table, Th, TheadRow } from "@/components/ui/Table";
 
 import { opsCellVisual } from "../../theme/cell";
 import type { Activity } from "../../types/activity";
+import { opsSectionByKey } from "../../utils/sections";
+import { ScopedLink } from "../layout/ScopedLink";
 import { ActivityChip } from "../shared/ActivityChip";
 
 /**
@@ -52,6 +54,8 @@ interface ActivitiesTableProps {
   isReordering?: boolean;
 }
 
+const AGENTS_PATH = opsSectionByKey("agentes").path;
+
 const MUTED_CELL = "text-[12px] text-[var(--neutral-700)]";
 const CELL = "px-3 py-2";
 
@@ -59,32 +63,35 @@ function CoverageBadge({ countsForCoverage }: { countsForCoverage: boolean }) {
   // Operativa es lo normal en un catálogo de actividades, así que lo que se destaca es la que no
   // suma en la cobertura: es el dato que explica por qué una franja llena no levanta el conteo.
   return countsForCoverage ? (
-    <span className={MUTED_CELL}>Operativa</span>
+    <span className={MUTED_CELL}>Cuenta</span>
   ) : (
-    <Badge className="border border-[var(--divider)] text-[var(--neutral-700)]">No operativa</Badge>
-  );
-}
-
-function StatusBadge({ isEnabled }: { isEnabled: boolean }) {
-  return isEnabled ? (
-    <Badge className="border border-[var(--accent)] text-[var(--accent-700)]">Activa</Badge>
-  ) : (
-    <Badge className="border border-[var(--divider)] text-[var(--neutral-700)]">Inactiva</Badge>
+    <Badge className="border border-[var(--divider)] text-[var(--neutral-700)]">No cuenta</Badge>
   );
 }
 
 function AgentCountCell({
+  activity,
   count,
   countsLoading,
   countsFailed,
 }: {
+  activity: Activity;
   count: number;
   countsLoading: boolean;
   countsFailed: boolean;
 }) {
   if (countsLoading) return <span className={MUTED_CELL}>…</span>;
   if (countsFailed) return <span className={MUTED_CELL}>sin dato</span>;
-  return <span className="tabular-nums">{count}</span>;
+  // Lleva a la lista ya filtrada: es donde se le habilita o se le quita a alguien.
+  return (
+    <ScopedLink
+      href={`${AGENTS_PATH}?actividad=${encodeURIComponent(activity.id)}`}
+      title={`Ver quiénes tienen ${activity.name}`}
+      className="tabular-nums text-[var(--accent-700)] underline"
+    >
+      {count}
+    </ScopedLink>
+  );
 }
 
 /**
@@ -199,17 +206,17 @@ export function ActivitiesTable({
       <thead>
         <TheadRow>
           {canReorder && (
-            <Th className="w-[92px]">
+            <Th className="w-[72px]">
               <span className="sr-only">Orden</span>
               <span aria-hidden="true">#</span>
             </Th>
           )}
           <Th>Actividad</Th>
-          <Th>Color</Th>
-          <Th>Cobertura</Th>
-          <Th className="text-right">Agentes activos</Th>
-          <Th>Estado</Th>
-          {hasActions && <Th>Acciones</Th>}
+          <Th title="Si quien la hace cuenta como agente atendiendo">En la cobertura</Th>
+          <Th className="w-[120px] text-right" title="Agentes activos que la tienen habilitada">
+            Agentes
+          </Th>
+          {hasActions && <Th className="w-[220px]">Acciones</Th>}
         </TheadRow>
       </thead>
       <tbody>
@@ -253,18 +260,17 @@ export function ActivitiesTable({
                 </td>
               )}
 
-              <td className={`${CELL} font-medium`}>{activity.name}</td>
-
+              {/* La muestra lleva el nombre: es exactamente lo que después se ve en la grilla. */}
               <td className={CELL}>
-                <div className="flex items-center gap-2">
+                <span className="flex items-center gap-2">
                   <ActivityChip label={activity.name} visual={visual} size="legend" />
-                  {/* El hex se muestra tal como viene del backend. Vacío es un dato real: los
-                      documentos guardados antes de que el backend validara el formato se leen con
-                      `color: ""`, y ahí la muestra usa el respaldo neutro de la capa de color. */}
-                  <span className={MUTED_CELL}>
-                    {activity.color === "" ? "sin color configurado" : activity.color}
-                  </span>
-                </div>
+                  {activity.color === "" && <span className={MUTED_CELL}>Sin color elegido</span>}
+                  {!activity.is_enabled && (
+                    <Badge className="border border-[var(--divider)] text-[var(--neutral-700)]">
+                      Inactiva
+                    </Badge>
+                  )}
+                </span>
               </td>
 
               <td className={CELL}>
@@ -273,14 +279,11 @@ export function ActivitiesTable({
 
               <td className={`${CELL} text-right`}>
                 <AgentCountCell
+                  activity={activity}
                   count={agentCounts[activity.id] ?? 0}
                   countsLoading={countsLoading}
                   countsFailed={countsFailed}
                 />
-              </td>
-
-              <td className={CELL}>
-                <StatusBadge isEnabled={activity.is_enabled} />
               </td>
 
               {hasActions && (

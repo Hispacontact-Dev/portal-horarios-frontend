@@ -4,7 +4,6 @@ import { useCallback, useMemo, useState } from "react";
 
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
-import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/lib/hooks/useToast";
 
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
@@ -12,6 +11,7 @@ import { RestChangeDialog } from "../components/rests/RestChangeDialog";
 import { RestMatrixTable } from "../components/rests/RestMatrixTable";
 import { RestSelectionBar, RestToolbar } from "../components/rests/RestToolbar";
 import { FloatingMenu } from "../components/shared/FloatingMenu";
+import { OpsModal } from "../components/shared/OpsModal";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
 import { OpsToast } from "../components/shared/OpsToast";
 import { WeekSelector } from "../components/shared/WeekSelector";
@@ -355,7 +355,7 @@ function RestsPanel({ campaignId, weekStart, canWrite }: RestsPanelProps) {
         />
       )}
 
-      <Modal isOpen={change !== null} onClose={() => setChange(null)}>
+      <OpsModal isOpen={change !== null} onClose={() => setChange(null)}>
         {change !== null && weekProgram !== null && (
           <RestChangeDialog
             week={weekProgram}
@@ -369,7 +369,7 @@ function RestsPanel({ campaignId, weekStart, canWrite }: RestsPanelProps) {
             onClose={() => setChange(null)}
           />
         )}
-      </Modal>
+      </OpsModal>
 
       {toast.message !== null && <OpsToast message={toast.message} />}
     </>

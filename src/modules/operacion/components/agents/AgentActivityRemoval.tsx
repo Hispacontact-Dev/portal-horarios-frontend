@@ -2,12 +2,12 @@
 
 import { useEffect, useRef } from "react";
 
-import { Modal } from "@/components/ui/Modal";
 
 import { useAgentActivityImpact } from "../../hooks/useAgentActivityImpact";
 import type { Activity } from "../../types/activity";
 import type { Agent } from "../../types/agent";
 import { formatOpsDate } from "../../utils/format";
+import { OpsModal } from "../shared/OpsModal";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 
 /**
@@ -46,7 +46,7 @@ export function AgentActivityRemoval({
   if (impact === null || isClear) return null;
 
   return (
-    <Modal isOpen onClose={onClose}>
+    <OpsModal isOpen onClose={onClose}>
       <ConfirmDialog
         title={`Quitar ${activity.name}`}
         confirmLabel="Quitar igual"
@@ -68,6 +68,6 @@ export function AgentActivityRemoval({
           </p>
         )}
       </ConfirmDialog>
-    </Modal>
+    </OpsModal>
   );
 }
