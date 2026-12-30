@@ -324,9 +324,11 @@ function AgentsPanel({
 
       {canWrite && columns.length > 0 && agents.length > 0 && (
         <p role="status" className="text-[12px] text-[var(--neutral-700)]">
-          {allowed.isSaving
-            ? "Guardando…"
-            : "Tocá una celda para habilitar o quitar esa actividad. El nombre abre la ficha."}
+          {removing !== null
+            ? "Revisando si ya la tiene programada…"
+            : allowed.isSaving
+              ? "Guardando…"
+              : "Tocá una celda para habilitar o quitar esa actividad. El nombre abre la ficha."}
         </p>
       )}
 
