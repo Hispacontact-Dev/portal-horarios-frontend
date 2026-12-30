@@ -6,6 +6,8 @@ import { classifyError, type ClassifiedError } from "@/lib/api/errors";
 
 import { copyWeek } from "../api/publications";
 import { useOpsData } from "../store/OpsDataProvider";
+import { weekKey } from "../store/keys";
+import type { IsoDate } from "../types/primitives";
 import type { RestDateAdjustment, WeekCopyResult } from "../types/weekCopy";
 import { weekCopyInput, withRestAdjustment, type WeekCopyValues } from "../utils/weekCopy";
 
@@ -24,6 +26,8 @@ export interface WeekCopyState {
   /** Lo que quedó escrito, o `null` si todavía no se confirmó. */
   result: WeekCopyResult | null;
   error: ClassifiedError | null;
+  /** Si esa semana tiene un borrador en esta pantalla: copiar encima lo dejaría viejo. */
+  hasUnsavedChanges: (weekStart: IsoDate) => boolean;
   requestReview: (values: WeekCopyValues) => Promise<void>;
   adjustRest: (values: WeekCopyValues, adjustment: RestDateAdjustment) => Promise<void>;
   confirm: (values: WeekCopyValues, replace: boolean) => Promise<void>;
@@ -32,7 +36,7 @@ export interface WeekCopyState {
 }
 
 export function useWeekCopy(campaignId: string): WeekCopyState {
-  const { dispatch } = useOpsData();
+  const { state: data, dispatch } = useOpsData();
   const [isBusy, setIsBusy] = useState(false);
   const [review, setReview] = useState<WeekCopyResult | null>(null);
   const [result, setResult] = useState<WeekCopyResult | null>(null);
@@ -48,6 +52,17 @@ export function useWeekCopy(campaignId: string): WeekCopyState {
       mountedRef.current = false;
     };
   }, []);
+
+  function hasUnsavedChanges(weekStart: IsoDate): boolean {
+    const key = weekKey({
+      campaign_id: campaignId,
+      week_start: weekStart,
+      date: null,
+      agent_id: null,
+      activity_id: null,
+    });
+    return Object.keys(data.drafts[key]?.days ?? {}).length > 0;
+  }
 
   /** Corre una llamada y devuelve su respuesta, o `null` si falló: el error queda en el estado. */
   async function run(call: () => Promise<WeekCopyResult>): Promise<WeekCopyResult | null> {
@@ -91,6 +106,7 @@ export function useWeekCopy(campaignId: string): WeekCopyState {
     review,
     result,
     error,
+    hasUnsavedChanges,
     requestReview: (values) => reviewWith(values, []),
     adjustRest: (values, adjustment) =>
       reviewWith(values, withRestAdjustment(adjustments, adjustment)),

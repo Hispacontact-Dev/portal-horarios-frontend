@@ -33,8 +33,6 @@ interface WeekCopyDialogProps {
   isPublished: boolean;
   /** Los lunes que se pueden elegir, en orden. */
   weeks: readonly IsoDate[];
-  /** Si esa semana tiene cambios sin guardar en esta pantalla: copiar encima los dejaría viejos. */
-  hasUnsavedChanges: (weekStart: IsoDate) => boolean;
   /** Lleva la pantalla a la semana copiada. */
   onOpenWeek: (weekStart: IsoDate) => void;
   onClose: () => void;
@@ -58,7 +56,6 @@ export function WeekCopyDialog({
   weekStart,
   isPublished,
   weeks,
-  hasUnsavedChanges,
   onOpenWeek,
   onClose,
 }: WeekCopyDialogProps) {
@@ -78,7 +75,7 @@ export function WeekCopyDialog({
     event.preventDefault();
     const found =
       weekCopyProblem(values) ??
-      (hasUnsavedChanges(values.target)
+      (copy.hasUnsavedChanges(values.target)
         ? "La semana de destino tiene cambios sin guardar en esta pantalla: guardalos o descartalos antes de copiar."
         : null);
     setProblem(found);

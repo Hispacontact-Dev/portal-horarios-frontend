@@ -37,8 +37,6 @@ import { useProgramSelectors } from "../hooks/useProgramSelectors";
 import { useProgramShiftApply } from "../hooks/useProgramShiftApply";
 import { useWeekProgram } from "../hooks/useWeekProgram";
 import { useOpsCampaign } from "../store/OpsCampaignProvider";
-import { useOpsData } from "../store/OpsDataProvider";
-import { weekKey } from "../store/keys";
 import type { CoverageTable } from "../types/coverage";
 import type { Weekday } from "../types/primitives";
 import type { WeekPublicationState } from "../types/publication";
@@ -220,19 +218,8 @@ function WeekPanel({ campaignId, weekStart, weeks, onOpenWeek }: WeekPanelProps)
   // que se está editando, no de lo último que contestó el servidor.
   const shiftApply = useProgramShiftApply(week, setDaySegments);
 
-  const { state: opsData } = useOpsData();
   // La copia de una semana (T-047).
   const [isCopyOpen, setCopyOpen] = useState(false);
-  const hasUnsavedChanges = (target: string): boolean => {
-    const targetKey = weekKey({
-      campaign_id: campaignId,
-      week_start: target,
-      date: null,
-      agent_id: null,
-      activity_id: null,
-    });
-    return Object.keys(opsData.drafts[targetKey]?.days ?? {}).length > 0;
-  };
 
   const [chosenDate, setChosenDate] = useState<string | null>(null);
   const dates = week === null ? [] : datesInRange(week.week_start, week.week_end);
@@ -507,7 +494,6 @@ function WeekPanel({ campaignId, weekStart, weeks, onOpenWeek }: WeekPanelProps)
           weekStart={weekStart}
           isPublished={week?.state === "published"}
           weeks={weeks}
-          hasUnsavedChanges={hasUnsavedChanges}
           onOpenWeek={(target) => {
             setCopyOpen(false);
             onOpenWeek(target);
