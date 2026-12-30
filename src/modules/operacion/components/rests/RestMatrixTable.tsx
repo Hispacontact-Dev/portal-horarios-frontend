@@ -8,7 +8,12 @@ import { Table, Th, TheadRow } from "@/components/ui/Table";
 import type { AbsenceStatus } from "../../types/absenceStatus";
 import type { IsoDate } from "../../types/primitives";
 import { formatOpsDayLabel } from "../../utils/format";
-import { restCellBlock, restColumnLabel, type RestMatrix, type RestMatrixRow } from "../../utils/restMatrix";
+import {
+  restCellBlock,
+  restColumnLabel,
+  type RestMatrix,
+  type RestMatrixRow,
+} from "../../utils/restMatrix";
 
 /**
  * La matriz semanal de descansos, fila por agente y columna por día (T-042), con la asignación de un
