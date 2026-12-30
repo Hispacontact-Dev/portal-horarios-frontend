@@ -109,8 +109,7 @@ export function CampaignSlotsConfirmation({
           </p>
         )}
 
-        {/* Dice dónde mirar y nada más, como el aviso de la edición de un agente: reacomodar celdas
-            es la grilla (BL-06), que todavía no existe. */}
+        {/* Dice dónde mirar y nada más: la grilla marca los días que dejaron de calzar (T-051). */}
         <p className={MUTED_CLASS}>
           Lo ya programado <strong>no se borra ni se reacomoda</strong>: revisá las semanas afectadas
           en Programación.

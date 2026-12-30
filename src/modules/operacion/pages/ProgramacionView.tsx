@@ -44,7 +44,7 @@ import type { Weekday } from "../types/primitives";
 import type { DayProgram } from "../types/program";
 import type { WeekPublicationState } from "../types/publication";
 import { sortActivitiesByOrder } from "../utils/activitiesFilters";
-import { programGridRows } from "../utils/programGrid";
+import { fitsSlots, programGridRows } from "../utils/programGrid";
 import { opsSectionByKey } from "../utils/sections";
 
 // El mismo rango que `/horarios` del portal de Junta. El backend no publica límites de navegación
@@ -246,6 +246,22 @@ function WeekPanel({ campaignId, weekStart, weeks, onOpenWeek }: WeekPanelProps)
       : defaultDate;
   const rows = useMemo(() => (week === null ? [] : programGridRows(week, date)), [week, date]);
 
+  // Los días que se programaron con otras franjas y hay que rehacer para poder guardarlos.
+  const misfits = useMemo(
+    () =>
+      week === null
+        ? 0
+        : rows.filter(
+            ({ day }) =>
+              !fitsSlots(
+                day,
+                { start: week.operating_start, end: week.operating_end },
+                week.slot_minutes,
+              ),
+          ).length,
+    [week, rows],
+  );
+
   const { coverage } = useProgramSelectors(week, activities, date);
 
   /**
@@ -426,6 +442,18 @@ function WeekPanel({ campaignId, weekStart, weeks, onOpenWeek }: WeekPanelProps)
                 ))}
               </Select>
             </label>
+
+            {misfits > 0 && (
+              <p
+                role="status"
+                className="mb-3 border border-[var(--divider)] bg-[var(--accent-100)] px-3 py-2 text-[12px] text-[var(--text)]"
+              >
+                {misfits === 1
+                  ? "1 fila no calza con las franjas actuales."
+                  : `${misfits} filas no calzan con las franjas actuales.`}
+                {canEdit && " Aplicales un turno o vacialas para poder guardarlas."}
+              </p>
+            )}
 
             <ProgramGrid
               rows={rows}

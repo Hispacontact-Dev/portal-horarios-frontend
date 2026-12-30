@@ -9,6 +9,7 @@ import { OpsPageHeader } from "../components/layout/OpsPageHeader";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
 import { useOpsPermissions } from "../hooks/useOpsPermissions";
 import { useOpsCampaign } from "../store/OpsCampaignProvider";
+import { useOpsData } from "../store/OpsDataProvider";
 import type { Campaign } from "../types/campaign";
 import { campaignSlotsSummary, valuesFromCampaign } from "../utils/campaignSlotsForm";
 import { opsSectionByKey } from "../utils/sections";
@@ -76,15 +77,14 @@ function CampaignSlotsPanel({ campaign, canWrite, onSaved }: CampaignSlotsPanelP
  * Líder consulta el módulo entero sin editar nada (matriz de T-008), y lo que necesita de esta
  * pantalla es saber con qué jornada se programa la campaña.
  *
- * Lo que T-028 **no** cierra todavía: su "Hecho cuando" pide que el cambio mueva las columnas de la
- * grilla, y la grilla de agentes por franjas es T-050. Hoy `ProgramacionView` es una lista por día,
- * así que lo comprobable es que la configuración viaja, vuelve y aparece en el encabezado de
- * Programación, que la lee de `GET /programacion` derivada de esta misma campaña.
+ * Guardar cambia las columnas de la grilla de Programación, que las lee de `GET /programacion`
+ * derivadas de esta misma campaña (T-051).
  */
 export function CampanasView() {
   const section = opsSectionByKey("campanas");
   const { state: campaignsState, campaign, refresh } = useOpsCampaign();
   const { canWrite } = useOpsPermissions();
+  const { dispatch } = useOpsData();
   const toast = useToast();
 
   function handleSaved(saved: Campaign) {
@@ -92,6 +92,9 @@ export function CampanasView() {
     // en el resto del módulo sin recargar la página. `refresh` y no `retry`: el catálogo no falló,
     // quedó viejo.
     refresh();
+    // Las semanas ya leídas traen el horario viejo adentro: sin tirarlas, la grilla se dibujaría un
+    // instante con las columnas anteriores.
+    dispatch({ type: "cache/invalidate", campaignId: saved.id });
     toast.show(
       `Las franjas de ${saved.name} quedaron en ${saved.operating_start}–${saved.operating_end} cada ${saved.slot_minutes} min`,
     );

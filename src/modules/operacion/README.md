@@ -267,10 +267,9 @@ Tres cosas que esta pantalla decide y conviene no volver a discutir:
   mover 07:00 a 06:45 con franjas de 30 deja fuera de la grilla todo lo que empezaba en punto.
   `campaignSlotsImpact` lo deriva de la misma cuenta que hace el backend.
 
-El "Hecho cuando" de T-028 —"cambiar las franjas cambia las columnas de la grilla"— **no se puede
-verificar todavía**: la grilla de agentes por franjas es T-050 y hoy `ProgramacionView` es una lista
-por día. Lo comprobable es que la configuración viaja, vuelve y aparece en el encabezado de
-Programación, que la lee de `GET /programacion` derivada de la campaña.
+Guardar cambia las columnas de la grilla de Programación (T-051): salen del horario y el intervalo
+que devuelve `GET /programacion`, y al guardar se tiran las semanas en caché de esa campaña. Lo
+programado que deja de calzar no se reacomoda: su fila se marca con «No calza» (`fitsSlots`).
 
 ## Modelo de datos (`types/`)
 

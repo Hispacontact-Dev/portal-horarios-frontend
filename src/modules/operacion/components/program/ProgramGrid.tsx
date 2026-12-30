@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useMemo, type ReactNode } from "react";
+import { Fragment, memo, useMemo, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils/cn";
 import { weekdayOf } from "@/lib/utils/week";
@@ -10,10 +10,10 @@ import { buildSlots } from "../../engine/slots";
 import { opsCellVisual, type OpsCellStyle } from "../../theme/cell";
 import type { AbsenceStatus } from "../../types/absenceStatus";
 import type { Activity } from "../../types/activity";
-import type { SlotMinutes, TimeRange, Weekday } from "../../types/primitives";
+import type { Slot, SlotMinutes, TimeRange, Weekday } from "../../types/primitives";
 import type { DayProgram, ProgramCellContent } from "../../types/program";
 import { formatOpsDate, formatSlotLabel } from "../../utils/format";
-import type { ProgramGridRow } from "../../utils/programGrid";
+import { fitsSlots, slotHourGroups, type ProgramGridRow } from "../../utils/programGrid";
 import { resolveCellLabel } from "../shared/ActivityChip";
 
 /**
@@ -24,6 +24,9 @@ import { resolveCellLabel } from "../shared/ActivityChip";
  *
  * **Se desplaza por dentro**, con el encabezado y las tres primeras columnas quietas: con veintisiete
  * franjas y más de cien agentes, sin eso no se sabe de quién ni de qué hora es la celda.
+ *
+ * **Las columnas son las franjas de la campaña** (T-051), agrupadas por hora. Cambiar el horario o el
+ * intervalo en Campañas cambia las columnas; lo que ya estaba programado y no calza se marca.
  *
  * **No pide ni edita nada.** Recibe las filas ya armadas por `programGridRows`. La selección es T-056
  * y la virtualización T-055.
@@ -54,8 +57,20 @@ const SHORT_WEEKDAY: Record<Weekday, string> = {
 const CELL = "border-b border-r border-[var(--divider)]";
 const HEAD = cn(
   CELL,
-  "sticky top-0 z-20 h-[34px] bg-[var(--accent-800)] px-2 text-[11px] font-semibold text-[var(--bg)]",
+  "sticky z-20 bg-[var(--accent-800)] px-2 text-[11px] font-semibold text-[var(--bg)]",
 );
+// Las dos filas del encabezado: la hora arriba y los minutos abajo. El `top` de la segunda es el alto
+// de la primera, así que los dos son fijos.
+const HOUR_HEAD = "top-0 h-[24px]";
+const MINUTE_HEAD = "top-[24px] h-[20px] px-0 text-center font-normal tabular-nums";
+// El corte de cada hora, más marcado: con cuatro columnas por hora es lo que deja ubicarse.
+const HOUR_EDGE = "border-r-[var(--neutral-700)]";
+
+/** El ancho de una franja: las cortas van más angostas para que entre más jornada en pantalla. */
+function slotWidth(slotMinutes: SlotMinutes): number {
+  if (slotMinutes < 30) return 26;
+  return slotMinutes < 60 ? 36 : 52;
+}
 
 // Las tres columnas quietas. El `left` de cada una es la suma de los anchos anteriores, así que el
 // ancho no puede depender del contenido.
@@ -110,16 +125,31 @@ function createPainter(activities: readonly Activity[], statuses: readonly Absen
   };
 }
 
+/** Si la franja empieza en punto. */
+function isOnTheHour(slot: Slot): boolean {
+  return slot.slot_start.endsWith(":00");
+}
+
 interface GridRowProps {
   row: ProgramGridRow;
+  /** Las franjas que cierran una hora, por su inicio. */
+  hourEdges: ReadonlySet<string>;
   range: TimeRange;
   slotMinutes: SlotMinutes;
   paint: (cell: DayGridCell) => CellPaint;
 }
 
 /** Las celdas de una fila. Memorizada aparte de las acciones, que son nuevas en cada render. */
-const GridRowCells = memo(function GridRowCells({ row, range, slotMinutes, paint }: GridRowProps) {
+const GridRowCells = memo(function GridRowCells({
+  row,
+  hourEdges,
+  range,
+  slotMinutes,
+  paint,
+}: GridRowProps) {
   const { day } = row;
+  const fits = fitsSlots(day, range, slotMinutes);
+  const width = slotWidth(slotMinutes);
 
   return (
     <>
@@ -128,9 +158,19 @@ const GridRowCells = memo(function GridRowCells({ row, range, slotMinutes, paint
       <th
         scope="row"
         title={row.fullName}
-        className={cn(PINNED_CELL, PINNED.agent, "truncate text-left font-medium")}
+        className={cn(PINNED_CELL, PINNED.agent, "text-left font-medium")}
       >
-        {row.fullName}
+        <span className="flex items-center gap-1.5">
+          <span className="truncate">{row.fullName}</span>
+          {!fits && (
+            <span
+              title="Lo programado no calza con las franjas actuales de la campaña"
+              className="shrink-0 border border-[var(--accent-800)] px-1 text-[10px] font-semibold text-[var(--accent-800)]"
+            >
+              No calza
+            </span>
+          )}
+        </span>
       </th>
 
       {buildDayCells(day, range, slotMinutes).map((cell, index) => {
@@ -144,8 +184,12 @@ const GridRowCells = memo(function GridRowCells({ row, range, slotMinutes, paint
             // pantalla se lo dice la etiqueta.
             title={description}
             aria-label={description}
-            className={cn(CELL, "h-[26px] w-[44px] min-w-[44px] bg-[var(--ops-cell-bg)] p-0")}
-            style={style}
+            className={cn(
+              CELL,
+              "h-[26px] bg-[var(--ops-cell-bg)] p-0",
+              hourEdges.has(cell.slot_start) && HOUR_EDGE,
+            )}
+            style={{ ...style, minWidth: width, width }}
           >
             {/* La excepción es el descanso: ocupa la fila entera, así que su nombre sí entra —se
                 apoya sobre las celdas de al lado, que son iguales— y sin él se confunde con un
@@ -178,6 +222,14 @@ export function ProgramGrid({
   const { start, end } = range;
   const stableRange = useMemo<TimeRange>(() => ({ start, end }), [start, end]);
   const slots = useMemo(() => buildSlots(stableRange, slotMinutes), [stableRange, slotMinutes]);
+  const hours = useMemo(() => slotHourGroups(slots), [slots]);
+  const hourEdges = useMemo(
+    () => new Set(hours.map((hour) => hour.slots[hour.slots.length - 1].slot_start)),
+    [hours],
+  );
+  // Con una franja por hora la fila de los minutos diría "00" en todas.
+  const hasMinutes = hours.some((hour) => hour.slots.length > 1 || !isOnTheHour(hour.slots[0]));
+  const headRows = hasMinutes ? 2 : 1;
   const paint = useMemo(() => createPainter(activities, statuses), [activities, statuses]);
 
   return (
@@ -192,42 +244,74 @@ export function ProgramGrid({
       <table className="w-max border-separate border-spacing-0 text-left">
         <thead>
           <tr>
-            <th scope="col" className={cn(HEAD, "z-30", PINNED.weekday)}>
+            <th scope="col" rowSpan={headRows} className={cn(HEAD, HOUR_HEAD, "z-30", PINNED.weekday)}>
               Día
             </th>
-            <th scope="col" className={cn(HEAD, "z-30", PINNED.date)}>
+            <th scope="col" rowSpan={headRows} className={cn(HEAD, HOUR_HEAD, "z-30", PINNED.date)}>
               Fecha
             </th>
-            <th scope="col" className={cn(HEAD, "z-30", PINNED.agent)}>
+            <th scope="col" rowSpan={headRows} className={cn(HEAD, HOUR_HEAD, "z-30", PINNED.agent)}>
               Agente
             </th>
-            {slots.map((slot) => (
+            {hours.map((hour) => (
               <th
-                key={slot.slot_start}
-                scope="col"
-                className={cn(HEAD, "px-0 text-center font-medium tabular-nums")}
+                key={hour.label}
+                scope={hasMinutes ? "colgroup" : "col"}
+                colSpan={hour.slots.length}
+                className={cn(HEAD, HOUR_HEAD, HOUR_EDGE, "px-1 text-center tabular-nums")}
               >
-                {slot.slot_start}
+                {hour.label}
               </th>
             ))}
-            <th scope="col" className={cn(HEAD, "whitespace-nowrap text-right")}>
+            <th
+              scope="col"
+              rowSpan={headRows}
+              className={cn(HEAD, HOUR_HEAD, "whitespace-nowrap text-right")}
+            >
               Horas del día
             </th>
-            <th scope="col" className={cn(HEAD, "whitespace-nowrap text-right")}>
+            <th
+              scope="col"
+              rowSpan={headRows}
+              className={cn(HEAD, HOUR_HEAD, "whitespace-nowrap text-right")}
+            >
               Acumulado semanal
             </th>
             {renderActions !== undefined && (
-              <th scope="col" className={HEAD}>
+              <th scope="col" rowSpan={headRows} className={cn(HEAD, HOUR_HEAD)}>
                 Borrador
               </th>
             )}
           </tr>
+          {hasMinutes && (
+            <tr>
+              {hours.map((hour) => (
+                <Fragment key={hour.label}>
+                  {hour.slots.map((slot) => (
+                    <th
+                      key={slot.slot_start}
+                      scope="col"
+                      aria-label={slot.slot_start}
+                      className={cn(
+                        HEAD,
+                        MINUTE_HEAD,
+                        hourEdges.has(slot.slot_start) && HOUR_EDGE,
+                      )}
+                    >
+                      {slot.slot_start.slice(3)}
+                    </th>
+                  ))}
+                </Fragment>
+              ))}
+            </tr>
+          )}
         </thead>
         <tbody>
           {rows.map((row) => (
             <tr key={row.key}>
               <GridRowCells
                 row={row}
+                hourEdges={hourEdges}
                 range={stableRange}
                 slotMinutes={slotMinutes}
                 paint={paint}

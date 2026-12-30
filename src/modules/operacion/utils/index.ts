@@ -337,5 +337,5 @@ export type {
   RestIssueRule,
   RestWeekIssues,
 } from "./restWeekIssues";
-export { programGridRows } from "./programGrid";
-export type { ProgramGridRow } from "./programGrid";
+export { fitsSlots, programGridRows, slotHourGroups } from "./programGrid";
+export type { ProgramGridRow, SlotHourGroup } from "./programGrid";
