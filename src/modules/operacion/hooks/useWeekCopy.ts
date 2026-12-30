@@ -43,7 +43,7 @@ export function useWeekCopy(campaignId: string): WeekCopyState {
   const [error, setError] = useState<ClassifiedError | null>(null);
   const [adjustments, setAdjustments] = useState<readonly RestDateAdjustment[]>([]);
   // Cerrar el panel con la copia en vuelo no la cancela, pero tampoco tiene que terminar en un
-  // `setState` sobre un componente desmontado. Mismo cuidado que `useRestBulkAssignment`.
+  // `setState` sobre un componente desmontado. Mismo cuidado que `useRestAssignment`.
   const mountedRef = useRef(true);
 
   useEffect(() => {
