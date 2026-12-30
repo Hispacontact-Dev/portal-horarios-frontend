@@ -159,7 +159,7 @@ export function CampaignSlotsForm({ campaign, onSaved }: CampaignSlotsFormProps)
 
       <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--divider)] pt-4">
         <span className={HINT_CLASS}>
-          El valor por omisión de la operación es {DEFAULT_CAMPAIGN_SLOTS.operating_start}–
+          Lo habitual es {DEFAULT_CAMPAIGN_SLOTS.operating_start}–
           {DEFAULT_CAMPAIGN_SLOTS.operating_end} cada {DEFAULT_CAMPAIGN_SLOTS.slot_minutes} minutos.
         </span>
         {/* Sin cambios queda deshabilitado: un `PUT` que no cambia nada es una escritura y una

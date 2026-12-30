@@ -1,24 +1,25 @@
 "use client";
 
-import { Badge } from "@/components/ui/Badge";
+import { useEffect, useRef } from "react";
+
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Spinner } from "@/components/ui/Spinner";
-import { Table, Th, TheadRow } from "@/components/ui/Table";
 import { useAsyncResource } from "@/lib/hooks/useAsyncResource";
+import { cn } from "@/lib/utils/cn";
 import { datesInRange, weekdayOf } from "@/lib/utils/week";
 
 import { listAbsenceStatuses } from "../api/absenceStatuses";
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
-import { ActivityChip, resolveCellLabel } from "../components/shared/ActivityChip";
+import { resolveCellLabel } from "../components/shared/ActivityChip";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
 import { RestDayChip } from "../components/shared/RestDayChip";
 import { WeekSelector } from "../components/shared/WeekSelector";
-import { DAYS_PER_WEEK, dayScheduledHours, weekDatesOf, weekScheduledHours } from "../engine";
+import { dayScheduledHours, weekScheduledHours } from "../engine";
 import { useCampaignActivities } from "../hooks/useCampaignActivities";
 import { useMySchedule } from "../hooks/useMySchedule";
 import { useWeekNavigation } from "../hooks/useWeekNavigation";
-import { formatDateRangeLabel, formatOpsDate } from "../utils/format";
+import { formatOpsDate } from "../utils/format";
 import type { AbsenceStatus } from "../types/absenceStatus";
 import type { Activity } from "../types/activity";
 import type { Weekday } from "../types/primitives";
@@ -43,7 +44,7 @@ function hours(value: number): string {
   return value.toFixed(1);
 }
 
-interface DayRowProps {
+interface DayCardProps {
   date: string;
   day: DayProgram | undefined;
   isToday: boolean;
@@ -51,64 +52,87 @@ interface DayRowProps {
   statuses: readonly AbsenceStatus[];
 }
 
-function DayRow({ date, day, isToday, activities, statuses }: DayRowProps) {
+/**
+ * Un día, con sus tramos de arriba hacia abajo en el orden en que pasan.
+ *
+ * En una pantalla ancha son siete columnas; en el teléfono, una debajo de la otra. Es la única pantalla
+ * del módulo que se mira desde ahí.
+ */
+function DayCard({ date, day, isToday, activities, statuses }: DayCardProps) {
+  const isRest = day?.is_rest === true;
+  const ref = useRef<HTMLLIElement>(null);
+  // Apilados, hoy puede quedar varias pantallas más abajo. Al lado de los demás ya está a la vista.
+  useEffect(() => {
+    if (isToday && !window.matchMedia("(min-width: 1024px)").matches) {
+      ref.current?.scrollIntoView({ block: "start" });
+    }
+  }, [isToday]);
+  const segments = isRest || day === undefined ? [] : day.segments;
+
   return (
-    <tr className="border-b border-[rgba(29,31,32,.12)]">
-      <td className="px-3 py-2 align-top">
-        <span className="font-medium">{WEEKDAY_LABEL[weekdayOf(date)]}</span>{" "}
-        <span className="text-[12px] text-[var(--neutral-700)]">{formatOpsDate(date)}</span>
-        {isToday && (
-          <Badge className="ml-2 border border-[var(--accent)] text-[var(--accent-700)]">hoy</Badge>
+    <li
+      ref={ref}
+      aria-current={isToday ? "date" : undefined}
+      className={cn(
+        "flex flex-col border bg-[var(--bg)]",
+        isToday ? "border-[var(--accent)]" : "border-[var(--divider)]",
+      )}
+    >
+      <header
+        className={cn(
+          "flex items-baseline justify-between gap-2 px-2.5 py-2 text-[13px]",
+          isToday
+            ? "bg-[var(--accent-800)] text-[var(--bg)]"
+            : "border-b border-[var(--divider)] text-[var(--text)]",
         )}
-      </td>
+      >
+        <span className="font-semibold">
+          {WEEKDAY_LABEL[weekdayOf(date)]} {formatOpsDate(date).slice(0, 5)}
+        </span>
+        {isToday && <span className="text-[12px]">Hoy</span>}
+      </header>
 
-      <td className="px-3 py-2 align-top tabular-nums">
-        {day?.shift == null ? (
-          <span className="text-[12px] text-[var(--neutral-700)]">
-            {day?.is_rest === true ? "Día completo" : "Sin turno"}
-          </span>
-        ) : (
-          `${day.shift.start} – ${day.shift.end}`
-        )}
-      </td>
-
-      <td className="px-3 py-2 align-top">
-        {/* El descanso antes que los tramos: el día puede conservar lo que tenía programado, y
-            mostrárselo al agente le diría que trabaja el día que descansa. */}
-        {day?.is_rest === true ? (
-          <span className="flex">
+      <div className="flex flex-1 flex-col gap-1 p-2">
+        <p className="flex items-baseline justify-between gap-2 text-[13px] tabular-nums">
+          {isRest ? (
             <RestDayChip day={day} statuses={statuses} />
-          </span>
-        ) : day === undefined || day.segments.length === 0 ? (
-          <span className="text-[12px] text-[var(--neutral-700)]">—</span>
-        ) : (
-          <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            {day.segments.map((segment) => {
-              const label = resolveCellLabel(segment.content, activities, statuses);
-              return (
-                <span
-                  key={`${segment.start}-${segment.end}`}
-                  className="flex items-center gap-1.5 text-[13px]"
-                >
-                  <span className="tabular-nums text-[var(--neutral-700)]">
-                    {segment.start}–{segment.end}
-                  </span>
-                  {/* El color va **detrás** del nombre, no al lado. Antes era una muestra de 10×10
-                      porque un color configurable no garantizaba contraste legible; ahora el color
-                      del texto lo calcula `textOn` contra ese fondo (T-009), así que el tramo se
-                      puede pintar como la celda que es. */}
-                  <ActivityChip label={label.name} visual={label.visual} size="row" />
-                </span>
-              );
-            })}
-          </span>
-        )}
-      </td>
+          ) : day?.shift == null ? (
+            <span className="text-[var(--neutral-700)]">Sin turno</span>
+          ) : (
+            <span className="font-semibold">
+              {day.shift.start}–{day.shift.end}
+            </span>
+          )}
+          {day !== undefined && dayScheduledHours(day) > 0 && (
+            <span className="text-[12px] text-[var(--neutral-700)]">
+              {hours(dayScheduledHours(day))} h
+            </span>
+          )}
+        </p>
 
-      <td className="px-3 py-2 text-right align-top tabular-nums">
-        {day === undefined ? "0.0" : hours(dayScheduledHours(day))}
-      </td>
-    </tr>
+        {!isRest && day?.shift != null && segments.length === 0 && (
+          <p className="text-[12px] text-[var(--neutral-700)]">Sin actividades asignadas</p>
+        )}
+
+        <ul className="flex flex-col gap-1">
+          {segments.map((segment) => {
+            const label = resolveCellLabel(segment.content, activities, statuses);
+            return (
+              <li
+                key={`${segment.start}-${segment.end}`}
+                style={label.visual.style}
+                className={cn("px-2 py-1 text-[12px] leading-tight", label.visual.className)}
+              >
+                <span className="block tabular-nums">
+                  {segment.start}–{segment.end}
+                </span>
+                <span className="font-semibold">{label.name}</span>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </li>
   );
 }
 
@@ -141,35 +165,23 @@ function MyWeek({ week }: MyWeekProps) {
 
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
-        <span className="text-[13px] font-semibold tracking-wide">{me.full_name}</span>
-        <span className="text-[11px] uppercase tracking-[.12em] text-[var(--neutral-700)]">
-          {hours(weekScheduledHours(me))} horas programadas en la semana
-        </span>
-      </div>
+      <p className="text-[13px] text-[var(--text)]">
+        <span className="font-semibold">{me.full_name}</span> · {hours(weekScheduledHours(me))} horas
+        en la semana
+      </p>
 
-      <Table>
-        <thead>
-          <TheadRow>
-            <Th>Día</Th>
-            <Th className="w-[150px]">Jornada</Th>
-            <Th>Tramos</Th>
-            <Th className="w-[110px] text-right">Horas</Th>
-          </TheadRow>
-        </thead>
-        <tbody>
-          {dates.map((date) => (
-            <DayRow
-              key={date}
-              date={date}
-              day={me.days.find((it) => it.date === date)}
-              isToday={date === week.server_today}
-              activities={activities}
-              statuses={statuses}
-            />
-          ))}
-        </tbody>
-      </Table>
+      <ul className="grid grid-cols-1 gap-2 lg:grid-cols-7">
+        {dates.map((date) => (
+          <DayCard
+            key={date}
+            date={date}
+            day={me.days.find((it) => it.date === date)}
+            isToday={date === week.server_today}
+            activities={activities}
+            statuses={statuses}
+          />
+        ))}
+      </ul>
     </>
   );
 }
@@ -183,21 +195,16 @@ function MyWeekPanel({ weekStart }: MyWeekPanelProps) {
   const week = state.status === "success" || state.status === "empty" ? state.data : null;
 
   return (
-    <section className="panel anim-up px-[22px] py-5" style={{ animationDelay: ".1s" }}>
-      <header className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
-        <h2 className="text-[13px] font-semibold tracking-wide text-[var(--text)]">
-          Semana del {formatDateRangeLabel(weekStart, weekDatesOf(weekStart)[DAYS_PER_WEEK - 1])}
-        </h2>
-        {isRevalidating && (
-          <span
-            role="status"
-            className="flex items-center gap-1.5 text-[11px] uppercase tracking-[.12em] text-[var(--accent-700)]"
-          >
-            <Spinner />
-            Actualizando…
-          </span>
-        )}
-      </header>
+    <>
+      {isRevalidating && (
+        <p
+          role="status"
+          className="flex items-center gap-1.5 text-[12px] text-[var(--neutral-700)]"
+        >
+          <Spinner />
+          Actualizando…
+        </p>
+      )}
 
       {/* Siete filas: los siete días que va a traer la semana. */}
       {state.status === "loading" && <OpsSkeleton rows={7} label="Cargando tu horario…" />}
@@ -209,7 +216,7 @@ function MyWeekPanel({ weekStart }: MyWeekPanelProps) {
       {state.status === "error" && <ErrorState message={state.error.message} onRetry={refresh} />}
 
       {revalidateError !== null && (
-        <p className="mb-3 text-[12px] text-[var(--accent-800)]">
+        <p className="text-[12px] text-[var(--accent-800)]">
           No se pudo actualizar tu horario: {revalidateError.message}
         </p>
       )}
@@ -219,7 +226,7 @@ function MyWeekPanel({ weekStart }: MyWeekPanelProps) {
       )}
 
       {state.status === "success" && week !== null && <MyWeek week={week} />}
-    </section>
+    </>
   );
 }
 
@@ -241,10 +248,15 @@ export function MiHorarioView() {
   const week = useWeekNavigation({ range: WEEK_RANGE });
 
   return (
-    <div className="flex flex-col gap-[22px]">
-      <OpsPageHeader section={section} />
-
-      <WeekSelector navigation={week} className="panel anim-up px-[22px] py-5" />
+    <div className="flex flex-col gap-3">
+      <OpsPageHeader
+        section={section}
+        action={
+          <div className="w-full sm:w-auto sm:flex-1">
+            <WeekSelector navigation={week} />
+          </div>
+        }
+      />
 
       {week.weekStart !== null && <MyWeekPanel weekStart={week.weekStart} />}
     </div>

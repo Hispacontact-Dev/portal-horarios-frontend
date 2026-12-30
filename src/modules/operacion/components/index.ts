@@ -60,3 +60,4 @@ export { ShiftPalette } from "./shifts/ShiftPalette";
 export { ShiftSectionTabs } from "./shifts/ShiftSectionTabs";
 export { CatalogTabs } from "./activities/CatalogTabs";
 export type { CatalogTab } from "./activities/CatalogTabs";
+export { CampaignsTable } from "./campaigns/CampaignsTable";
