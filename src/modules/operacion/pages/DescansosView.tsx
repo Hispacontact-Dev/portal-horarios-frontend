@@ -14,6 +14,7 @@ import { RestBulkAssignmentForm } from "../components/rests/RestBulkAssignmentFo
 import { RestChangeDialog } from "../components/rests/RestChangeDialog";
 import { RestDayPanel } from "../components/rests/RestDayPanel";
 import { RestMatrixTable } from "../components/rests/RestMatrixTable";
+import { RestWeekIssuesPanel } from "../components/rests/RestWeekIssuesPanel";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
 import { WeekSelector } from "../components/shared/WeekSelector";
 import { useAbsenceStatuses } from "../hooks/useAbsenceStatuses";
@@ -29,6 +30,7 @@ import type { IsoDate } from "../types/primitives";
 import type { WeekProgram } from "../types/program";
 import { agentsLabel, agree } from "../utils/format";
 import { buildRestMatrix, type RestMatrixRow } from "../utils/restMatrix";
+import { buildRestWeekIssues } from "../utils/restWeekIssues";
 import { opsSectionByKey } from "../utils/sections";
 
 /**
@@ -41,8 +43,8 @@ import { opsSectionByKey } from "../utils/sections";
  *
  * **Asigna de a un agente-día** (T-043), tocando una celda libre, **o un día a varios agentes**
  * (T-044), desde su propio panel. **Mueve o quita** un descanso tocándolo (T-045). Arriba de la matriz,
- * **quién descansa cada día** con nombre y conteo (T-046). Lo que no hace: la rotación al copiar una
- * semana (T-047).
+ * **quién descansa cada día** con nombre y conteo (T-046) y las **validaciones** de la semana (T-049).
+ * La rotación se hace al copiar una semana, en Programación (T-047).
  */
 const WEEK_RANGE = 8;
 
@@ -125,6 +127,16 @@ function RestsPanel({ campaignId, weekStart, canWrite, onBulkAssign, onModify }:
     [statusCatalog.statuses],
   );
 
+  // El catálogo entero y no `statuses`: un día guardado puede apuntar a un estado ya retirado.
+  const catalogKnown = !statusCatalog.isLoading && statusCatalog.error === null;
+  const issues = useMemo(
+    () =>
+      matrix === null
+        ? null
+        : buildRestWeekIssues(matrix, weekProgram, catalogKnown ? statusCatalog.statuses : null),
+    [matrix, weekProgram, catalogKnown, statusCatalog.statuses],
+  );
+
   // Las dos lecturas que el guardado deja viejas: la matriz, y la semana de la caché —el descanso
   // anula la jornada de ese día, así que la grilla y la matriz de turnos también cambian—.
   const refreshWeek = program.refresh;
@@ -164,7 +176,7 @@ function RestsPanel({ campaignId, weekStart, canWrite, onBulkAssign, onModify }:
     return <ErrorState message={rests.error.message} onRetry={rests.reload} />;
   }
 
-  if (matrix === null) {
+  if (matrix === null || issues === null) {
     return <OpsSkeleton rows={8} label="Cargando los descansos de la semana…" />;
   }
 
@@ -275,6 +287,8 @@ function RestsPanel({ campaignId, weekStart, canWrite, onBulkAssign, onModify }:
           No se pudo guardar el descanso: {assignment.error.message}
         </p>
       )}
+
+      <RestWeekIssuesPanel issues={issues} onSelectDate={setChosenDate} {...modifyProps} />
 
       <RestDayPanel
         matrix={matrix}

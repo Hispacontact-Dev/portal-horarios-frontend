@@ -31,6 +31,7 @@ export { ProgramApplyShift } from "./program/ProgramApplyShift";
 export { WeekCopyDialog } from "./program/WeekCopyDialog";
 export { WeekCopyReview } from "./program/WeekCopyReview";
 export { RestMatrixTable } from "./rests/RestMatrixTable";
+export { RestWeekIssuesPanel } from "./rests/RestWeekIssuesPanel";
 export { RestBulkAssignmentForm } from "./rests/RestBulkAssignmentForm";
 export { RestBulkAssignmentReview } from "./rests/RestBulkAssignmentReview";
 export { RestChangeDialog } from "./rests/RestChangeDialog";
