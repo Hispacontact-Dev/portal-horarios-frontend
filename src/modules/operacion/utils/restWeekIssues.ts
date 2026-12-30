@@ -72,6 +72,10 @@ function otherAbsenceOf(
   day: DayProgram,
   blocking: ReadonlyMap<string, AbsenceStatus>,
 ): AbsenceStatus | null {
+  // Un backend anterior a T-048 no dice con qué estado se descansa: sin eso, la propia ausencia del
+  // descanso parecería otra.
+  if (day.rest_status_id === null) return null;
+
   for (const { content } of day.segments) {
     if (content.kind !== "absence" || content.status_id === day.rest_status_id) continue;
     const status = blocking.get(content.status_id);
