@@ -461,7 +461,7 @@ Un archivo por recurso, con funciones sueltas tipadas, igual que `src/lib/api/` 
 | Turnos | `shifts.ts` | `/turnos`, `/turnos/{id}/disable` y `/enable`, `/asignaciones-turno` |
 | Descansos | `rests.ts` | `/descansos` (GET, POST, PUT y DELETE), `/descansos/mover` |
 | Programación | `program.ts` | `/programacion`, `/programacion/guardar` |
-| Publicación | `publications.ts` | `/semanas`, `/semanas/publicar` |
+| Publicación | `publications.ts` | `/semanas`, `/semanas/publicar`, `/semanas/copiar` |
 | Cobertura | `coverage.ts` | `/cobertura` |
 | Historial | `history.ts` | `/historial` |
 | Notificaciones | `notifications.ts` | `/notificaciones` |

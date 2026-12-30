@@ -42,7 +42,7 @@ export { listRests, assignRests, updateRest, moveRest, deleteRest } from "./rest
 
 export { getWeekProgram, getMySchedule, saveDayProgram } from "./program";
 
-export { getWeekPublication, publishWeek } from "./publications";
+export { copyWeek, getWeekPublication, publishWeek } from "./publications";
 
 export { getCoverage } from "./coverage";
 

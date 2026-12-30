@@ -27,6 +27,8 @@ export { OpsSkeleton } from "./shared/OpsSkeleton";
 export { WeekSelector } from "./shared/WeekSelector";
 export { WeekStateBadge } from "./shared/WeekStateBadge";
 export { ProgramApplyShift } from "./program/ProgramApplyShift";
+export { WeekCopyDialog } from "./program/WeekCopyDialog";
+export { WeekCopyReview } from "./program/WeekCopyReview";
 export { RestMatrixTable } from "./rests/RestMatrixTable";
 export { RestBulkAssignmentForm } from "./rests/RestBulkAssignmentForm";
 export { RestBulkAssignmentReview } from "./rests/RestBulkAssignmentReview";

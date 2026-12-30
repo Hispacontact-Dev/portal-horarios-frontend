@@ -106,3 +106,5 @@ export { useRestBulkAssignment } from "./useRestBulkAssignment";
 export type { RestBulkAssignmentState, RestBulkPreview } from "./useRestBulkAssignment";
 export { useRestChange } from "./useRestChange";
 export type { RestChangeState } from "./useRestChange";
+export { useWeekCopy } from "./useWeekCopy";
+export type { WeekCopyState } from "./useWeekCopy";

@@ -16,6 +16,7 @@ import { PROGRAM_ROUTES } from "./handlers/program";
 import { PUBLICATION_ROUTES } from "./handlers/publications";
 import { REST_ROUTES } from "./handlers/rests";
 import { SHIFT_ROUTES } from "./handlers/shifts";
+import { WEEK_COPY_ROUTES } from "./handlers/weekCopy";
 
 // El orden importa: gana la primera que coincide, así que una ruta con parámetro nunca puede ir
 // antes de una literal que empiece igual.
@@ -28,6 +29,7 @@ const ROUTES = [
   ...SHIFT_ROUTES,
   ...PROGRAM_ROUTES,
   ...PUBLICATION_ROUTES,
+  ...WEEK_COPY_ROUTES,
   ...COVERAGE_ROUTES,
   ...HISTORY_ROUTES,
   ...NOTIFICATION_ROUTES,
