@@ -5,7 +5,6 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
-import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/lib/hooks/useToast";
 
 import { AgentActivityRemoval } from "../components/agents/AgentActivityRemoval";
@@ -17,6 +16,7 @@ import { AgentStatusConfirmation } from "../components/agents/AgentStatusConfirm
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog";
 import { FloatingMenu, type FloatingMenuItem } from "../components/shared/FloatingMenu";
+import { OpsModal } from "../components/shared/OpsModal";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
 import { OpsToast } from "../components/shared/OpsToast";
 import { ShiftAssignmentForm } from "../components/shifts/ShiftAssignmentForm";
@@ -397,7 +397,7 @@ function AgentsPanel({
         />
       )}
 
-      <Modal isOpen={enablingAll !== null} onClose={() => setEnablingAll(null)}>
+      <OpsModal isOpen={enablingAll !== null} onClose={() => setEnablingAll(null)}>
         {enablingAll !== null && (
           <ConfirmDialog
             title={`Habilitar ${enablingAll.name}`}
@@ -412,12 +412,12 @@ function AgentsPanel({
             tienen.
           </ConfirmDialog>
         )}
-      </Modal>
+      </OpsModal>
 
       {/* El formulario se monta recién al abrirse —`Modal` no renderiza nada cerrado—, así que cada
           alta arranca vacía y cada edición precargada con el agente de su fila, sin tener que
           limpiar ni recargar nada a mano. */}
-      <Modal isOpen={isCreateOpen || editing !== null} onClose={closeForm}>
+      <OpsModal isOpen={isCreateOpen || editing !== null} onClose={closeForm}>
         <AgentForm
           campaignId={campaign.id}
           campaignName={campaign.name}
@@ -427,12 +427,12 @@ function AgentsPanel({
           onSaved={handleSaved}
           onCancel={closeForm}
         />
-      </Modal>
+      </OpsModal>
 
       {/* Modal propio, y no un paso del formulario: el cambio de estado se pide desde la fila y no
           arrastra nada de lo que se haya tipeado en una edición. Se monta recién al abrirse, así que
           un intento fallido no deja su error esperando al siguiente agente. */}
-      <Modal isOpen={togglingStatus !== null} onClose={() => setTogglingStatus(null)}>
+      <OpsModal isOpen={togglingStatus !== null} onClose={() => setTogglingStatus(null)}>
         {togglingStatus !== null && (
           <AgentStatusConfirmation
             agent={togglingStatus}
@@ -440,12 +440,12 @@ function AgentsPanel({
             onCancel={() => setTogglingStatus(null)}
           />
         )}
-      </Modal>
+      </OpsModal>
 
       {/* Modal propio, igual que el cambio de estado: la asignación se pide desde la fila y no
           arrastra nada de la edición. Se monta recién al abrirse, así que cada agente arranca con el
           panel vacío y sin el resultado del anterior. */}
-      <Modal isOpen={assigningShift !== null} onClose={() => setAssigningShift(null)}>
+      <OpsModal isOpen={assigningShift !== null} onClose={() => setAssigningShift(null)}>
         {assigningShift !== null && (
           <ShiftAssignmentForm
             agent={assigningShift}
@@ -455,7 +455,7 @@ function AgentsPanel({
             onClose={() => setAssigningShift(null)}
           />
         )}
-      </Modal>
+      </OpsModal>
 
       {/* La plantilla vive en este panel y no en la vista porque necesita el catálogo de la campaña
           que acá ya está cargado: las filas de ejemplo llevan sus actividades reales. */}
@@ -463,7 +463,7 @@ function AgentsPanel({
           fondo, y desmontar el panel a mitad del envío perdería el resultado y dejaría reabrirlo para
           mandar de nuevo filas que ya entraron. El `Modal` es del portal y no se toca (T-001 §1.2),
           así que lo que se sostiene es el `onClose` que recibe. */}
-      <Modal isOpen={isTemplateOpen} onClose={isBulkSending ? () => {} : onCloseTemplate}>
+      <OpsModal isOpen={isTemplateOpen} onClose={isBulkSending ? () => {} : onCloseTemplate}>
         <AgentBulkTemplate
           campaign={campaign}
           campaigns={campaigns}
@@ -476,7 +476,7 @@ function AgentsPanel({
           isSending={isBulkSending}
           onSendingChange={setBulkSending}
         />
-      </Modal>
+      </OpsModal>
 
       {toast.message !== null && <OpsToast message={toast.message} />}
     </>

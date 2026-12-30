@@ -17,7 +17,9 @@ function withScope(path: string): string {
     if (value !== null) next.set(key, value);
   }
   const query = next.toString();
-  return query === "" ? path : `${path}?${query}`;
+  if (query === "") return path;
+  // El destino puede traer su propio filtro.
+  return `${path}${path.includes("?") ? "&" : "?"}${query}`;
 }
 
 /** Si el clic pide otra pestaña o ventana: eso lo resuelve el navegador. */

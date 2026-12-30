@@ -6,7 +6,6 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
-import { Modal } from "@/components/ui/Modal";
 import { Spinner } from "@/components/ui/Spinner";
 import { useAsyncResource } from "@/lib/hooks/useAsyncResource";
 import { useToast } from "@/lib/hooks/useToast";
@@ -29,6 +28,7 @@ import { ProgramPalette } from "../components/program/ProgramPalette";
 import { PublishWeekDialog } from "../components/program/PublishWeekDialog";
 import { WeekCopyDialog } from "../components/program/WeekCopyDialog";
 import { FloatingMenu, type FloatingMenuItem } from "../components/shared/FloatingMenu";
+import { OpsModal } from "../components/shared/OpsModal";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
 import { OpsToast } from "../components/shared/OpsToast";
 import { WeekSelector } from "../components/shared/WeekSelector";
@@ -523,7 +523,7 @@ function WeekPanel({
 
       {toast.message !== null && <OpsToast message={toast.message} />}
 
-      <Modal isOpen={applyDays !== null} onClose={() => setApplyDays(null)}>
+      <OpsModal isOpen={applyDays !== null} onClose={() => setApplyDays(null)}>
         <ProgramApplyShift
           choices={shiftApply.choices}
           onChoose={shiftApply.setChoice}
@@ -537,9 +537,9 @@ function WeekPanel({
           onApply={applyShift}
           onClose={() => setApplyDays(null)}
         />
-      </Modal>
+      </OpsModal>
 
-      <Modal isOpen={dialog === "publish"} onClose={() => setDialog(null)}>
+      <OpsModal isOpen={dialog === "publish"} onClose={() => setDialog(null)}>
         <PublishWeekDialog
           weekLabel={weekLabel(weekStart)}
           unprogrammedCount={
@@ -552,9 +552,9 @@ function WeekPanel({
           }}
           onClose={() => setDialog(null)}
         />
-      </Modal>
+      </OpsModal>
 
-      <Modal isOpen={dialog === "copy"} onClose={() => setDialog(null)}>
+      <OpsModal isOpen={dialog === "copy"} onClose={() => setDialog(null)}>
         <WeekCopyDialog
           campaignId={campaignId}
           weekStart={weekStart}
@@ -566,7 +566,7 @@ function WeekPanel({
           }}
           onClose={() => setDialog(null)}
         />
-      </Modal>
+      </OpsModal>
     </>
   );
 }
