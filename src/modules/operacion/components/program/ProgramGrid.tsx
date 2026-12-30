@@ -408,7 +408,7 @@ export function ProgramGrid({
       aria-label="Grilla de programación"
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      className="isolate min-h-[180px] overflow-auto border-l border-t border-[var(--divider)]"
+      className="relative isolate min-h-[180px] overflow-auto border-l border-t border-[var(--divider)]"
     >
       <table
         className="w-full table-fixed border-separate border-spacing-0 text-left"

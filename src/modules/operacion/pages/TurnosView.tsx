@@ -7,11 +7,11 @@ import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Modal } from "@/components/ui/Modal";
-import { Toast } from "@/components/ui/Toast";
 import { useToast } from "@/lib/hooks/useToast";
 
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
+import { OpsToast } from "../components/shared/OpsToast";
 import { ShiftBulkAssignmentForm } from "../components/shifts/ShiftBulkAssignmentForm";
 import { ShiftTemplateForm } from "../components/shifts/ShiftTemplateForm";
 import { ShiftTemplateStatusConfirmation } from "../components/shifts/ShiftTemplateStatusConfirmation";
@@ -320,7 +320,7 @@ export function TurnosView() {
         )}
       </Modal>
 
-      {toast.message !== null && <Toast message={toast.message} />}
+      {toast.message !== null && <OpsToast message={toast.message} />}
     </div>
   );
 }

@@ -1,12 +1,12 @@
 "use client";
 
 import { EmptyState } from "@/components/ui/EmptyState";
-import { Toast } from "@/components/ui/Toast";
 import { useToast } from "@/lib/hooks/useToast";
 
 import { CampaignSlotsForm } from "../components/campaigns/CampaignSlotsForm";
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
+import { OpsToast } from "../components/shared/OpsToast";
 import { useOpsPermissions } from "../hooks/useOpsPermissions";
 import { useOpsCampaign } from "../store/OpsCampaignProvider";
 import { useOpsData } from "../store/OpsDataProvider";
@@ -125,7 +125,7 @@ export function CampanasView() {
         />
       )}
 
-      {toast.message !== null && <Toast message={toast.message} />}
+      {toast.message !== null && <OpsToast message={toast.message} />}
     </div>
   );
 }

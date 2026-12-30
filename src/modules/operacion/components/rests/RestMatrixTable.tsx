@@ -1,232 +1,302 @@
 "use client";
 
-import { useState } from "react";
+import { cn } from "@/lib/utils/cn";
 
-import { Select } from "@/components/ui/Select";
-import { Table, Th, TheadRow } from "@/components/ui/Table";
-
-import type { AbsenceStatus } from "../../types/absenceStatus";
+import { opsCellVisual } from "../../theme/cell";
 import type { IsoDate } from "../../types/primitives";
 import { formatOpsDayLabel } from "../../utils/format";
 import {
   restCellBlock,
   restColumnLabel,
+  restKey,
   type RestMatrix,
+  type RestMatrixCell,
   type RestMatrixRow,
 } from "../../utils/restMatrix";
 
 /**
- * La matriz semanal de descansos, fila por agente y columna por día (T-042), con la asignación de un
- * agente-día (T-043).
+ * La matriz semanal de descansos, fila por agente y columna por día (T-042).
  *
- * **No pide nada**: recibe la matriz ya cruzada y avisa qué celda se quiere asignar. La lectura vive
- * en `useWeekRests`, el cruce en `buildRestMatrix` y la escritura en `useRestAssignment`.
+ * **Se asigna con un clic**: el estado con el que se registra se elige una vez, arriba, y no en cada
+ * celda. Tocar un descanso pide moverlo o quitarlo.
  *
- * **La celda se asigna de a una.** El control aparece al tocar la celda y no en las ciento y pico a
- * la vez, igual que en la matriz de turnos: asignarle el descanso a varios agentes es T-044 y tiene
- * su propio camino.
+ * **Se desplaza por dentro**, con los días y los nombres quietos: el conteo de cada día está en su
+ * encabezado y se mira mientras se reparte.
  *
- * **Una celda que ya descansa no se asigna, se modifica** (T-045): tocarla pide abrir el panel para
- * moverla o quitarla. La que `restCellBlock` frena no se ofrece.
- *
- * **El descanso se dice con la palabra y no solo con el color**: el fondo resalta la celda para
- * poder barrer la semana de un vistazo, pero quien no distingue ese matiz lee "Descansa" igual.
+ * **No pide ni decide nada**: recibe las filas ya filtradas y avisa qué celda se tocó.
  */
 interface RestMatrixTableProps {
   matrix: RestMatrix;
-  /**
-   * Los estados de ausencia habilitados: es lo que la celda puede elegir.
-   *
-   * Vacío es un catálogo sin estados —en el backend arranca así—, y entonces no hay nada que elegir:
-   * la celda no ofrece el control en vez de abrir una lista vacía.
-   */
-  statuses?: readonly AbsenceStatus[];
-  /**
-   * Pide asignar el descanso de un agente-día. Sin esto la tabla es de solo consulta: semana
-   * publicada, rol sin permiso de escritura o programación todavía sin leer.
-   */
-  onAssign?: (agentId: string, date: IsoDate, statusId: string) => void;
-  /** Pide mover o quitar un descanso ya asignado. Sin esto las celdas de descanso son solo texto. */
+  /** Las filas a mostrar: las de la matriz, filtradas. */
+  rows: readonly RestMatrixRow[];
+  /** El nombre de un estado del catálogo, o `null` si no está. */
+  statusName: (statusId: string | null) => string | null;
+  /** Los agente-día que se están guardando, con el estado elegido. */
+  pending: ReadonlyMap<string, string>;
+  /** Los días en los que descansan demasiados, con el aviso escrito. */
+  crowded: ReadonlyMap<IsoDate, string>;
+  /** Los descansos que chocan con lo programado, por agente-día, con el motivo. */
+  conflicts: ReadonlyMap<string, string>;
+  /** El día por el que se está filtrando, o `null`. */
+  filterDate: IsoDate | null;
+  onFilterDate: (date: IsoDate) => void;
+  selectedIds: ReadonlySet<string>;
+  /** Marcar agentes para asignarles el día a todos juntos. Sin esto no hay casillas. */
+  onToggleRows?: (agentIds: readonly string[], isSelected: boolean) => void;
+  /** Tocar un día libre. Sin esto la tabla es de solo consulta. */
+  onPick?: (row: RestMatrixRow, date: IsoDate, anchor: DOMRect) => void;
+  /** Tocar un descanso. */
   onModify?: (row: RestMatrixRow, date: IsoDate) => void;
-  /** Hay un guardado en viaje: ninguna celda acepta otro hasta que termine. */
-  isSaving?: boolean;
 }
 
-const CELL = "px-3 py-2";
-const MUTED = "text-[12px] text-[var(--neutral-700)]";
+const CELL = "border-b border-r border-[var(--divider)]";
+const HEAD = cn(
+  CELL,
+  "sticky top-0 h-[42px] bg-[var(--accent-800)] text-[12px] font-semibold text-[var(--bg)]",
+);
+const CHECK_WIDTH = 34;
+const AGENT_WIDTH = 200;
+const COUNT_WIDTH = 78;
+const MIN_DAY_WIDTH = 84;
 
 export function RestMatrixTable({
   matrix,
-  statuses = [],
-  onAssign,
+  rows,
+  statusName,
+  pending,
+  crowded,
+  conflicts,
+  filterDate,
+  onFilterDate,
+  selectedIds,
+  onToggleRows,
+  onPick,
   onModify,
-  isSaving = false,
 }: RestMatrixTableProps) {
-  /** La celda que tiene el selector abierto, como `agente|fecha`, o `null`. */
-  const [editing, setEditing] = useState<string | null>(null);
-  /**
-   * La celda que tiene que recuperar el foco al cerrarse el selector.
-   *
-   * Sin esto, cerrar con Escape deja el foco en el `<body>` y quien navega con teclado vuelve al
-   * principio de la tabla. Mismo recurso que la matriz de turnos.
-   */
-  const [refocus, setRefocus] = useState<string | null>(null);
-  // Sin estados que elegir no hay nada que ofrecer, aunque haya permiso de escritura.
-  const canEdit = onAssign !== undefined && statuses.length > 0;
-
-  function closeEditor(key: string) {
-    setEditing(null);
-    setRefocus(key);
-  }
-
-  function handlePick(agentId: string, date: IsoDate, statusId: string) {
-    // La opción de encabezado no es un estado: un `<select>` nativo no la dispara porque ya está
-    // elegida, pero mandarla sería un `status_id` vacío que el backend contesta con un 422.
-    if (onAssign === undefined || statusId === "") return;
-    closeEditor(`${agentId}|${date}`);
-    onAssign(agentId, date, statusId);
-  }
+  const agentLeft = onToggleRows === undefined ? 0 : CHECK_WIDTH;
+  const allSelected = rows.length > 0 && rows.every((row) => selectedIds.has(row.agentId));
 
   return (
-    <Table>
-      <thead>
-        <TheadRow>
-          {/* Nueve columnas no entran a ancho de laptop: el nombre queda fijo para no perder de quién
-              es la fila al desplazarse. Mismo recurso que la matriz de turnos. */}
-          <Th className="sticky left-0 z-10 w-[220px] bg-[var(--bg)]">Agente</Th>
+    <div
+      role="region"
+      aria-label="Descansos de la semana"
+      tabIndex={0}
+      className="relative isolate min-h-[180px] overflow-auto border-l border-t border-[var(--divider)]"
+    >
+      <table
+        className="w-full table-fixed border-separate border-spacing-0 text-left"
+        style={{ minWidth: agentLeft + AGENT_WIDTH + MIN_DAY_WIDTH * 7 + COUNT_WIDTH }}
+      >
+        <colgroup>
+          {onToggleRows !== undefined && <col style={{ width: CHECK_WIDTH }} />}
+          <col style={{ width: AGENT_WIDTH }} />
           {matrix.dates.map((date) => (
-            <Th key={date} className="w-[120px]">
-              {restColumnLabel(date)}
-            </Th>
+            <col key={date} />
           ))}
-          <Th className="w-[120px] text-right">Descansos</Th>
-        </TheadRow>
-      </thead>
-
-      <tbody>
-        {matrix.rows.map((row) => (
-          <tr key={row.agentId} className="border-b border-[var(--divider)]">
-            {/* `title` y recorte: un nombre largo haría crecer el alto de la fila y descolocaría la
-                lectura de las siete columnas. */}
-            <td
-              className={`${CELL} sticky left-0 z-10 max-w-[220px] truncate bg-[var(--bg)] font-medium`}
-            >
-              <span title={row.fullName}>{row.fullName}</span>
-            </td>
-
-            {row.cells.map((cell) => {
-              const key = `${row.agentId}|${cell.date}`;
-              const block = restCellBlock(cell);
-              const dayLabel = formatOpsDayLabel(cell.date);
-
+          <col style={{ width: COUNT_WIDTH }} />
+        </colgroup>
+        <thead>
+          <tr>
+            {onToggleRows !== undefined && (
+              <th scope="col" className={cn(HEAD, "left-0 z-30 text-center")}>
+                <input
+                  type="checkbox"
+                  checked={allSelected}
+                  aria-label="Marcar a todos los que se ven"
+                  onChange={() =>
+                    onToggleRows(
+                      rows.map((row) => row.agentId),
+                      !allSelected,
+                    )
+                  }
+                  className="h-3.5 w-3.5 align-middle accent-[var(--accent-400)]"
+                />
+              </th>
+            )}
+            <th scope="col" className={cn(HEAD, "z-30 px-2")} style={{ left: agentLeft }}>
+              Agente
+            </th>
+            {matrix.dates.map((date, index) => {
+              const count = matrix.countByDate[index] ?? 0;
+              const warning = crowded.get(date);
               return (
-                <td
-                  key={cell.date}
-                  className={`${CELL} ${cell.resting ? "bg-[var(--accent-100)]" : ""}`}
-                >
-                  {editing === key ? (
-                    <Select
-                      // El foco entra solo: la celda se tocó para asignarla, y sin esto habría que
-                      // volver a tocarla para abrir la lista.
-                      autoFocus
-                      value=""
-                      disabled={isSaving}
-                      aria-label={`Estado del descanso de ${row.fullName} el ${dayLabel}`}
-                      onBlur={() => setEditing(null)}
-                      onKeyDown={(event) => {
-                        // Escape cancela sin elegir y deja el foco en la celda: la lista nativa lo
-                        // consume para cerrarse, así que al llegar acá ya está cerrada.
-                        if (event.key === "Escape") closeEditor(key);
-                      }}
-                      onChange={(event) => handlePick(row.agentId, cell.date, event.target.value)}
-                      className="h-[32px] w-full text-[12px]"
-                    >
-                      <option value="">Elegir estado…</option>
-                      {statuses.map((status) => (
-                        <option key={status.id} value={status.id}>
-                          {status.name}
-                        </option>
-                      ))}
-                    </Select>
-                  ) : cell.resting && onModify !== undefined ? (
-                    <button
-                      type="button"
-                      onClick={() => onModify(row, cell.date)}
-                      disabled={isSaving}
-                      aria-label={`Modificar el descanso de ${row.fullName} el ${dayLabel}`}
-                      title="Mover o quitar el descanso"
-                      className="w-full text-left text-[13px] text-[var(--accent-800)] hover:underline disabled:opacity-45"
-                    >
-                      Descansa
-                    </button>
-                  ) : cell.resting ? (
-                    <span className="text-[13px] text-[var(--accent-800)]">Descansa</span>
-                  ) : canEdit && block === null ? (
-                    <button
-                      type="button"
-                      ref={(node) => {
-                        if (node === null || refocus !== key) return;
-                        node.focus();
-                        setRefocus(null);
-                      }}
-                      onClick={() => setEditing(key)}
-                      disabled={isSaving}
-                      // El nombre accesible dice a quién y qué día: una tabla de botones que dicen
-                      // "raya" no se distingue con un lector de pantalla.
-                      aria-label={`Asignar descanso a ${row.fullName} el ${dayLabel}`}
-                      title="Asignar descanso"
-                      className={`w-full text-left text-[13px] ${MUTED} hover:underline disabled:opacity-45`}
-                    >
-                      <span aria-hidden="true">—</span>
-                    </button>
-                  ) : (
-                    <>
-                      {/* La raya sola la lee el lector de pantalla como "raya", que no dice nada: el
-                          texto va al lado, para el lector y no para la vista. El motivo del
-                          impedimento va en el `title` cuando hay uno que decir. */}
-                      <span
-                        aria-hidden="true"
-                        className={MUTED}
-                        {...(block === null ? {} : { title: block })}
-                      >
-                        —
-                      </span>
-                      <span className="sr-only">
-                        {block === null ? "No descansa" : `No descansa. ${block}`}
-                      </span>
-                    </>
-                  )}
-                </td>
+                <th key={date} scope="col" className={cn(HEAD, "z-20")}>
+                  <button
+                    type="button"
+                    aria-pressed={filterDate === date}
+                    title={warning ?? "Ver solo a los que descansan ese día"}
+                    onClick={() => onFilterDate(date)}
+                    className={cn(
+                      "h-full w-full px-2 text-left leading-tight hover:underline",
+                      filterDate === date && "bg-[var(--accent)]",
+                    )}
+                  >
+                    {restColumnLabel(date)}
+                    <span className="block text-[11px] font-normal tabular-nums">
+                      {count} {count === 1 ? "descansa" : "descansan"}
+                      {warning !== undefined && (
+                        <span className="ml-1 bg-[var(--bg)] px-1 font-semibold text-[var(--accent-800)]">
+                          muchos
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                </th>
               );
             })}
-
-            {/* El número pelado: la columna ya lo rotula, y así se compara de arriba abajo. El cero
-                también se escribe, que es justo el que hay que ver. */}
-            <td className={`${CELL} text-right tabular-nums`}>{row.restCount}</td>
+            <th scope="col" className={cn(HEAD, "z-20 px-2 text-right leading-tight")}>
+              Descansos
+            </th>
           </tr>
-        ))}
-      </tbody>
+        </thead>
+        <tbody>
+          {rows.map((row) => {
+            const isSelected = selectedIds.has(row.agentId);
+            const pinned = cn(
+              CELL,
+              "sticky z-10 text-[13px]",
+              isSelected ? "bg-[var(--accent-100)]" : "bg-[var(--bg)]",
+            );
+            return (
+              <tr key={row.agentId}>
+                {onToggleRows !== undefined && (
+                  <td className={cn(pinned, "left-0 text-center")}>
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      aria-label={`Marcar a ${row.fullName}`}
+                      onChange={() => onToggleRows([row.agentId], !isSelected)}
+                      className="h-3.5 w-3.5 align-middle accent-[var(--accent-700)]"
+                    />
+                  </td>
+                )}
+                <th
+                  scope="row"
+                  title={row.fullName}
+                  className={cn(pinned, "truncate px-2 font-medium")}
+                  style={{ left: agentLeft }}
+                >
+                  {row.fullName}
+                </th>
+                {row.cells.map((cell) => (
+                  <td key={cell.date} className={cn(CELL, "h-[30px] p-0 text-[12px]")}>
+                    <RestCell
+                      row={row}
+                      cell={cell}
+                      pendingName={
+                        pending.has(restKey(row.agentId, cell.date))
+                          ? (statusName(pending.get(restKey(row.agentId, cell.date)) ?? null) ??
+                            "Descansa")
+                          : null
+                      }
+                      restName={statusName(cell.statusId) ?? "Descansa"}
+                      conflict={conflicts.get(restKey(row.agentId, cell.date)) ?? null}
+                      {...(onPick === undefined ? {} : { onPick })}
+                      {...(onModify === undefined ? {} : { onModify })}
+                    />
+                  </td>
+                ))}
+                <td
+                  className={cn(
+                    CELL,
+                    "px-2 text-right text-[13px] tabular-nums",
+                    row.restCount === 0 && "font-semibold text-[var(--accent-800)]",
+                  )}
+                >
+                  {row.restCount}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
-      {/* El conteo por día va en el pie de la tabla y no en un párrafo aparte: es por columna, así
-          que tiene que quedar debajo de su columna para poder leerse como su total. */}
-      <tfoot>
-        <tr className="border-t border-[rgba(29,31,32,.35)]">
-          <Th scope="row" className="sticky left-0 z-10 bg-[var(--bg)]">
-            Descansan ese día
-          </Th>
-          {matrix.countByDate.map((count, index) => (
-            <td
-              key={matrix.dates[index]}
-              className={`${CELL} text-[13px] tabular-nums text-[var(--text)]`}
-            >
-              {count}
-            </td>
-          ))}
-          <td className={`${CELL} text-right text-[13px] font-medium tabular-nums`}>
-            {matrix.total}
-          </td>
-        </tr>
-      </tfoot>
-    </Table>
+interface RestCellProps {
+  row: RestMatrixRow;
+  cell: RestMatrixCell;
+  /** El estado que se está guardando ahí, o `null` si no se está guardando nada. */
+  pendingName: string | null;
+  restName: string;
+  conflict: string | null;
+  onPick?: (row: RestMatrixRow, date: IsoDate, anchor: DOMRect) => void;
+  onModify?: (row: RestMatrixRow, date: IsoDate) => void;
+}
+
+const REST_CLASS =
+  "flex h-full w-full items-center gap-1 bg-[var(--accent-200)] px-1.5 text-[11px] font-medium text-[var(--accent-800)]";
+
+function RestCell({ row, cell, pendingName, restName, conflict, onPick, onModify }: RestCellProps) {
+  const dayLabel = formatOpsDayLabel(cell.date);
+
+  if (pendingName !== null && !cell.resting) {
+    return (
+      <span className={cn(REST_CLASS, "opacity-60")} title="Guardando…">
+        <span className="truncate">{pendingName}</span>
+      </span>
+    );
+  }
+
+  if (cell.resting) {
+    const content = (
+      <>
+        {conflict !== null && (
+          <span
+            aria-hidden="true"
+            className="shrink-0 bg-[var(--accent-800)] px-1 font-semibold text-[var(--bg)]"
+          >
+            !
+          </span>
+        )}
+        <span className="truncate">{restName}</span>
+      </>
+    );
+    if (onModify === undefined) {
+      return (
+        <span className={REST_CLASS} title={conflict ?? restName}>
+          {content}
+        </span>
+      );
+    }
+    return (
+      <button
+        type="button"
+        onClick={() => onModify(row, cell.date)}
+        title={conflict ?? "Mover o quitar"}
+        aria-label={`${restName} de ${row.fullName} el ${dayLabel}. Mover o quitar.${conflict === null ? "" : ` ${conflict}`}`}
+        className={cn(REST_CLASS, "text-left hover:underline")}
+      >
+        {content}
+      </button>
+    );
+  }
+
+  const block = restCellBlock(cell);
+  if (block !== null || onPick === undefined) {
+    return (
+      <span
+        title={block ?? undefined}
+        className="block h-full w-full bg-[var(--ops-cell-bg)]"
+        // Las mismas rayas que "fuera de turno" en la grilla de Programación: ahí no hay de qué
+        // descansar.
+        style={cell.hasShift === false ? opsCellVisual({ kind: "blocked" }).style : undefined}
+      >
+        <span className="sr-only">{block ?? "Trabaja"}</span>
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={(event) => onPick(row, cell.date, event.currentTarget.getBoundingClientRect())}
+      aria-label={`Asignar descanso a ${row.fullName} el ${dayLabel}`}
+      className="group h-full w-full px-2 text-left text-[var(--accent-700)] hover:bg-[var(--accent-100)]"
+    >
+      <span aria-hidden="true" className="opacity-0 group-hover:opacity-100 group-focus:opacity-100">
+        + Descanso
+      </span>
+    </button>
   );
 }

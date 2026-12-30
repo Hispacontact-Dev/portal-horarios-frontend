@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import type { MouseEvent } from "react";
 import { Brand } from "@/components/layout/Brand";
 import { useAuth } from "@/lib/hooks/useAuth";
 import { ROLE_LABELS } from "@/lib/utils/constants";
@@ -15,10 +16,32 @@ const ROLE_INITIALS: Record<Role, string> = {
   agente: "AG",
 };
 
+// Lo que se está mirando y vale en cualquier sub-pestaña: pasar de Descansos a Programación no tiene
+// que volver a pedir la campaña ni la semana. Los filtros de cada una no viajan.
+const SCOPE_PARAMS = ["campana", "semana"];
+
+/** La ruta con la campaña y la semana de la URL actual. Se lee al tocar, no en el render. */
+function withScope(path: string): string {
+  const current = new URLSearchParams(window.location.search);
+  const next = new URLSearchParams();
+  for (const key of SCOPE_PARAMS) {
+    const value = current.get(key);
+    if (value !== null) next.set(key, value);
+  }
+  const query = next.toString();
+  return query === "" ? path : `${path}?${query}`;
+}
+
+/** Si el clic pide otra pestaña o ventana: eso lo resuelve el navegador. */
+function opensElsewhere(event: MouseEvent): boolean {
+  return event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0;
+}
+
 // Menú propio del módulo: mismo lenguaje visual que el del portal de Junta Directiva, pero
 // con sus propias entradas. Se copia el molde a propósito, no se comparte el componente.
 export function OpsSidebar() {
   const path = usePathname();
+  const router = useRouter();
   const { session, logout } = useAuth();
   // Las entradas salen de la matriz de T-008: lo que el rol no puede ver no se lista.
   const { sections } = useOpsPermissions();
@@ -34,6 +57,11 @@ export function OpsSidebar() {
             <Link
               key={it.key}
               href={it.path}
+              onClick={(event) => {
+                if (opensElsewhere(event)) return;
+                event.preventDefault();
+                router.push(withScope(it.path));
+              }}
               className={`flex items-center gap-3 border-l-2 px-2.5 py-[9px] text-sm transition-colors hover:bg-[var(--accent-100)] ${
                 on ? "border-[var(--accent)] bg-[var(--accent-100)] text-[var(--accent-800)]" : "border-transparent"
               }`}

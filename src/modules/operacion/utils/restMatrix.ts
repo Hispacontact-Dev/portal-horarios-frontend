@@ -13,10 +13,9 @@
 // nombres a propósito (ver `types/rest.ts`), así que las filas son los agentes de la campaña y el
 // descanso se cruza contra ellas.
 //
-// **Con qué estado quedó registrado el descanso no se sabe.** El descanso es un estado de
-// programación y lleva su `status_id`, pero la consulta semanal devuelve `{date, agent_ids}` y nada
-// más. Por eso la celda dice que descansa y no si es el descanso semanal, unas vacaciones o una
-// incapacidad: distinguirlos pide un dato que esta consulta no trae, y deducirlo sería inventarlo.
+// **Con qué estado quedó registrado sale de la programación** (`rest_status_id`, T-048): la consulta
+// semanal devuelve `{date, agent_ids}` y nada más. Mientras la programación no llegó, la celda dice que
+// descansa y no con qué estado.
 
 import { weekdayOf } from "@/lib/utils/week";
 
@@ -39,6 +38,14 @@ const SHORT_WEEKDAY: Record<string, string> = {
   sunday: "Dom",
 };
 
+/** Un agente-día en una sola clave: es el mismo par con el que el backend identifica el descanso. */
+export function restKey(agentId: string, date: IsoDate): string {
+  return `${agentId}|${date}`;
+}
+
+/** Qué agentes se están viendo: todos, los que no descansan o los que tienen algo que corregir. */
+export type RestView = "all" | "no-rest" | "conflicts";
+
 /** El día como lo lee la cabecera de una columna: "Lun 22/12". El año queda afuera: la semana entera es del mismo. */
 export function restColumnLabel(date: IsoDate): string {
   return `${SHORT_WEEKDAY[weekdayOf(date)]} ${formatOpsDate(date).slice(0, 5)}`;
@@ -55,6 +62,8 @@ export interface RestMatrixCell {
    * la diferencia decide si la celda se puede ofrecer para asignar (ver `restCellBlock`).
    */
   hasShift: boolean | null;
+  /** Con qué estado está registrado el descanso, o `null` si no descansa o no se sabe. */
+  statusId: string | null;
 }
 
 export interface RestMatrixRow {
@@ -86,23 +95,6 @@ export interface RestMatrix {
   unknownAgentRests: number;
   /** Los mismos, día por día y en el orden de `dates`. */
   unknownByDate: number[];
-}
-
-/** Los que descansan un día (T-046). */
-export interface RestingOnDate {
-  /** Las filas de la matriz que descansan ese día, por nombre. */
-  rows: RestMatrixRow[];
-  /** Cuántos más descansan ese día sin estar en la tabla. */
-  unknownAgents: number;
-}
-
-/** La columna de un día, leída como lista. Un día de otra semana no tiene a nadie. */
-export function restingOnDate(matrix: RestMatrix, date: IsoDate): RestingOnDate {
-  const index = matrix.dates.indexOf(date);
-  return {
-    rows: matrix.rows.filter((row) => row.cells[index]?.resting === true),
-    unknownAgents: matrix.unknownByDate[index] ?? 0,
-  };
 }
 
 /**
@@ -144,14 +136,13 @@ export function buildRestMatrix(
   program: WeekProgram | null = null,
 ): RestMatrix {
   const dates = weekDatesOf(weekStart);
-  // Agente y fecha en una sola clave: es el mismo par con el que el backend identifica el descanso.
   const resting = new Set<string>();
   // Solo los días de esta semana: una respuesta con fechas de otra no tiene columna donde caer, y
   // contarla igual inflaría el total de la semana que se está mirando.
   const weekDates = new Set(dates);
   for (const day of rests) {
     if (!weekDates.has(day.date)) continue;
-    for (const agentId of day.agent_ids) resting.add(`${agentId}|${day.date}`);
+    for (const agentId of day.agent_ids) resting.add(restKey(agentId, day.date));
   }
 
   /**
@@ -168,19 +159,28 @@ export function buildRestMatrix(
           program.agents.flatMap((agent) =>
             agent.days
               .filter((day) => day.shift !== null)
-              .map((day) => `${agent.agent_id}|${day.date}`),
+              .map((day) => restKey(agent.agent_id, day.date)),
           ),
         );
+
+  const statusByDay = new Map(
+    (program?.agents ?? []).flatMap((agent) =>
+      agent.days
+        .filter((day) => day.is_rest)
+        .map((day) => [restKey(agent.agent_id, day.date), day.rest_status_id] as const),
+    ),
+  );
 
   const rows = [...agents]
     .sort((a, b) => a.full_name.localeCompare(b.full_name, "es"))
     .map((agent): RestMatrixRow => {
       const cells = dates.map((date): RestMatrixCell => {
-        const key = `${agent.id}|${date}`;
+        const key = restKey(agent.id, date);
         return {
           date,
           resting: resting.has(key),
           hasShift: shifted === null ? null : shifted.has(key),
+          statusId: statusByDay.get(key) ?? null,
         };
       });
 
@@ -193,7 +193,7 @@ export function buildRestMatrix(
     });
 
   const countByDate = dates.map(
-    (date) => rows.filter((row) => resting.has(`${row.agentId}|${date}`)).length,
+    (date) => rows.filter((row) => resting.has(restKey(row.agentId, date))).length,
   );
 
   const listed = new Set(agents.map((agent) => agent.id));
@@ -212,4 +212,20 @@ export function buildRestMatrix(
     unknownAgentRests: unknownByDate.reduce((sum, count) => sum + count, 0),
     unknownByDate,
   };
+}
+
+/**
+ * Con qué estado arranca el registro: el que más se usó en la semana o, si no hay ninguno, el primero
+ * del catálogo. Así repartir los descansos no pide elegirlo cada vez.
+ */
+export function defaultRestStatus(
+  matrix: RestMatrix,
+  statuses: readonly { id: string }[],
+): string | null {
+  const uses = new Map<string, number>();
+  for (const { statusId } of matrix.rows.flatMap((row) => row.cells)) {
+    if (statusId !== null) uses.set(statusId, (uses.get(statusId) ?? 0) + 1);
+  }
+  const [first] = [...statuses].sort((a, b) => (uses.get(b.id) ?? 0) - (uses.get(a.id) ?? 0));
+  return first?.id ?? null;
 }

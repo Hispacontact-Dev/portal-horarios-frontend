@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Modal } from "@/components/ui/Modal";
-import { Toast } from "@/components/ui/Toast";
 import { useToast } from "@/lib/hooks/useToast";
 
 import { AgentBulkTemplate } from "../components/agents/AgentBulkTemplate";
@@ -17,6 +16,7 @@ import { AgentsTable } from "../components/agents/AgentsTable";
 import { AgentStatusConfirmation } from "../components/agents/AgentStatusConfirmation";
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
+import { OpsToast } from "../components/shared/OpsToast";
 import { ShiftAssignmentForm } from "../components/shifts/ShiftAssignmentForm";
 import { useAgents } from "../hooks/useAgents";
 import { useAgentsFilters, type AgentsFiltersState } from "../hooks/useAgentsFilters";
@@ -410,7 +410,7 @@ function AgentsPanel({
         />
       </Modal>
 
-      {toast.message !== null && <Toast message={toast.message} />}
+      {toast.message !== null && <OpsToast message={toast.message} />}
     </>
   );
 }
