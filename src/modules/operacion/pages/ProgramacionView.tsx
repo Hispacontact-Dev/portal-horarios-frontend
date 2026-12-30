@@ -8,7 +8,6 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Modal } from "@/components/ui/Modal";
 import { Spinner } from "@/components/ui/Spinner";
-import { Toast } from "@/components/ui/Toast";
 import { useAsyncResource } from "@/lib/hooks/useAsyncResource";
 import { useToast } from "@/lib/hooks/useToast";
 import { formatDayKey } from "@/lib/utils/date";
@@ -31,6 +30,7 @@ import { PublishWeekDialog } from "../components/program/PublishWeekDialog";
 import { WeekCopyDialog } from "../components/program/WeekCopyDialog";
 import { FloatingMenu, type FloatingMenuItem } from "../components/shared/FloatingMenu";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
+import { OpsToast } from "../components/shared/OpsToast";
 import { WeekSelector } from "../components/shared/WeekSelector";
 import { buildSlots, dayKey, overlaps, paintRange } from "../engine";
 import { useAgents } from "../hooks/useAgents";
@@ -521,7 +521,7 @@ function WeekPanel({
         />
       )}
 
-      {toast.message !== null && <Toast message={toast.message} />}
+      {toast.message !== null && <OpsToast message={toast.message} />}
 
       <Modal isOpen={applyDays !== null} onClose={() => setApplyDays(null)}>
         <ProgramApplyShift

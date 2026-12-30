@@ -6,11 +6,11 @@ import { useMemo, useState } from "react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Switch } from "@/components/ui/Switch";
-import { Toast } from "@/components/ui/Toast";
 import { useToast } from "@/lib/hooks/useToast";
 
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
+import { OpsToast } from "../components/shared/OpsToast";
 import { WeekSelector } from "../components/shared/WeekSelector";
 import { ShiftMatrixTable } from "../components/shifts/ShiftMatrixTable";
 import { ShiftWeekIssuesPanel } from "../components/shifts/ShiftWeekIssuesPanel";
@@ -384,7 +384,7 @@ function MatrixPanel({ campaign, weekStart, canWrite }: MatrixPanelProps) {
         </div>
       )}
 
-      {toast.message !== null && <Toast message={toast.message} />}
+      {toast.message !== null && <OpsToast message={toast.message} />}
     </div>
   );
 }
@@ -393,7 +393,7 @@ export function TurnosMatrizView() {
   const section = opsSectionByKey("turnos");
   const { campaign } = useOpsCampaign();
   const { canWrite } = useOpsPermissions();
-  const week = useWeekNavigation({ range: WEEK_RANGE });
+  const week = useWeekNavigation({ range: WEEK_RANGE, inUrl: true });
 
   return (
     <div className="flex flex-col gap-[22px]">

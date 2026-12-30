@@ -706,7 +706,7 @@ Acá vive sólo lo que el chasis no tiene o lo que necesita saber del dominio.
 
 | Componente | Qué es | Quién lo usa hoy |
 |---|---|---|
-| `WeekSelector` | Atrás / adelante / "Esta semana". Markup puro: el estado es de `useWeekNavigation` | `pages/MiHorarioView.tsx` |
+| `WeekSelector` | Atrás / adelante / "Esta semana". Markup puro: el estado es de `useWeekNavigation` | Mi horario, Programación, Descansos y la matriz de turnos |
 | `ActivityChip` | Lo que hay en una celda, pintado con su color de T-009. Dos tamaños: `row` y `legend` | `MiHorarioView`; la grilla usa `resolveCellLabel` |
 | `resolveCellLabel` | El nombre y el color de un `ProgramCellContent` resueltos contra los catálogos | igual que `ActivityChip` |
 | `OpsSkeleton` | Placeholder de carga con la forma de lo que viene, en lugar de un spinner centrado | el estado `loading` de `MiHorarioView` |
@@ -724,10 +724,9 @@ markup que lo muestra. `useWeekNavigation` lo tiene —con el tope de ±N semana
 lunes después de montar, que evita el desajuste de hidratación— y el selector sólo pinta lo que el
 hook resolvió.
 
-Hoy el hook y el selector los usa sólo `MiHorarioView`. **`ProgramacionView` todavía tiene su propia
-copia** de la navegación —`weekLabel` local con `formatDayKey` del chasis, el lunes en la URL
-(`useProgramFilters`, T-052) y sus propios límites—, así que los límites de semana están definidos en dos lugares. Migrarla es
-trabajo aparte: es la pantalla de la grilla y la toca BL-06.
+Con `inUrl` la semana vive en `?semana`: la comparten Programación, Descansos y la matriz de turnos, y
+el menú la lleva de una a otra junto con la campaña. **`ProgramacionView` tiene su propia resolución**
+del mismo parámetro, porque además ofrece las semanas como lista para copiarlas.
 
 ### Lo que T-011 no construyó, y por qué
 

@@ -1,7 +1,7 @@
 // Asignación masiva de descansos (T-044): a quiénes, qué día y con qué estado.
 //
 // Mismo reparto que el resto del módulo: acá las reglas que se prueban con valores —sin React y sin
-// red—, y en `useRestBulkAssignment` las lecturas y el envío.
+// red—, y en `useRestAssignment` las lecturas y el envío.
 //
 // **La vista previa sí puede nombrar a los afectados**, al revés que la de turnos (T-037): el
 // descanso es de un solo día, así que con el maestro, los descansos y la programación de esa semana
@@ -15,19 +15,15 @@ import type { Agent } from "../types/agent";
 import type { IsoDate } from "../types/primitives";
 import type { WeekProgram } from "../types/program";
 import type { RestAssignmentInput, RestsByDay } from "../types/rest";
+import { agree } from "./format";
 import { buildRestMatrix, restCellBlock } from "./restMatrix";
 
-/** Lo elegido en el panel. La cadena vacía es lo que todavía no se eligió. */
+/** A quiénes, qué día y con qué estado. */
 export interface RestBulkValues {
   agentIds: readonly string[];
   date: IsoDate;
   statusId: string;
 }
-
-export type RestBulkField = keyof RestBulkValues;
-
-/** Un mensaje por campo con problema. Un campo sin entrada es un campo sin error. */
-export type RestBulkErrors = Partial<Record<RestBulkField, string>>;
 
 /** Un agente de la selección, con lo que hace falta para nombrarlo. */
 export interface RestBulkAgent {
@@ -48,15 +44,6 @@ export interface RestBulkPlan {
   skipped: RestBulkExclusion[];
   /** Los que chocan con la programación: ese día no tienen un turno del cual descansar. */
   conflicts: RestBulkExclusion[];
-}
-
-/** Lo que falta antes de revisar: a quién, qué día y con qué estado. */
-export function validateRestBulk(values: RestBulkValues): RestBulkErrors {
-  const errors: RestBulkErrors = {};
-  if (values.agentIds.length === 0) errors.agentIds = "Hay que elegir al menos un agente";
-  if (values.date === "") errors.date = "Hay que elegir el día del descanso";
-  if (values.statusId === "") errors.statusId = "Hay que elegir el estado del descanso";
-  return errors;
 }
 
 /**
@@ -119,4 +106,17 @@ export function buildRestBulkInput(values: RestBulkValues, plan: RestBulkPlan): 
     date: values.date,
     status_id: values.statusId,
   };
+}
+
+/** Cómo salió el lote, en una línea: a cuántos alcanzó y por qué no a los demás. */
+export function restBulkResultLabel(plan: RestBulkPlan): string {
+  const already = plan.skipped.length;
+  const withoutShift = plan.conflicts.length;
+  return [
+    `${plan.assignable.length} ${agree(plan.assignable.length, "descanso asignado", "descansos asignados")}`,
+    already > 0 && `${already} ya ${agree(already, "descansaba o está inactivo", "descansaban o están inactivos")}`,
+    withoutShift > 0 && `${withoutShift} sin turno ese día`,
+  ]
+    .filter((it) => it !== false)
+    .join(" · ");
 }

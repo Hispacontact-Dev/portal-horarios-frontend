@@ -188,20 +188,3 @@ export function buildRestWeekIssues(
 
   return { conflicts, withoutRest, crowdedDays, unavailable };
 }
-
-/** Lo que el panel encontró, en una línea. Sin hallazgos no afirma lo que no se pudo mirar. */
-export function restWeekIssuesLabel(issues: RestWeekIssues): string {
-  const review = issues.withoutRest.length + issues.crowdedDays.length;
-  const parts: string[] = [];
-  if (issues.conflicts.length > 0) {
-    parts.push(
-      `${issues.conflicts.length} ${agree(issues.conflicts.length, "cosa que corregir", "cosas que corregir")}`,
-    );
-  }
-  if (review > 0) parts.push(`${review} para revisar`);
-  if (parts.length > 0) return `${parts.join(" · ")}.`;
-
-  return issues.unavailable.length === 0
-    ? "Ninguna regla encontró problemas en esta semana."
-    : "Las reglas que se pudieron evaluar no encontraron problemas.";
-}

@@ -305,18 +305,22 @@ export type {
   ShiftWeekIssues,
   ShiftWeekIssuesOptions,
 } from "./shiftWeekIssues";
-export { buildRestMatrix, restCellBlock, restColumnLabel, restingOnDate } from "./restMatrix";
-export type { RestingOnDate, RestMatrix, RestMatrixCell, RestMatrixRow } from "./restMatrix";
+export {
+  buildRestMatrix,
+  defaultRestStatus,
+  restCellBlock,
+  restColumnLabel,
+  restKey,
+} from "./restMatrix";
+export type { RestMatrix, RestMatrixCell, RestMatrixRow, RestView } from "./restMatrix";
 export {
   buildRestBulkInput,
   buildRestBulkPlan,
-  validateRestBulk,
+  restBulkResultLabel,
 } from "./restBulkAssignment";
 export type {
   RestBulkAgent,
-  RestBulkErrors,
   RestBulkExclusion,
-  RestBulkField,
   RestBulkPlan,
   RestBulkValues,
 } from "./restBulkAssignment";
@@ -330,7 +334,7 @@ export {
   withRestAdjustment,
 } from "./weekCopy";
 export type { WeekCopyValues } from "./weekCopy";
-export { CROWDED_REST_SHARE, buildRestWeekIssues, restWeekIssuesLabel } from "./restWeekIssues";
+export { CROWDED_REST_SHARE, buildRestWeekIssues } from "./restWeekIssues";
 export type {
   CrowdedRestDay,
   RestAgentIssue,

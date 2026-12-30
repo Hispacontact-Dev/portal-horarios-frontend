@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Modal } from "@/components/ui/Modal";
-import { Toast } from "@/components/ui/Toast";
 import { useToast } from "@/lib/hooks/useToast";
 
 import { AbsenceStatusConfirmation } from "../components/absenceStatuses/AbsenceStatusConfirmation";
@@ -19,6 +18,7 @@ import { ActivityForm } from "../components/activities/ActivityForm";
 import { ActivityStatusConfirmation } from "../components/activities/ActivityStatusConfirmation";
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
+import { OpsToast } from "../components/shared/OpsToast";
 import { useAbsenceStatuses } from "../hooks/useAbsenceStatuses";
 import { useActivitiesFilters, type ActivitiesFiltersState } from "../hooks/useActivitiesFilters";
 import { useAgents } from "../hooks/useAgents";
@@ -364,7 +364,7 @@ function ActivitiesPanel({
         )}
       </Modal>
 
-      {toast.message !== null && <Toast message={toast.message} />}
+      {toast.message !== null && <OpsToast message={toast.message} />}
     </>
   );
 }
@@ -482,7 +482,7 @@ function AbsenceStatusesPanel({ canWrite }: { canWrite: boolean }) {
         )}
       </Modal>
 
-      {toast.message !== null && <Toast message={toast.message} />}
+      {toast.message !== null && <OpsToast message={toast.message} />}
     </>
   );
 }
