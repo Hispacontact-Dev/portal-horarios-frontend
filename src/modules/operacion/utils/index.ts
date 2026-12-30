@@ -330,3 +330,10 @@ export {
   withRestAdjustment,
 } from "./weekCopy";
 export type { WeekCopyValues } from "./weekCopy";
+export { CROWDED_REST_SHARE, buildRestWeekIssues, restWeekIssuesLabel } from "./restWeekIssues";
+export type {
+  CrowdedRestDay,
+  RestAgentIssue,
+  RestIssueRule,
+  RestWeekIssues,
+} from "./restWeekIssues";
