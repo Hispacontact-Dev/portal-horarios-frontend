@@ -24,6 +24,7 @@ export { AgentActivitiesField } from "./agents/AgentActivitiesField";
 export { ActivityChip, resolveCellLabel } from "./shared/ActivityChip";
 export type { CellLabel } from "./shared/ActivityChip";
 export { OpsSkeleton } from "./shared/OpsSkeleton";
+export { RestDayChip } from "./shared/RestDayChip";
 export { WeekSelector } from "./shared/WeekSelector";
 export { WeekStateBadge } from "./shared/WeekStateBadge";
 export { ProgramApplyShift } from "./program/ProgramApplyShift";

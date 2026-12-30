@@ -59,14 +59,15 @@ function dayOf(
   date: string,
   programs: readonly DayProgram[],
   shift: TimeRange | null,
-  isRest: boolean,
+  restStatusId: string | null,
 ): DayProgram {
   const found = programs.find((it) => it.agent_id === agentId && it.date === date);
   return {
     agent_id: agentId,
     date,
     shift,
-    is_rest: isRest,
+    is_rest: restStatusId !== null,
+    rest_status_id: restStatusId,
     segments: found?.segments ?? [],
     updated_at: found?.updated_at ?? null,
   };
@@ -83,7 +84,7 @@ function shiftOf(
   agentId: string,
   date: string,
   assignments: readonly MockShiftAssignment[],
-  resting: ReadonlySet<string>,
+  resting: ReadonlyMap<string, string>,
 ): TimeRange | null {
   if (resting.has(`${agentId}|${date}`)) return null;
   const found = assignments.find((it) => it.agent_id === agentId && it.date === date);
@@ -104,7 +105,7 @@ function readWeek(request: OpsMockRequest): WeekProgram {
   const { campaigns, agents, dayPrograms, shiftAssignments, rests } = store();
   const campaign: Campaign = requireUsableCampaign(campaignId);
   // Agente y fecha en una sola clave, igual que el par con el que el backend identifica el descanso.
-  const resting = new Set(rests.map((rest) => `${rest.agent_id}|${rest.date}`));
+  const resting = new Map(rests.map((rest) => [`${rest.agent_id}|${rest.date}`, rest.status_id]));
 
   const dateFilter = request.query.get("date");
   const agentFilter = request.query.get("agent_id");
@@ -134,7 +135,7 @@ function readWeek(request: OpsMockRequest): WeekProgram {
           date,
           dayPrograms,
           shiftOf(agent.id, date, shiftAssignments, resting),
-          resting.has(`${agent.id}|${date}`),
+          resting.get(`${agent.id}|${date}`) ?? null,
         ),
       ),
     }))
@@ -259,11 +260,13 @@ function saveDay(body: unknown): DayProgram {
       .map((it) => ({ start: it.start, end: it.end }))[0] ??
     null;
 
+  const rest = rests.find((it) => it.agent_id === input.agent_id && it.date === input.date);
   const saved: DayProgram = {
     agent_id: input.agent_id,
     date: input.date,
     shift,
-    is_rest: rests.some((it) => it.agent_id === input.agent_id && it.date === input.date),
+    is_rest: rest !== undefined,
+    rest_status_id: rest?.status_id ?? null,
     segments: input.segments,
     updated_at: auditOnUpdate().updated_at,
   };

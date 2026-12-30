@@ -88,6 +88,8 @@ export const dayProgramSchema = z.object({
    * Con valor por omisión mientras el backend desplegado pueda ser anterior a T-045.
    */
   is_rest: z.boolean().default(false),
+  /** Con qué estado está registrado el descanso, o `null` si no descansa (T-048). */
+  rest_status_id: z.string().nullable().default(null),
   // `null` cuando el día todavía no tiene programación guardada: no hay versión que comparar. Se
   // reenvía tal cual en `expected_updated_at` (mismo criterio que `ScheduleDayEntry` en el portal
   // de Junta).
