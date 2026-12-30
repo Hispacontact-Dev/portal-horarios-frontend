@@ -1,395 +1,282 @@
 "use client";
 
-import { useId, useState } from "react";
-
 import { Badge } from "@/components/ui/Badge";
-import { Switch } from "@/components/ui/Switch";
-import { Table, Th, TheadRow } from "@/components/ui/Table";
 import { cn } from "@/lib/utils/cn";
 import { formatDateTime } from "@/lib/utils/date";
 
-import { ActivityChip, resolveCellLabel } from "../shared/ActivityChip";
+import { opsCellVisual } from "../../theme/cell";
 import type { Activity } from "../../types/activity";
 import type { Agent } from "../../types/agent";
 import type { AgentSort, AgentSortColumn, SortDirection } from "../../utils/agentsTable";
 
 /**
- * El maestro de agentes, fila por fila (T-013).
+ * El maestro de agentes: una fila por agente y una columna por actividad de la campaña (T-013).
  *
- * **No pide nada ni ordena nada**: recibe la página que le toca pintar, el orden vigente y los
- * catálogos ya resueltos. El orden y el recorte son de `useAgentsTable`, y el color de cada
- * actividad sale de `ActivityChip`, el mismo componente que pinta la grilla y "Mi horario": así una
- * actividad se ve igual en las tres pantallas.
+ * **Las actividades son columnas y no etiquetas** porque la pregunta con la que se llega es quién puede
+ * hacer qué: así se compara de arriba abajo y se habilita con un clic, sin abrir el formulario.
  *
- * Las acciones de la fila son "Ver", que abre el detalle con lo que la lista ya trajo, y —solo para
- * quien tiene permiso de escritura— "Editar" (T-016), "Asignar turno" (T-036) y el interruptor de
- * estado (T-017). Ninguna de las tres **cambia nada por sí sola**: avisan hacia arriba y el modal es
- * de la vista, porque inactivar a alguien o asignarle una jornada se nota en la programación y no en
- * esta tabla.
+ * **Se desplaza por dentro**, con los nombres y el encabezado quietos. No hay páginas: buscar a alguien
+ * en la tercera era un paso de más.
+ *
+ * **No pide ni escribe nada**: avisa qué se tocó.
  */
 interface AgentsTableProps {
-  /** La página visible, ya ordenada. */
+  /** Ya filtradas y ordenadas. */
   rows: readonly Agent[];
   sort: AgentSort;
   onToggleSort: (column: AgentSortColumn) => void;
-  /** El nombre de la campaña elegida: la columna es la misma para todas las filas de esta vista. */
-  campaignName: string;
-  /** El catálogo de la campaña, para resolver las actividades habilitadas a nombre y color. */
+  /** Las actividades en circulación de la campaña, en su orden. */
   activities: readonly Activity[];
-  /** Mientras el catálogo viaja, las actividades se cuentan en vez de mostrar su id crudo. */
-  activitiesLoading: boolean;
-  /** Abre la edición de un agente (T-016). Sin esto, la fila solo ofrece "Ver". */
+  idsOf: (agent: Agent) => readonly string[];
+  /** Cuántos de los que se ven tienen cada actividad. */
+  countByActivity: Readonly<Record<string, number>>;
+  /** La actividad por la que se está filtrando, o `null`. */
+  activityId: string | null;
+  onOpenActivity: (activity: Activity, anchor: DOMRect) => void;
+  /** Habilitar o quitar una actividad. Sin esto la tabla es de solo consulta. */
+  onToggleActivity?: (agent: Agent, activity: Activity) => void;
   onEdit?: (agent: Agent) => void;
-  /** Pide activar o inactivar un agente (T-017). Sin esto, la fila no muestra el interruptor. */
-  onToggleStatus?: (agent: Agent) => void;
-  /**
-   * Abre la asignación de turno de un agente (T-036). Sin esto, la fila no ofrece la acción.
-   *
-   * Solo aparece en las filas de los agentes **activos**: `POST /asignaciones-turno` saltea al
-   * inactivo con su motivo (`_resolve_active_agent` en el backend), así que ofrecerlo ahí sería
-   * ofrecer un envío que ya se sabe que no va a asignar nada.
-   */
-  onAssignShift?: (agent: Agent) => void;
+  onOpenActions?: (agent: Agent, anchor: DOMRect) => void;
 }
 
-// Cuántos chips entran en la celda antes de resumir el resto. Tres porque la fila tiene que seguir
-// midiendo una línea: un agente con ocho actividades habilitadas haría una fila de tres renglones y
-// la tabla deja de leerse. Las ocho están en el detalle de la fila.
-const VISIBLE_ACTIVITY_CHIPS = 3;
-
-// Las siete columnas, para el `colSpan` de la fila de detalle.
-const COLUMN_COUNT = 7;
+const CELL = "border-b border-r border-[var(--divider)]";
+const HEAD = cn(
+  CELL,
+  "sticky top-0 h-[46px] bg-[var(--accent-800)] text-[12px] font-semibold text-[var(--bg)]",
+);
+const AGENT_WIDTH = 230;
+const HOURS_WIDTH = 84;
+const PORTAL_WIDTH = 70;
+const MIN_ACTIVITY_WIDTH = 76;
 
 const ARIA_SORT: Record<SortDirection, "ascending" | "descending"> = {
   asc: "ascending",
   desc: "descending",
 };
-
-// El glifo del sentido es decorativo: lo que anuncia el orden al lector de pantalla es el
-// `aria-sort` de la cabecera, que es el atributo que existe para eso.
 const SORT_GLYPH: Record<SortDirection, string> = { asc: "↑", desc: "↓" };
-
-const MUTED_CELL = "text-[12px] text-[var(--neutral-700)]";
 
 interface SortableThProps {
   column: AgentSortColumn;
   label: string;
+  title?: string;
   sort: AgentSort;
   onToggle: (column: AgentSortColumn) => void;
-  /** Hacia dónde se pega el rótulo, para que acompañe al contenido de la columna. */
-  align?: "left" | "right";
   className?: string;
 }
 
-function SortableTh({ column, label, sort, onToggle, align = "left", className }: SortableThProps) {
-  const active = sort.column === column;
-
+function SortableTh({ column, label, title, sort, onToggle, className }: SortableThProps) {
+  const isActive = sort.column === column;
   return (
-    <Th aria-sort={active ? ARIA_SORT[sort.direction] : "none"} className={className}>
+    <th
+      scope="col"
+      aria-sort={isActive ? ARIA_SORT[sort.direction] : "none"}
+      className={cn(HEAD, className)}
+    >
       <button
         type="button"
+        title={title ?? "Ordenar"}
         onClick={() => onToggle(column)}
-        className={cn(
-          "flex w-full items-center gap-1 uppercase tracking-[.08em] hover:text-[var(--accent-700)]",
-          align === "right" && "justify-end",
-        )}
+        className="h-full w-full px-2 text-left hover:underline"
       >
         {label}
-        <span aria-hidden="true" className={active ? undefined : "opacity-40"}>
-          {active ? SORT_GLYPH[sort.direction] : "↕"}
-        </span>
+        {/* Decorativo: el orden lo anuncia el `aria-sort`. */}
+        {isActive && <span aria-hidden="true"> {SORT_GLYPH[sort.direction]}</span>}
       </button>
-    </Th>
+    </th>
   );
 }
 
-interface ActivityChipsProps {
-  activityIds: readonly string[];
-  activities: readonly Activity[];
-  /** Cuántos chips se pintan antes de resumir, o `null` para todos (el detalle de la fila). */
-  limit: number | null;
-}
-
-function ActivityChips({ activityIds, activities, limit }: ActivityChipsProps) {
-  const shown = limit === null ? activityIds : activityIds.slice(0, limit);
-  const hidden = activityIds.length - shown.length;
-
-  return (
-    <span className="flex flex-wrap items-center gap-1.5">
-      {shown.map((activityId) => {
-        // `resolveCellLabel` es el mismo resolutor de la grilla: si el catálogo todavía no trae la
-        // actividad, cae en el id con el respaldo neutro en vez de romper la fila.
-        const label = resolveCellLabel({ kind: "activity", activity_id: activityId }, activities, []);
-        return (
-          <ActivityChip key={activityId} label={label.name} visual={label.visual} size="row" />
-        );
-      })}
-      {hidden > 0 && <span className={MUTED_CELL}>+{hidden}</span>}
-    </span>
-  );
-}
-
-interface AgentRowProps {
-  agent: Agent;
-  campaignName: string;
-  activities: readonly Activity[];
-  activitiesLoading: boolean;
-  isExpanded: boolean;
-  onToggleDetail: () => void;
-  /** Abre la edición de este agente, o `undefined` para quien solo consulta. */
-  onEdit: ((agent: Agent) => void) | undefined;
-  /** Pide cambiarle el estado, o `undefined` para quien solo consulta. */
-  onToggleStatus: ((agent: Agent) => void) | undefined;
-  /** Abre la asignación de turno, o `undefined` para quien solo consulta. */
-  onAssignShift: ((agent: Agent) => void) | undefined;
-}
-
-function AgentRow({
-  agent,
-  campaignName,
-  activities,
-  activitiesLoading,
-  onEdit,
-  onToggleStatus,
-  onAssignShift,
-  isExpanded,
-  onToggleDetail,
-}: AgentRowProps) {
-  const detailId = useId();
-
-  return (
-    <>
-      <tr className={cn("border-b border-[rgba(29,31,32,.12)]", isExpanded && "bg-[var(--accent-100)]")}>
-        <td className="px-3 py-2 align-top font-medium">{agent.full_name}</td>
-
-        <td className="px-3 py-2 align-top">{campaignName}</td>
-
-        <td className="px-3 py-2 align-top">
-          {agent.status === "active" ? (
-            <Badge className="border border-[var(--accent)] text-[var(--accent-700)]">Activo</Badge>
-          ) : (
-            <Badge className="border border-[var(--divider)] text-[var(--neutral-700)]">
-              Inactivo
-            </Badge>
-          )}
-        </td>
-
-        <td className="px-3 py-2 align-top">
-          {agent.allowed_activity_ids.length === 0 ? (
-            // Un agente sin actividades habilitadas no se puede programar en nada (brief §4): es
-            // un dato que falta, no una celda vacía.
-            <span className={MUTED_CELL}>Ninguna</span>
-          ) : // Sin catálogo no hay nombre ni color que mostrar: `resolveCellLabel` caería en el id
-          // crudo de cada actividad, que en una tabla de personas no le dice nada a nadie. Se
-          // cuentan, que es lo único cierto hasta que el catálogo llegue. Da igual por qué no
-          // está —en viaje, vacío o fallado—: para la celda las tres son lo mismo, y del fallo
-          // rinde cuentas la vista, que es la que tiene el reintento.
-          activitiesLoading || activities.length === 0 ? (
-            <span className={MUTED_CELL}>
-              {agent.allowed_activity_ids.length === 1
-                ? "1 actividad"
-                : `${agent.allowed_activity_ids.length} actividades`}
-            </span>
-          ) : (
-            <ActivityChips
-              activityIds={agent.allowed_activity_ids}
-              activities={activities}
-              limit={VISIBLE_ACTIVITY_CHIPS}
-            />
-          )}
-        </td>
-
-        <td className="px-3 py-2 text-right align-top tabular-nums">
-          {agent.weekly_contracted_hours.toFixed(1)}
-        </td>
-
-        <td className="px-3 py-2 align-top">
-          {agent.user_id === null ? (
-            // C-06 sigue abierta y el alta no puede exigir el usuario, así que la columna vacía es
-            // un estado previsto del maestro y se nombra en vez de dejarse en blanco.
-            <span className={MUTED_CELL}>Sin acceso al portal</span>
-          ) : (
-            agent.user_id
-          )}
-        </td>
-
-        <td className="px-3 py-2 text-right align-top">
-          {/* El nombre accesible lleva al agente: con una columna entera de botones "Ver", el
-              lector de pantalla los anuncia todos igual y no se sabe cuál se está pulsando. El
-              rótulo visible va primero dentro del `aria-label` para que el control siga
-              respondiendo a "Ver" por voz. */}
-          <div className="flex flex-wrap items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={onToggleDetail}
-              aria-expanded={isExpanded}
-              aria-controls={detailId}
-              aria-label={`${isExpanded ? "Ocultar" : "Ver"} detalle de ${agent.full_name}`}
-              className="text-[13px] font-medium text-[var(--accent-700)] hover:underline"
-            >
-              {isExpanded ? "Ocultar" : "Ver"}
-            </button>
-
-            {/* Solo para quien edita: sin permiso de escritura la acción no existe, igual que no
-                existe el endpoint que le contestaría (matriz de T-008). El nombre accesible lleva
-                al agente por lo mismo que "Ver": una columna de botones iguales no se distingue. */}
-            {onEdit !== undefined && (
-              <button
-                type="button"
-                onClick={() => onEdit(agent)}
-                aria-label={`Editar ${agent.full_name}`}
-                className="text-[13px] font-medium text-[var(--accent-700)] hover:underline"
-              >
-                Editar
-              </button>
-            )}
-
-            {/* Solo para quien edita y solo en los agentes activos: al inactivo el lote lo saltea
-                entero, así que la acción no tendría nada que asignar (ver `onAssignShift`). El
-                rótulo visible abre el nombre accesible por lo mismo que "Ver" y "Editar". */}
-            {onAssignShift !== undefined && agent.status === "active" && (
-              <button
-                type="button"
-                onClick={() => onAssignShift(agent)}
-                aria-label={`Asignar turno a ${agent.full_name}`}
-                className="text-[13px] font-medium text-[var(--accent-700)] hover:underline"
-              >
-                Asignar turno
-              </button>
-            )}
-
-            {/* El interruptor lleva el estado en `aria-checked`, así que su nombre accesible nombra
-                al agente y no la acción: el lector anuncia "Estado de Ana Restrepo, interruptor,
-                activado", que es lo que hace falta para saber cuál se está por cambiar. */}
-            {onToggleStatus !== undefined && (
-              <Switch
-                checked={agent.status === "active"}
-                label={`Estado de ${agent.full_name}`}
-                onChange={() => onToggleStatus(agent)}
-              />
-            )}
-          </div>
-        </td>
-      </tr>
-
-      {/* La fila de detalle se monta solo abierta: `aria-controls` puede apuntar a un nodo que no
-          está, y mantenerla montada y escondida metería sus celdas en la navegación de la tabla. */}
-      {isExpanded && (
-        <tr id={detailId} className="border-b border-[rgba(29,31,32,.12)] bg-[var(--accent-100)]">
-          <td colSpan={COLUMN_COUNT} className="px-3 pb-4 pt-1">
-            <dl className="flex flex-col gap-2 text-[13px]">
-              <div className="flex flex-wrap items-baseline gap-2">
-                <dt className={MUTED_CELL}>Actividades habilitadas</dt>
-                <dd>
-                  {agent.allowed_activity_ids.length === 0 ? (
-                    <span className={MUTED_CELL}>Ninguna</span>
-                  ) : (
-                    <ActivityChips
-                      activityIds={agent.allowed_activity_ids}
-                      activities={activities}
-                      limit={null}
-                    />
-                  )}
-                </dd>
-              </div>
-
-              <div className="flex flex-wrap items-baseline gap-2">
-                <dt className={MUTED_CELL}>Horas semanales contratadas</dt>
-                <dd className="tabular-nums">{agent.weekly_contracted_hours.toFixed(1)}</dd>
-              </div>
-
-              <div className="flex flex-wrap items-baseline gap-2">
-                <dt className={MUTED_CELL}>Identificador de usuario</dt>
-                <dd>{agent.user_id ?? "Sin acceso al portal"}</dd>
-              </div>
-
-              <div className="flex flex-wrap items-baseline gap-2">
-                <dt className={MUTED_CELL}>Creado</dt>
-                <dd>{formatDateTime(agent.created_at)}</dd>
-              </div>
-
-              <div className="flex flex-wrap items-baseline gap-2">
-                <dt className={MUTED_CELL}>Última modificación</dt>
-                <dd>
-                  {agent.updated_at === null ? (
-                    <span className={MUTED_CELL}>Sin cambios desde el alta</span>
-                  ) : (
-                    formatDateTime(agent.updated_at)
-                  )}
-                </dd>
-              </div>
-            </dl>
-          </td>
-        </tr>
-      )}
-    </>
-  );
+/** Cuándo se dio de alta y cuándo se tocó por última vez. */
+function auditTitle(agent: Agent): string {
+  const created = `Alta: ${formatDateTime(agent.created_at)}`;
+  return agent.updated_at === null
+    ? created
+    : `${created} · Última modificación: ${formatDateTime(agent.updated_at)}`;
 }
 
 export function AgentsTable({
   rows,
   sort,
   onToggleSort,
-  campaignName,
   activities,
-  activitiesLoading,
+  idsOf,
+  countByActivity,
+  activityId,
+  onOpenActivity,
+  onToggleActivity,
   onEdit,
-  onToggleStatus,
-  onAssignShift,
+  onOpenActions,
 }: AgentsTableProps) {
-  // Un detalle abierto por vez: dos filas expandidas en una tabla de siete columnas dejan de
-  // poderse comparar, que es para lo que se abre el detalle.
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const visuals = new Map(
+    activities.map((activity) => [
+      activity.id,
+      opsCellVisual({ kind: "activity", color: activity.color }).style,
+    ]),
+  );
 
   return (
-    <Table>
-      <thead>
-        <TheadRow>
-          <SortableTh column="full_name" label="Nombre" sort={sort} onToggle={onToggleSort} />
-          {/* La campaña no se ordena: es la misma en todas las filas mientras la vista muestre una
-              campaña por vez (el contexto de campaña activa es T-022). */}
-          <Th className="w-[180px]">Campaña</Th>
-          <SortableTh
-            column="status"
-            label="Estado"
-            sort={sort}
-            onToggle={onToggleSort}
-            className="w-[120px]"
-          />
-          <SortableTh
-            column="activities"
-            label="Actividades habilitadas"
-            sort={sort}
-            onToggle={onToggleSort}
-          />
-          <SortableTh
-            column="weekly_contracted_hours"
-            label="Horas"
-            sort={sort}
-            onToggle={onToggleSort}
-            align="right"
-            className="w-[110px]"
-          />
-          <SortableTh column="user_id" label="Usuario" sort={sort} onToggle={onToggleSort} />
-          <Th className="w-[280px] text-right">Acciones</Th>
-        </TheadRow>
-      </thead>
-      <tbody>
-        {rows.map((agent) => (
-          <AgentRow
-            key={agent.id}
-            agent={agent}
-            campaignName={campaignName}
-            activities={activities}
-            activitiesLoading={activitiesLoading}
-            isExpanded={expandedId === agent.id}
-            onToggleDetail={() => setExpandedId((current) => (current === agent.id ? null : agent.id))}
-            onEdit={onEdit}
-            onToggleStatus={onToggleStatus}
-            onAssignShift={onAssignShift}
-          />
-        ))}
-      </tbody>
-    </Table>
+    <div
+      role="region"
+      aria-label="Agentes"
+      tabIndex={0}
+      className="relative isolate min-h-[180px] overflow-auto border-l border-t border-[var(--divider)]"
+    >
+      <table
+        className="w-full table-fixed border-separate border-spacing-0 text-left"
+        style={{
+          minWidth:
+            AGENT_WIDTH + MIN_ACTIVITY_WIDTH * activities.length + HOURS_WIDTH + PORTAL_WIDTH,
+        }}
+      >
+        <colgroup>
+          <col style={{ width: AGENT_WIDTH }} />
+          {activities.map((activity) => (
+            <col key={activity.id} />
+          ))}
+          <col style={{ width: HOURS_WIDTH }} />
+          <col style={{ width: PORTAL_WIDTH }} />
+        </colgroup>
+        <thead>
+          <tr>
+            <SortableTh
+              column="full_name"
+              label="Agente"
+              sort={sort}
+              onToggle={onToggleSort}
+              className="left-0 z-30"
+            />
+            {activities.map((activity) => (
+              <th key={activity.id} scope="col" className={cn(HEAD, "z-20")}>
+                <button
+                  type="button"
+                  title={activity.name}
+                  onClick={(event) =>
+                    onOpenActivity(activity, event.currentTarget.getBoundingClientRect())
+                  }
+                  className={cn(
+                    "h-full w-full px-1.5 text-left text-[11px] leading-tight hover:underline",
+                    activityId === activity.id && "bg-[var(--accent)]",
+                  )}
+                >
+                  <span className="line-clamp-2">{activity.name}</span>
+                  <span className="block font-normal tabular-nums">
+                    {countByActivity[activity.id] ?? 0} <span aria-hidden="true">▾</span>
+                  </span>
+                </button>
+              </th>
+            ))}
+            <SortableTh
+              column="weekly_contracted_hours"
+              label="Contrato"
+              title="Horas contratadas por semana. Ordenar"
+              sort={sort}
+              onToggle={onToggleSort}
+              className="z-20"
+            />
+            <SortableTh
+              column="user_id"
+              label="Portal"
+              title="Si puede entrar a ver su horario. Ordenar"
+              sort={sort}
+              onToggle={onToggleSort}
+              className="z-20"
+            />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((agent) => {
+            const allowed = new Set(idsOf(agent));
+            return (
+              <tr key={agent.id}>
+                <th
+                  scope="row"
+                  className={cn(
+                    CELL,
+                    "sticky left-0 z-10 bg-[var(--bg)] px-2 text-[13px] font-medium",
+                  )}
+                >
+                  <span className="flex items-center gap-1.5">
+                    {onEdit === undefined ? (
+                      <span title={auditTitle(agent)} className="flex-1 truncate">
+                        {agent.full_name}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        title={`Editar · ${auditTitle(agent)}`}
+                        aria-label={`Editar a ${agent.full_name}`}
+                        onClick={() => onEdit(agent)}
+                        className="min-w-0 flex-1 truncate text-left hover:underline"
+                      >
+                        {agent.full_name}
+                      </button>
+                    )}
+                    {agent.status === "inactive" && (
+                      <Badge className="border border-[var(--divider)] text-[var(--neutral-700)]">
+                        Inactivo
+                      </Badge>
+                    )}
+                    {onOpenActions !== undefined && (
+                      <button
+                        type="button"
+                        aria-label={`Acciones de ${agent.full_name}`}
+                        onClick={(event) =>
+                          onOpenActions(agent, event.currentTarget.getBoundingClientRect())
+                        }
+                        className="-mr-1 h-[22px] w-[20px] shrink-0 text-[var(--accent-700)] hover:bg-[var(--accent-100)]"
+                      >
+                        ⋮
+                      </button>
+                    )}
+                  </span>
+                </th>
+                {activities.map((activity) => {
+                  const isAllowed = allowed.has(activity.id);
+                  const content = isAllowed && (
+                    <span
+                      aria-hidden="true"
+                      style={visuals.get(activity.id)}
+                      className="flex h-full w-full items-center justify-center bg-[var(--ops-cell-bg)] text-[12px] text-[var(--ops-cell-fg)]"
+                    >
+                      ✓
+                    </span>
+                  );
+                  return (
+                    <td key={activity.id} className={cn(CELL, "h-[30px] p-0")}>
+                      {onToggleActivity === undefined ? (
+                        <>
+                          {content}
+                          <span className="sr-only">{isAllowed ? "Habilitada" : "No"}</span>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          role="checkbox"
+                          aria-checked={isAllowed}
+                          aria-label={`${activity.name} para ${agent.full_name}`}
+                          onClick={() => onToggleActivity(agent, activity)}
+                          className="h-full w-full hover:bg-[var(--accent-100)] hover:brightness-95"
+                        >
+                          {content}
+                        </button>
+                      )}
+                    </td>
+                  );
+                })}
+                <td className={cn(CELL, "px-2 text-right text-[13px] tabular-nums")}>
+                  {agent.weekly_contracted_hours.toFixed(1)}
+                </td>
+                <td
+                  title={agent.user_id === null ? "Sin acceso al portal" : agent.user_id}
+                  className={cn(CELL, "px-2 text-[12px] text-[var(--neutral-700)]")}
+                >
+                  {agent.user_id === null ? "No" : "Sí"}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }

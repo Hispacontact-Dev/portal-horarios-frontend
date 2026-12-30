@@ -3,9 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
-import type { AgentStatus } from "../types/agent";
 import {
-  agentStatusQuery,
   DEFAULT_AGENT_STATUS_FILTER,
   isAgentStatusFilter,
   type AgentClientFilters,
@@ -28,7 +26,7 @@ import {
  * —categorías, actores, rango de fechas— y el módulo no se cuelga de su dominio (T-001 §1.2).
  *
  * ```tsx
- * const { filters, clientFilters, statusQuery } = useAgentsFilters();
+ * const { filters, clientFilters } = useAgentsFilters();
  * ```
  */
 const QUERY_DEBOUNCE_MS = 300;
@@ -46,10 +44,8 @@ export interface AgentsFilters {
 
 export interface AgentsFiltersState {
   filters: AgentsFilters;
-  /** Los dos filtros que se aplican sobre la respuesta, listos para `filterAgents`. */
+  /** Los tres, listos para `filterAgents`. */
   clientFilters: AgentClientFilters;
-  /** El `status` que viaja a `GET /agentes`, o `null` para no filtrar por estado. */
-  statusQuery: AgentStatus | null;
   /**
    * Lo tipeado en el buscador, que puede ir por delante de `filters.query` mientras corre la pausa.
    * El campo de texto se controla con esto, no con el filtro aplicado.
@@ -135,14 +131,13 @@ export function useAgentsFilters(): AgentsFiltersState {
   }, [draftQuery, filters.query, navigate]);
 
   const clientFilters = useMemo<AgentClientFilters>(
-    () => ({ query: filters.query, activityId: filters.activityId }),
-    [filters.query, filters.activityId],
+    () => ({ status: filters.status, query: filters.query, activityId: filters.activityId }),
+    [filters.status, filters.query, filters.activityId],
   );
 
   return {
     filters,
     clientFilters,
-    statusQuery: agentStatusQuery(filters.status),
     draftQuery,
     setDraftQuery,
     // El por omisión no se escribe en la URL: así el enlace más corto es el de la vista como se
