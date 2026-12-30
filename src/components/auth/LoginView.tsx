@@ -20,13 +20,14 @@ export function LoginView({ initialModule }: { initialModule: LoginModule }) {
 
   return (
     <main className="grid min-h-screen grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_1fr_auto] bg-[var(--bg)] text-[var(--text)] lg:grid-cols-[minmax(400px,36%)_minmax(0,1fr)] lg:grid-rows-[auto_1fr_auto]">
-      <header className="px-3 pb-5 pt-6 lg:px-[clamp(24px,3vw,44px)] lg:pt-8">
+      {/* Los 8 px de menos son el padding propio de `Brand`: así logo y formulario se alinean. */}
+      <header className="px-3 pb-5 pt-6 lg:px-[calc(clamp(32px,3.6vw,52px)-8px)] lg:pt-8">
         <Brand width={200} />
       </header>
 
       <LoginScene module={module} />
 
-      <div className="flex w-full max-w-[540px] flex-col justify-center gap-7 justify-self-center px-5 py-7 lg:px-[clamp(32px,3.6vw,52px)]">
+      <div className="flex w-full max-w-[540px] flex-col justify-center gap-7 justify-self-center px-5 py-7 lg:max-w-[644px] lg:justify-self-start lg:px-[clamp(32px,3.6vw,52px)]">
         <SessionExpiredNotice />
         {isOperacionAccessEnabled() && (
           <LoginModuleSelector selected={module} disabled={isEntering} onSelect={setModule} />
