@@ -107,7 +107,7 @@ export function AgentBulkTemplate({
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      className="panel max-h-[85vh] w-[min(92vw,620px)] overflow-y-auto px-[22px] py-5"
+      className="panel max-h-[85vh] w-[min(92vw,620px)] overflow-y-auto bg-[var(--bg)] px-[22px] py-5"
     >
       <h2 id={titleId} className="font-heading text-[22px] font-semibold uppercase leading-none">
         Carga masiva de agentes

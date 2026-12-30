@@ -20,23 +20,19 @@ export {
   formatTimeRangeLabel,
 } from "./format";
 export {
-  AGENTS_PAGE_SIZE,
   DEFAULT_AGENT_SORT,
   nextAgentSort,
-  pageCountOf,
-  pageOf,
-  pageRangeOf,
   sortAgents,
 } from "./agentsTable";
-export type { AgentSort, AgentSortColumn, PageRange, SortDirection } from "./agentsTable";
+export type { AgentSort, AgentSortColumn, SortDirection } from "./agentsTable";
 export {
   AGENT_STATUS_FILTER_LABELS,
   AGENT_STATUS_FILTERS,
-  agentStatusQuery,
   DEFAULT_AGENT_STATUS_FILTER,
   filterAgents,
   isAgentStatusFilter,
   matchesAgentSearch,
+  matchesAgentStatus,
   normalizeSearchText,
 } from "./agentsFilters";
 export type { AgentClientFilters, AgentStatusFilter } from "./agentsFilters";

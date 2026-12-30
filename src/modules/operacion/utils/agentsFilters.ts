@@ -1,29 +1,33 @@
 // Filtros y búsqueda del maestro de agentes (T-014).
 //
-// Vive al lado del orden y la paginación de `agentsTable.ts`, y por la misma razón: `GET /agentes`
-// acepta `campaign_id` y `status` y nada más (Anexo A §4). La campaña y el estado viajan en la
-// consulta —`agentStatusQuery` los traduce—; el texto y la actividad habilitada se resuelven sobre
-// la lista que el backend ya contestó, igual que la búsqueda de `AgentMultiSelect`.
+// Vive al lado del orden de `agentsTable.ts`. Se resuelve en cliente sobre todos los agentes de la
+// campaña: `GET /agentes` no tiene búsqueda, y con la lista entera los conteos de cada vista salen de la
+// misma lectura.
 
 import type { Agent, AgentStatus } from "../types/agent";
 
 /**
- * El estado por el que se filtra la lista.
+ * Qué agentes se están viendo.
  *
- * Es un valor más que el `AgentStatus` del contrato: `"all"` significa "sin filtro", que la
- * consulta expresa omitiendo el parámetro. Reemplaza al interruptor "incluir inactivos" de T-013,
- * que no podía pedir **solo** a los inactivos —el caso de quien revisa a quién reactivar.
+ * `"no-activities"` son los activos sin ninguna actividad habilitada: están en el maestro pero no se los
+ * puede programar en nada.
  */
-export type AgentStatusFilter = AgentStatus | "all";
+export type AgentStatusFilter = AgentStatus | "no-activities" | "all";
 
 /** Activos: es la lista con la que se programa. El inactivo se conserva para los históricos. */
 export const DEFAULT_AGENT_STATUS_FILTER: AgentStatusFilter = "active";
 
 // En el orden en que se ofrecen: el por omisión primero y "todos" al final, que es el que amplía.
-export const AGENT_STATUS_FILTERS: readonly AgentStatusFilter[] = ["active", "inactive", "all"];
+export const AGENT_STATUS_FILTERS: readonly AgentStatusFilter[] = [
+  "active",
+  "no-activities",
+  "inactive",
+  "all",
+];
 
 export const AGENT_STATUS_FILTER_LABELS: Record<AgentStatusFilter, string> = {
   active: "Activos",
+  "no-activities": "Sin actividades",
   inactive: "Inactivos",
   all: "Todos",
 };
@@ -32,17 +36,21 @@ export function isAgentStatusFilter(value: string | null): value is AgentStatusF
   return value !== null && (AGENT_STATUS_FILTERS as readonly string[]).includes(value);
 }
 
-/** El `status` que viaja en la consulta, o `null` para no filtrar por estado. */
-export function agentStatusQuery(filter: AgentStatusFilter): AgentStatus | null {
-  return filter === "all" ? null : filter;
+/** Si el agente entra en esa vista. */
+export function matchesAgentStatus(agent: Agent, filter: AgentStatusFilter): boolean {
+  switch (filter) {
+    case "all":
+      return true;
+    case "no-activities":
+      return agent.status === "active" && agent.allowed_activity_ids.length === 0;
+    default:
+      return agent.status === filter;
+  }
 }
 
-/**
- * Los dos filtros que se aplican en cliente.
- *
- * El estado no está acá: ese recorta la consulta, no la respuesta.
- */
+/** Los criterios de la lista, que se combinan. */
 export interface AgentClientFilters {
+  status: AgentStatusFilter;
   /** Texto libre, ya recortado. Vacío es "sin búsqueda". */
   query: string;
   /** La actividad que el agente tiene que tener habilitada, o `null` para no filtrar. */
@@ -87,12 +95,13 @@ export function matchesAgentSearch(agent: Agent, needle: string): boolean {
  */
 export function filterAgents(
   agents: readonly Agent[],
-  { query, activityId }: AgentClientFilters,
+  { status, query, activityId }: AgentClientFilters,
 ): readonly Agent[] {
   const needle = normalizeSearchText(query.trim());
-  if (needle === "" && activityId === null) return agents;
+  if (status === "all" && needle === "" && activityId === null) return agents;
 
   return agents.filter((agent) => {
+    if (!matchesAgentStatus(agent, status)) return false;
     if (needle !== "" && !matchesAgentSearch(agent, needle)) return false;
     // La actividad habilitada es la que el agente puede realizar (brief §4): se busca en su lista,
     // no en lo que tenga programado esta semana, que es otra pregunta y otra pantalla.

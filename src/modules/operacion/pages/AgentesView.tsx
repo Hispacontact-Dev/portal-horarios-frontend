@@ -8,85 +8,67 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/lib/hooks/useToast";
 
+import { AgentActivityRemoval } from "../components/agents/AgentActivityRemoval";
 import { AgentBulkTemplate } from "../components/agents/AgentBulkTemplate";
 import { AgentForm } from "../components/agents/AgentForm";
 import { AgentsFilters } from "../components/agents/AgentsFilters";
-import { AgentsPagination } from "../components/agents/AgentsPagination";
 import { AgentsTable } from "../components/agents/AgentsTable";
 import { AgentStatusConfirmation } from "../components/agents/AgentStatusConfirmation";
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
+import { ConfirmDialog } from "../components/shared/ConfirmDialog";
+import { FloatingMenu, type FloatingMenuItem } from "../components/shared/FloatingMenu";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
 import { OpsToast } from "../components/shared/OpsToast";
 import { ShiftAssignmentForm } from "../components/shifts/ShiftAssignmentForm";
+import { useAgentActivities } from "../hooks/useAgentActivities";
 import { useAgents } from "../hooks/useAgents";
 import { useAgentsFilters, type AgentsFiltersState } from "../hooks/useAgentsFilters";
 import { useAgentsTable } from "../hooks/useAgentsTable";
 import { useCampaignActivities } from "../hooks/useCampaignActivities";
 import { useOpsPermissions } from "../hooks/useOpsPermissions";
 import { useOpsCampaign } from "../store/OpsCampaignProvider";
+import type { Activity } from "../types/activity";
 import type { Agent } from "../types/agent";
 import type { Campaign } from "../types/campaign";
-import { filterAgents, type AgentStatusFilter } from "../utils/agentsFilters";
+import { countAgentsByActivity, sortActivitiesByOrder } from "../utils/activitiesFilters";
+import { filterAgents, matchesAgentStatus, type AgentStatusFilter } from "../utils/agentsFilters";
+import { agentsLabel } from "../utils/format";
 import { opsSectionByKey } from "../utils/sections";
 import type { OperatingRange } from "../utils/shiftTemplateForm";
 
 /**
- * El maestro de agentes de una campaña: consultar, filtrar, buscar, ordenar y paginar (T-013 y
- * T-014), dar de alta (T-015), editar (T-016), activar o inactivar (T-017) y asignarle un turno
- * (T-036).
+ * El maestro de agentes de una campaña: quién está y qué puede hacer cada uno (T-013 a T-017).
  *
- * El alta y la edición comparten el mismo modal y el mismo formulario: lo que cambia es si arranca
- * vacío o precargado con el agente de la fila. El cambio de estado va en su propio modal porque no
- * es una edición del maestro: es una sola decisión, con su propia confirmación.
- *
- * El reparto de los filtros no es una preferencia, es lo único que se puede hacer sin inventarle
- * parámetros al backend: `GET /agentes` filtra por campaña y estado y devuelve el arreglo completo
- * (Anexo A §4), así que la búsqueda, la actividad habilitada, el orden y la paginación se resuelven
- * sobre esa respuesta.
+ * Las actividades se habilitan sobre la tabla. El alta y la edición comparten el mismo formulario; el
+ * cambio de estado va en su propio diálogo porque es una sola decisión.
  */
 
 // Identidad estable para los estados sin datos: un `[]` nuevo por render invalidaría los `useMemo`
-// del filtro, del orden y del recorte en cada pasada. Mismo recurso que `AgentMultiSelect`.
+// del filtro y del orden en cada pasada. Mismo recurso que `AgentMultiSelect`.
 const NO_AGENTS: readonly Agent[] = [];
-
-/**
- * El copy del vacío cuando la consulta no trajo a nadie, armado con los dos filtros que viajaron.
- *
- * No sale del `emptyReason` del recurso: con la campaña siempre puesta, ese valor es siempre
- * "filtered" y no distingue la campaña sin agentes de la campaña sin agentes **activos**, que es la
- * diferencia que manda a cambiar el estado elegido.
- */
-function buildQueryEmptyMessage(campaignName: string, status: AgentStatusFilter): string {
-  switch (status) {
-    case "active":
-      return `No hay agentes activos en ${campaignName}. Probá con otro estado.`;
-    case "inactive":
-      return `No hay agentes inactivos en ${campaignName}.`;
-    case "all":
-      return `No hay agentes en ${campaignName}.`;
-  }
-}
 
 /**
  * El aviso después de activar o inactivar a alguien (T-017).
  *
- * El cambio de estado puede sacar a la fila de la lista que se está mirando: con "Activos" elegido,
- * inactivar al agente lo deja fuera de la consulta. Se dice, por lo mismo que se dice al dar de alta
- * con "Inactivos" puesto: el cambio funcionó, y sin esta línea parecería que la fila se perdió.
+ * El cambio puede sacar a la fila de la vista que se está mirando. Se dice: sin esta línea parecería que
+ * la fila se perdió.
  */
 function buildStatusToggleMessage(agent: Agent, status: AgentStatusFilter): string {
   const becameInactive = agent.status === "inactive";
   const wording = becameInactive ? "quedó inactivo" : "quedó activo";
 
-  if ((status === "active" && becameInactive) || (status === "inactive" && !becameInactive)) {
-    const label = status === "active" ? "Activos" : "Inactivos";
-    return `${agent.full_name} ${wording} y salió de esta lista: el estado filtrado es "${label}"`;
+  if (!matchesAgentStatus(agent, status)) {
+    return `${agent.full_name} ${wording} y salió de esta lista`;
   }
 
   return becameInactive
     ? `${agent.full_name} ${wording}: no va a aparecer al programar semanas nuevas`
     : `${agent.full_name} ${wording} y vuelve a aparecer al programar semanas nuevas`;
 }
+
+type OpenMenu =
+  | { kind: "agent"; agent: Agent; anchor: DOMRect }
+  | { kind: "activity"; activity: Activity; anchor: DOMRect };
 
 interface AgentsPanelProps {
   campaigns: readonly Campaign[];
@@ -116,8 +98,7 @@ interface AgentsPanelProps {
  *
  * Va aparte de la vista porque el catálogo de actividades se pide por campaña
  * (`GET /campanas/{id}/actividades`): este componente solo se monta con una campaña resuelta, así
- * que el hook recibe un id y no un `string | null` que habría que custodiar en cada render. Monta
- * los dos paneles —controles y lista— porque el filtro de actividad necesita ese mismo catálogo.
+ * que el hook recibe un id y no un `string | null` que habría que custodiar en cada render.
  *
  * El formulario de alta también se monta acá, y no en la vista, por ese mismo catálogo: elegir las
  * actividades del agente necesita el que ya está cargado, y pedirlo de nuevo arriba traería dos
@@ -134,10 +115,8 @@ function AgentsPanel({
   canWrite,
   canAssignShift,
 }: AgentsPanelProps) {
-  const { state, retry, refresh } = useAgents({
-    campaignId: campaign.id,
-    status: filters.statusQuery,
-  });
+  // Todos, también los inactivos: los conteos de cada vista salen de la misma lectura.
+  const { state, retry, refresh } = useAgents({ campaignId: campaign.id, status: null });
   const toast = useToast();
   // El agente que se está editando, o `null` cuando el modal está dando de alta. Es el mismo
   // formulario: lo que cambia es si arranca precargado.
@@ -156,14 +135,86 @@ function AgentsPanel({
     reload: reloadActivities,
   } = useCampaignActivities(campaign.id);
 
-  // El estado vacío igual trae su `data`, así que la lista sale de los dos estados con datos.
-  const agents: readonly Agent[] =
-    state.status === "success" || state.status === "empty" ? state.data : NO_AGENTS;
+  // Lo último que se leyó, también mientras se relee después de guardar: vaciar la tabla en cada clic la
+  // haría parpadear.
+  const agents = state.data ?? NO_AGENTS;
+
+  const columns = useMemo(
+    () => sortActivitiesByOrder(activities.filter((it) => it.is_enabled)),
+    [activities],
+  );
+  const enabledIds = useMemo(() => new Set(columns.map((it) => it.id)), [columns]);
+  const allowed = useAgentActivities({ agents, enabledIds, onSettled: refresh });
 
   const visible = useMemo(
     () => filterAgents(agents, filters.clientFilters),
     [agents, filters.clientFilters],
   );
+  const table = useAgentsTable(visible);
+  const { idsOf } = allowed;
+  const countByActivity = useMemo(
+    () => countAgentsByActivity(visible.map((it) => ({ allowed_activity_ids: idsOf(it) }))),
+    [visible, idsOf],
+  );
+  const filteredActivity = activities.find((it) => it.id === filters.filters.activityId) ?? null;
+
+  const [menu, setMenu] = useState<OpenMenu | null>(null);
+  // Quitar una actividad espera a que se revise si ya está programada.
+  const [removing, setRemoving] = useState<{ agent: Agent; activity: Activity } | null>(null);
+  // Habilitar una actividad a todos los que se ven espera confirmación.
+  const [enablingAll, setEnablingAll] = useState<Activity | null>(null);
+  const withoutEnabling =
+    enablingAll === null ? [] : visible.filter((it) => !idsOf(it).includes(enablingAll.id));
+
+  function toggleActivity(agent: Agent, activity: Activity) {
+    if (idsOf(agent).includes(activity.id)) setRemoving({ agent, activity });
+    else allowed.setAllowed([agent], activity.id, true);
+  }
+
+  function menuItems(open: OpenMenu): FloatingMenuItem[] {
+    if (open.kind === "activity") {
+      const { activity } = open;
+      const isFiltered = filters.filters.activityId === activity.id;
+      return [
+        {
+          label: isFiltered ? "Ver a todos" : "Ver solo a quienes la tienen",
+          onSelect: () => filters.setActivity(isFiltered ? null : activity.id),
+        },
+        ...(canWrite
+          ? [
+              {
+                label: "Habilitarla a los que se ven…",
+                onSelect: () => setEnablingAll(activity),
+                disabled: (countByActivity[activity.id] ?? 0) === visible.length,
+                hint: "Ya la tienen todos",
+              },
+            ]
+          : []),
+      ];
+    }
+    const { agent } = open;
+    return [
+      ...(canWrite ? [{ label: "Editar…", onSelect: () => setEditing(agent) }] : []),
+      ...(canAssignShift
+        ? [
+            {
+              label: "Asignar turno…",
+              onSelect: () => setAssigningShift(agent),
+              disabled: agent.status !== "active",
+              hint: "Está inactivo",
+            },
+          ]
+        : []),
+      ...(canWrite
+        ? [
+            {
+              label: agent.status === "active" ? "Inactivar…" : "Activar…",
+              onSelect: () => setTogglingStatus(agent),
+            },
+          ]
+        : []),
+    ];
+  }
 
   // El horario operativo de la campaña, para el aviso del panel de asignación. Acá la campaña está
   // siempre resuelta —este componente solo se monta con una—, así que no hay un caso `null` que
@@ -176,22 +227,6 @@ function AgentsPanel({
     }),
     [campaign],
   );
-
-  // Los cuatro filtros viajan como clave de reinicio: cambiar cualquiera cambia la lista, y la
-  // página 3 de una búsqueda no significa nada en la siguiente.
-  const table = useAgentsTable({
-    agents: visible,
-    resetKey: [
-      campaign.id,
-      filters.filters.status,
-      filters.filters.activityId ?? "",
-      filters.filters.query,
-    ].join(":"),
-  });
-
-  // La consulta trajo agentes pero los filtros de cliente no dejaron ninguno: es un vacío distinto
-  // del que informa el recurso, y el que se arregla con el botón de limpiar.
-  const emptiedByClientFilters = state.status === "success" && visible.length === 0;
 
   function closeForm() {
     setEditing(null);
@@ -268,83 +303,114 @@ function AgentsPanel({
 
   return (
     <>
-      <section className="panel anim-up px-[22px] py-5" style={{ animationDelay: ".1s" }}>
-        <AgentsFilters
-          status={filters.filters.status}
-          onStatusChange={filters.setStatus}
-          activities={activities}
-          activitiesLoading={activitiesLoading}
-          activityId={filters.filters.activityId}
-          onActivityChange={filters.setActivity}
-          draftQuery={filters.draftQuery}
-          onDraftQueryChange={filters.setDraftQuery}
-          hasFilters={filters.hasFilters}
-          onClear={filters.clear}
-        />
-      </section>
+      <AgentsFilters
+        status={filters.filters.status}
+        onStatusChange={filters.setStatus}
+        counts={{
+          active: agents.filter((it) => matchesAgentStatus(it, "active")).length,
+          "no-activities": agents.filter((it) => matchesAgentStatus(it, "no-activities")).length,
+          inactive: agents.filter((it) => matchesAgentStatus(it, "inactive")).length,
+          all: agents.length,
+        }}
+        draftQuery={filters.draftQuery}
+        onDraftQueryChange={filters.setDraftQuery}
+        activityName={
+          filters.filters.activityId === null
+            ? null
+            : (filteredActivity?.name ?? "una actividad que no está en el catálogo")
+        }
+        onClearActivity={() => filters.setActivity(null)}
+      />
 
-      <section className="panel anim-up px-[22px] py-5" style={{ animationDelay: ".15s" }}>
-        <header className="mb-3">
-          <h2 className="text-[13px] font-semibold tracking-wide text-[var(--text)]">
-            Agentes de {campaign.name}
-          </h2>
-        </header>
+      {canWrite && columns.length > 0 && agents.length > 0 && (
+        <p role="status" className="text-[12px] text-[var(--neutral-700)]">
+          {allowed.isSaving
+            ? "Guardando…"
+            : "Tocá una celda para habilitar o quitar esa actividad. El nombre abre la ficha."}
+        </p>
+      )}
 
-        {/* El catálogo de actividades es una lectura aparte de la del maestro y puede fallar sola:
-            los agentes igual se listan, pero sus actividades habilitadas quedan como un conteo sin
-            nombre ni color y el filtro de actividad se queda sin opciones. Se avisa en una línea,
-            con reintento, en vez de dejar la celda muda. Va antes de los estados de la lista
-            porque no depende de ellos. */}
-        {activitiesError !== null && (
-          <p className="mb-3 text-[12px] text-[var(--accent-800)]">
-            No se pudieron cargar las actividades de la campaña: {activitiesError.message}{" "}
-            <button type="button" onClick={reloadActivities} className="font-medium underline">
-              Reintentar
-            </button>
-          </p>
-        )}
+      {/* El catálogo es una lectura aparte y puede fallar sola: los agentes se listan igual, sin sus
+          columnas de actividades. */}
+      {activitiesError !== null && (
+        <p className="text-[12px] text-[var(--accent-800)]">
+          No se pudieron cargar las actividades de la campaña: {activitiesError.message}{" "}
+          <button type="button" onClick={reloadActivities} className="font-medium underline">
+            Reintentar
+          </button>
+        </p>
+      )}
+      {allowed.error !== null && (
+        <ErrorState message={`No se pudo guardar el cambio: ${allowed.error.message}`} />
+      )}
+      {state.status === "error" && <ErrorState message={state.error.message} onRetry={retry} />}
 
-        {/* Una página entera de filas: es lo que va a ocupar la respuesta. */}
-        {state.status === "loading" && <OpsSkeleton rows={8} label="Cargando agentes…" />}
-
-        {state.status === "error" && <ErrorState message={state.error.message} onRetry={retry} />}
-
-        {state.status === "empty" && (
-          <EmptyState message={buildQueryEmptyMessage(campaign.name, filters.filters.status)} />
-        )}
-
-        {emptiedByClientFilters && (
-          <EmptyState
-            message={`Ningún agente de ${campaign.name} coincide con los filtros. Probá limpiarlos.`}
+      {state.status === "loading" && state.data === null ? (
+        <OpsSkeleton rows={8} label="Cargando agentes…" />
+      ) : state.status !== "error" && agents.length === 0 ? (
+        <EmptyState message={`Todavía no hay agentes en ${campaign.name}.`} />
+      ) : state.status !== "error" && visible.length === 0 ? (
+        <EmptyState message="Nadie cumple con estos filtros." />
+      ) : (
+        agents.length > 0 && (
+          <AgentsTable
+            rows={table.rows}
+            sort={table.sort}
+            onToggleSort={table.toggleSort}
+            activities={columns}
+            idsOf={idsOf}
+            countByActivity={countByActivity}
+            activityId={filters.filters.activityId}
+            onOpenActivity={(activity, anchor) => setMenu({ kind: "activity", activity, anchor })}
+            {...(canWrite ? { onToggleActivity: toggleActivity, onEdit: setEditing } : {})}
+            {...(canWrite || canAssignShift
+              ? {
+                  onOpenActions: (agent: Agent, anchor: DOMRect) =>
+                    setMenu({ kind: "agent", agent, anchor }),
+                }
+              : {})}
           />
-        )}
+        )
+      )}
 
-        {state.status === "success" && visible.length > 0 && (
-          <div className="flex flex-col gap-3">
-            <div className="overflow-x-auto">
-              <AgentsTable
-                rows={table.rows}
-                sort={table.sort}
-                onToggleSort={table.toggleSort}
-                campaignName={campaign.name}
-                activities={activities}
-                activitiesLoading={activitiesLoading}
-                onEdit={canWrite ? setEditing : undefined}
-                onToggleStatus={canWrite ? setTogglingStatus : undefined}
-                onAssignShift={canAssignShift ? setAssigningShift : undefined}
-              />
-            </div>
+      {menu !== null && (
+        <FloatingMenu
+          label={menu.kind === "agent" ? `Acciones de ${menu.agent.full_name}` : menu.activity.name}
+          anchor={menu.anchor}
+          items={menuItems(menu)}
+          onClose={() => setMenu(null)}
+        />
+      )}
 
-            <AgentsPagination
-              page={table.page}
-              pageCount={table.pageCount}
-              total={table.total}
-              range={table.range}
-              onGoToPage={table.goToPage}
-            />
-          </div>
+      {removing !== null && (
+        <AgentActivityRemoval
+          key={`${removing.agent.id}|${removing.activity.id}`}
+          agent={removing.agent}
+          activity={removing.activity}
+          onConfirm={() => {
+            allowed.setAllowed([removing.agent], removing.activity.id, false);
+            setRemoving(null);
+          }}
+          onClose={() => setRemoving(null)}
+        />
+      )}
+
+      <Modal isOpen={enablingAll !== null} onClose={() => setEnablingAll(null)}>
+        {enablingAll !== null && (
+          <ConfirmDialog
+            title={`Habilitar ${enablingAll.name}`}
+            confirmLabel="Habilitar"
+            onConfirm={() => {
+              allowed.setAllowed(withoutEnabling, enablingAll.id, true);
+              setEnablingAll(null);
+            }}
+            onClose={() => setEnablingAll(null)}
+          >
+            Se le habilita a {agentsLabel(withoutEnabling.length)}: los que se ven y todavía no la
+            tienen.
+          </ConfirmDialog>
         )}
-      </section>
+      </Modal>
 
       {/* El formulario se monta recién al abrirse —`Modal` no renderiza nada cerrado—, así que cada
           alta arranca vacía y cada edición precargada con el agente de su fila, sin tener que
@@ -429,7 +495,8 @@ export function AgentesView() {
   const canCreate = canWrite("agentes") && selected !== null;
 
   return (
-    <div className="flex flex-col gap-[22px]">
+    // El alto de la ventana menos el margen del módulo (`py-7`), arriba y abajo.
+    <div className="flex h-[calc(100vh-56px)] min-h-[460px] flex-col gap-3">
       <OpsPageHeader
         section={section}
         action={
