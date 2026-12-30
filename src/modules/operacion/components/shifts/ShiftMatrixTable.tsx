@@ -1,305 +1,256 @@
 "use client";
 
-import { useState } from "react";
+import { cn } from "@/lib/utils/cn";
 
-import { Select } from "@/components/ui/Select";
-import { Table, Th, TheadRow } from "@/components/ui/Table";
-import { WEEKDAY_LABELS } from "@/lib/utils/constants";
-import { weekdayOf } from "@/lib/utils/week";
-
+import { useGridSelection } from "../../hooks/useGridSelection";
+import { opsCellVisual } from "../../theme/cell";
 import type { IsoDate } from "../../types/primitives";
-import type { ShiftTemplate } from "../../types/shift";
-import { formatOpsDate, formatOpsDayLabel } from "../../utils/format";
-import { formatHours } from "../../utils/shiftAssignmentForm";
-import {
-  formatHoursDifference,
-  type AgentHoursSummary,
-} from "../../utils/shiftHoursSummary";
-import { templateCoversDate, type ShiftMatrix, type ShiftMatrixCell } from "../../utils/shiftMatrix";
-import { formatShiftDuration, shiftTemplateDurationMinutes } from "../../utils/shiftTemplatesFilters";
+import { formatOpsDayLabel } from "../../utils/format";
+import { selectionBounds, type GridSelection } from "../../utils/gridSelection";
+import { restColumnLabel } from "../../utils/restMatrix";
+import { formatHoursDifference, type AgentHoursSummary } from "../../utils/shiftHoursSummary";
+import type { ShiftMatrix, ShiftMatrixCell, ShiftMatrixRow } from "../../utils/shiftMatrix";
 
 /**
  * La matriz semanal de turnos, fila por agente y columna por día (T-038).
  *
- * **No pide nada**: recibe la matriz ya cruzada y avisa qué celda se corrigió. La lectura y la
- * escritura viven en `useShiftMatrix`.
+ * **Se marca y se asigna**, igual que la grilla de Programación: arrastrando se eligen agentes y días,
+ * el nombre marca la semana entera del agente y el encabezado, el día de todos los que se ven.
  *
- * **La celda se edita de a una.** El control aparece al tocar la celda y no en las ciento y pico a la
- * vez: con doscientos agentes serían mil cuatrocientos `<select>` montados para cambiar uno. Elegir
- * varias celdas a la vez es T-056, de la grilla, y esta pantalla no lo invade.
+ * **Se desplaza por dentro**, con los días y los nombres quietos.
  *
- * **Los días de descanso no se editan.** El backend saltea el turno de un día con descanso
- * (`assign_shift`), así que ofrecer el control ahí sería ofrecer una escritura que ya se sabe que no
- * va a entrar.
+ * **No pide ni escribe nada**: recibe la matriz ya cruzada y avisa qué se marcó.
  */
 interface ShiftMatrixTableProps {
-  matrix: ShiftMatrix;
-  /**
-   * El resumen de horas de cada agente, indexado por `agent_id` (T-041).
-   *
-   * Entra ya calculado y no se deriva acá: la tabla no sabe de contratos ni de maestros, solo pinta
-   * lo que le pasan. Una fila sin entrada —o con el contrato en `null`— muestra un guion en vez de
-   * una diferencia inventada.
-   */
+  dates: readonly IsoDate[];
+  /** Las filas a mostrar: las de la matriz, filtradas. */
+  rows: ShiftMatrix["rows"];
+  /** El resumen de horas de cada agente (T-041). Sin entrada, o sin contrato, va un guion. */
   summaries: Record<string, AgentHoursSummary>;
-  /** Los turnos activos de la biblioteca: es lo que la celda puede elegir. */
-  templates: readonly ShiftTemplate[];
-  /**
-   * Pide corregir un agente-día. Sin esto, la matriz es de solo lectura —semana publicada, o sin
-   * permiso de escritura— y no muestra ningún control.
-   */
-  onAssign?: (agentId: string, date: IsoDate, template: ShiftTemplate) => void;
-  /** Hay una corrección en viaje: ninguna celda acepta otra hasta que termine. */
-  isAssigning?: boolean;
+  /** Las jornadas fuera del horario de la campaña, por agente, con el motivo. */
+  outside: ReadonlyMap<string, string>;
+  selection: GridSelection | null;
+  /** Sin esto la matriz es de solo consulta. */
+  onSelect?: (selection: GridSelection | null) => void;
 }
 
-const CELL = "px-3 py-2";
-const MUTED = "text-[12px] text-[var(--neutral-700)]";
+const CELL = "border-b border-r border-[var(--divider)]";
+const HEAD = cn(
+  CELL,
+  "sticky top-0 h-[34px] bg-[var(--accent-800)] text-[12px] font-semibold text-[var(--bg)]",
+);
+const AGENT_WIDTH = 210;
+const HOURS_WIDTH = 78;
+const MIN_DAY_WIDTH = 88;
 
-// Los días de la semana abreviados, que es lo que entra en siete columnas. Mismo criterio que la
-// grilla de programación, que también los abrevia en su cabecera.
-const SHORT_WEEKDAY: Record<string, string> = {
-  monday: "Lun",
-  tuesday: "Mar",
-  wednesday: "Mié",
-  thursday: "Jue",
-  friday: "Vie",
-  saturday: "Sáb",
-  sunday: "Dom",
+// La misma marca que la grilla de Programación.
+const SELECTED_CELL = {
+  boxShadow: "inset 0 0 0 2px var(--accent-800), inset 0 0 0 3px var(--bg)",
 };
+const BLOCKED_STYLE = opsCellVisual({ kind: "blocked" }).style;
 
-/** La cabecera de una columna: "Lun 22/12". El año queda afuera: la semana entera es del mismo. */
-function columnLabel(date: IsoDate): string {
-  return `${SHORT_WEEKDAY[weekdayOf(date)]} ${formatOpsDate(date).slice(0, 5)}`;
-}
-
-/** Cómo se lee un turno en el selector de la celda: "Mañana · 07:00–15:00 · 8 h". */
-function templateOptionLabel(template: ShiftTemplate, date: IsoDate): string {
-  const minutes = shiftTemplateDurationMinutes(template);
-  const duration = minutes === null ? "" : ` · ${formatShiftDuration(minutes)}`;
-  // Que el turno no programe ese día no impide asignarlo —lo que viaja es el día de la celda—, pero
-  // sí es algo que conviene saber antes de elegirlo.
-  const offDay = templateCoversDate(template, date)
-    ? ""
-    : ` · no programa ${WEEKDAY_LABELS[weekdayOf(date)].toLocaleLowerCase("es")}`;
-  return `${template.name} · ${template.start}–${template.end}${duration}${offDay}`;
-}
-
-/** Lo que dice la celda cuando no se está editando. */
 function cellLabel(cell: ShiftMatrixCell): string {
   if (cell.kind === "rest") return "Descansa";
   if (cell.shift === null) return "Sin turno";
   return `${cell.shift.start}–${cell.shift.end}`;
 }
 
-/**
- * El dato que no se conoce.
- *
- * La raya sola la lee el lector de pantalla como "raya", que no dice nada: el texto va al lado, para
- * el lector y no para la vista. **No nombra la causa**: puede ser que el agente no esté en el maestro
- * o que el maestro todavía esté viajando, y la pantalla lo explica arriba, donde sí lo sabe.
- */
-function NoData() {
-  return (
-    <>
-      <span aria-hidden="true" className={MUTED}>
-        —
-      </span>
-      <span className="sr-only">Sin dato</span>
-    </>
-  );
-}
-
-/**
- * Las tres celdas del resumen de horas de una fila (T-041).
- *
- * **La diferencia se dice con palabras**, no solo con color: "de más" y "de menos" distinguen el
- * exceso del déficit para quien no ve el matiz del texto, y el color queda como refuerzo.
- *
- * Sin resumen —o sin contrato conocido— van guiones: el agente está en la programación pero no en el
- * maestro que se leyó, y una diferencia calculada contra un contrato que no se conoce sería un
- * número inventado.
- */
-function HoursCells({ summary }: { summary: AgentHoursSummary | undefined }) {
-  if (summary === undefined) {
-    return (
-      <>
-        <td className={`${CELL} text-right`}>
-          <NoData />
-        </td>
-        <td className={`${CELL} text-right`}>
-          <NoData />
-        </td>
-        <td className={`${CELL} text-right`}>
-          <NoData />
-        </td>
-      </>
-    );
-  }
-
-  return (
-    <>
-      <td className={`${CELL} text-right tabular-nums`}>{formatHours(summary.scheduledHours)}</td>
-
-      <td className={`${CELL} text-right tabular-nums`}>
-        {summary.contractedHours === null ? <NoData /> : formatHours(summary.contractedHours)}
-      </td>
-
-      <td className={`${CELL} text-right tabular-nums`}>
-        {summary.difference === null ? (
-          <NoData />
-        ) : summary.kind === "match" ? (
-          <span className={MUTED}>Al día</span>
-        ) : (
-          <span className="text-[var(--accent-800)]">
-            {formatHoursDifference(summary.difference)} {summary.kind === "excess" ? "de más" : "de menos"}
-          </span>
-        )}
-      </td>
-    </>
-  );
-}
-
 export function ShiftMatrixTable({
-  matrix,
+  dates,
+  rows,
   summaries,
-  templates,
-  onAssign,
-  isAssigning = false,
+  outside,
+  selection,
+  onSelect,
 }: ShiftMatrixTableProps) {
-  // La celda que tiene el selector abierto, como `agente|fecha`, o `null`. Es estado de la tabla y
-  // no de cada celda: solo una se edita a la vez.
-  const [editing, setEditing] = useState<string | null>(null);
-  /**
-   * La celda cuyo botón tiene que recuperar el foco al volver a montarse, o `null`.
-   *
-   * Sin esto, elegir un turno desmonta el `<select>` y el foco cae en el `body`: con teclado habría
-   * que recorrer la tabla entera de nuevo por cada celda que se corrige. **Solo en el cierre
-   * explícito** —elegir o cancelar con Escape—, nunca al perder el foco: ahí la persona se fue a otro
-   * lado a propósito y devolvérselo sería quitárselo.
-   */
-  const [refocus, setRefocus] = useState<string | null>(null);
-  const canEdit = onAssign !== undefined;
-
-  function closeEditor(key: string) {
-    setEditing(null);
-    setRefocus(key);
-  }
-
-  function handlePick(agentId: string, date: IsoDate, templateId: string) {
-    const template = templates.find((it) => it.id === templateId);
-    // La biblioteca pudo cambiar en otra pestaña: sin la plantilla no hay nada que mandar.
-    if (template === undefined || onAssign === undefined) return;
-    closeEditor(`${agentId}|${date}`);
-    onAssign(agentId, date, template);
-  }
+  const grid = useGridSelection({
+    rowCount: rows.length,
+    slotCount: dates.length,
+    selection,
+    onSelect,
+  });
+  const bounds = selection === null ? null : selectionBounds(selection);
 
   return (
-    <Table>
-      <thead>
-        <TheadRow>
-          {/* Doce columnas no entran a ancho de laptop: el nombre queda fijo para no perder de quién
-              es la fila al desplazarse. */}
-          <Th className="sticky left-0 z-10 w-[220px] bg-[var(--bg)]">Agente</Th>
-          {matrix.dates.map((date) => (
-            <Th key={date} className="w-[150px]">
-              {columnLabel(date)}
-            </Th>
+    <div
+      ref={grid.regionRef}
+      role="region"
+      aria-label="Turnos de la semana"
+      tabIndex={0}
+      onKeyDown={grid.onKeyDown}
+      className="relative isolate min-h-[180px] overflow-auto border-l border-t border-[var(--divider)]"
+    >
+      <table
+        className="w-full table-fixed border-separate border-spacing-0 text-left"
+        style={{ minWidth: AGENT_WIDTH + MIN_DAY_WIDTH * dates.length + HOURS_WIDTH * 3 }}
+      >
+        <colgroup>
+          <col style={{ width: AGENT_WIDTH }} />
+          {dates.map((date) => (
+            <col key={date} />
           ))}
-          <Th className="w-[110px] text-right">Días sin turno</Th>
-          <Th className="w-[130px] text-right" title="Horas de la jornada asignada en la semana">
-            Horas asignadas
-          </Th>
-          <Th className="w-[130px] text-right" title="Horas contratadas por semana">
-            Contratadas (sem.)
-          </Th>
-          <Th className="w-[140px] text-right">Diferencia</Th>
-        </TheadRow>
-      </thead>
-      <tbody>
-        {matrix.rows.map((row) => (
-          <tr key={row.agentId} className="border-b border-[var(--divider)]">
-            {/* `title` y recorte: un nombre largo haría crecer el alto de la fila y descolocaría la
-                lectura de las siete columnas. */}
-            <td className={`${CELL} sticky left-0 z-10 max-w-[220px] truncate bg-[var(--bg)] font-medium`}>
-              <span title={row.fullName}>{row.fullName}</span>
-            </td>
-
-            {row.cells.map((cell) => {
-              const key = `${row.agentId}|${cell.date}`;
-              const isEditing = editing === key;
-              // El hueco se resalta; el descanso no, porque no le falta nada.
-              const missing = cell.kind === "none";
-
-              return (
-                <td
-                  key={cell.date}
-                  className={`${CELL} ${missing ? "bg-[var(--accent-100)]" : ""}`}
-                >
-                  {isEditing ? (
-                    <Select
-                      // El foco entra solo: la celda se tocó para editarla, y sin esto habría que
-                      // volver a tocarla para abrir la lista.
-                      autoFocus
-                      value=""
-                      disabled={isAssigning}
-                      aria-label={`Turno de ${row.fullName} el ${formatOpsDayLabel(cell.date)}`}
-                      onBlur={() => setEditing(null)}
-                      onKeyDown={(event) => {
-                        // Escape cancela sin elegir nada y deja el foco en la celda: la lista nativa
-                        // lo consume para cerrarse, así que al llegar acá ya está cerrada.
-                        if (event.key === "Escape") closeEditor(key);
-                      }}
-                      onChange={(event) => handlePick(row.agentId, cell.date, event.target.value)}
-                      className="h-[32px] w-full text-[12px]"
-                    >
-                      <option value="">Elegir turno…</option>
-                      {templates.map((template) => (
-                        <option key={template.id} value={template.id}>
-                          {templateOptionLabel(template, cell.date)}
-                        </option>
-                      ))}
-                    </Select>
-                  ) : canEdit && cell.kind !== "rest" ? (
-                    <button
-                      type="button"
-                      ref={(node) => {
-                        if (node === null || refocus !== key) return;
-                        node.focus();
-                        setRefocus(null);
-                      }}
-                      onClick={() => setEditing(key)}
-                      disabled={isAssigning}
-                      // El nombre accesible dice a quién y qué día: una tabla de botones que dicen
-                      // "07:00–15:00" no se distingue con un lector de pantalla.
-                      aria-label={`${cellLabel(cell)} · ${row.fullName} el ${formatOpsDayLabel(cell.date)}. Cambiar el turno`}
-                      className={`w-full text-left text-[13px] tabular-nums hover:underline disabled:opacity-45 ${
-                        missing ? "text-[var(--accent-800)]" : "text-[var(--text)]"
-                      }`}
-                    >
-                      {cellLabel(cell)}
-                    </button>
-                  ) : (
-                    <span
-                      className={`text-[13px] tabular-nums ${
-                        cell.kind === "shift" ? "" : MUTED
-                      } ${missing ? "text-[var(--accent-800)]" : ""}`}
-                    >
-                      {cellLabel(cell)}
-                    </span>
-                  )}
-                </td>
-              );
-            })}
-
-            {/* El número pelado: la columna ya lo rotula, y así se compara de arriba abajo, que es
-                para lo que está. El cero también se escribe. */}
-            <td className={`${CELL} text-right tabular-nums`}>{row.missingDays}</td>
-
-            <HoursCells summary={summaries[row.agentId]} />
+          <col style={{ width: HOURS_WIDTH }} />
+          <col style={{ width: HOURS_WIDTH }} />
+          <col style={{ width: HOURS_WIDTH }} />
+        </colgroup>
+        <thead>
+          <tr>
+            <th scope="col" className={cn(HEAD, "left-0 z-30 px-2")}>
+              Agente
+            </th>
+            {dates.map((date, index) => (
+              <th key={date} scope="col" className={cn(HEAD, "z-20")}>
+                {onSelect === undefined ? (
+                  <span className="px-2">{restColumnLabel(date)}</span>
+                ) : (
+                  <button
+                    type="button"
+                    title="Marcar ese día a todos los que se ven"
+                    onClick={() =>
+                      onSelect({
+                        anchor: { row: 0, slot: index },
+                        focus: { row: rows.length - 1, slot: index },
+                      })
+                    }
+                    className="h-full w-full px-2 text-left hover:underline"
+                  >
+                    {restColumnLabel(date)}
+                  </button>
+                )}
+              </th>
+            ))}
+            <th
+              scope="col"
+              title="De la jornada asignada, de entrada a salida: no descuenta break ni almuerzo"
+              className={cn(HEAD, "z-20 px-2 text-right")}
+            >
+              Horas
+            </th>
+            <th
+              scope="col"
+              title="Horas contratadas por semana"
+              className={cn(HEAD, "z-20 px-2 text-right")}
+            >
+              Contrato
+            </th>
+            <th scope="col" className={cn(HEAD, "z-20 px-2 text-right")}>
+              Diferencia
+            </th>
           </tr>
-        ))}
-      </tbody>
-    </Table>
+        </thead>
+        <tbody
+          onMouseDown={grid.onMouseDown}
+          onMouseOver={grid.onMouseOver}
+          className={onSelect === undefined ? undefined : "[&_[data-slot]]:cursor-cell"}
+        >
+          {rows.map((row, index) => {
+            const isInside =
+              bounds !== null && index >= bounds.firstRow && index <= bounds.lastRow;
+            const warning = outside.get(row.agentId);
+            return (
+              <tr key={row.agentId} data-row={index}>
+                <th
+                  scope="row"
+                  title={row.fullName}
+                  className={cn(
+                    CELL,
+                    "sticky left-0 z-10 bg-[var(--bg)] px-2 text-[13px] font-medium",
+                  )}
+                >
+                  <span className="flex items-center gap-1.5">
+                    {onSelect === undefined ? (
+                      <span className="truncate">{row.fullName}</span>
+                    ) : (
+                      <button
+                        type="button"
+                        title={`Marcar la semana de ${row.fullName}`}
+                        onClick={() =>
+                          onSelect({
+                            anchor: { row: index, slot: 0 },
+                            focus: { row: index, slot: dates.length - 1 },
+                          })
+                        }
+                        className="truncate text-left hover:underline"
+                      >
+                        {row.fullName}
+                      </button>
+                    )}
+                    {warning !== undefined && (
+                      <span
+                        role="img"
+                        aria-label={warning}
+                        title={warning}
+                        className="shrink-0 bg-[var(--accent-800)] px-1 text-[11px] font-semibold text-[var(--bg)]"
+                      >
+                        !
+                      </span>
+                    )}
+                  </span>
+                </th>
+                {row.cells.map((cell, slot) => {
+                  const isSelected =
+                    isInside && slot >= bounds.firstSlot && slot <= bounds.lastSlot;
+                  const label = cellLabel(cell);
+                  return (
+                    <td
+                      key={cell.date}
+                      data-slot={slot}
+                      aria-label={`${formatOpsDayLabel(cell.date)}: ${label}${isSelected ? " · marcada" : ""}`}
+                      className={cn(
+                        CELL,
+                        "h-[30px] scroll-ml-[210px] scroll-mt-[36px] truncate px-2 text-[12px] tabular-nums",
+                        cell.kind === "none" && "bg-[var(--ops-cell-bg)] text-[var(--accent-800)]",
+                        cell.kind === "rest" && "bg-[var(--accent-200)] text-[var(--accent-800)]",
+                      )}
+                      style={{
+                        ...(cell.kind === "none" ? BLOCKED_STYLE : null),
+                        ...(isSelected ? SELECTED_CELL : null),
+                      }}
+                    >
+                      {label}
+                    </td>
+                  );
+                })}
+                <HoursCells summary={summaries[row.agentId]} row={row} />
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+const HOURS_CELL = cn(CELL, "px-2 text-right text-[12px] tabular-nums");
+
+/** Horas asignadas, contratadas y la diferencia. Lo que no se conoce va con un guion. */
+function HoursCells({
+  summary,
+  row,
+}: {
+  summary: AgentHoursSummary | undefined;
+  row: ShiftMatrixRow;
+}) {
+  const difference = summary?.difference ?? null;
+  const isOff = summary?.kind === "excess" || summary?.kind === "deficit";
+  return (
+    <>
+      <td className={HOURS_CELL}>{summary === undefined ? "—" : summary.scheduledHours.toFixed(1)}</td>
+      <td className={HOURS_CELL}>
+        {summary === undefined || summary.contractedHours === null
+          ? "—"
+          : summary.contractedHours.toFixed(1)}
+      </td>
+      <td
+        title={
+          isOff
+            ? `${row.fullName}: ${summary.kind === "excess" ? "horas de más" : "horas de menos"}`
+            : undefined
+        }
+        className={cn(HOURS_CELL, isOff && "font-semibold text-[var(--accent-800)]")}
+      >
+        {difference === null ? "—" : isOff ? formatHoursDifference(difference) : "Al día"}
+      </td>
+    </>
   );
 }

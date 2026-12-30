@@ -21,7 +21,9 @@ import { weekDatesOf } from "../engine/week";
 import type { IsoDate, TimeRange } from "../types/primitives";
 import type { WeekProgram } from "../types/program";
 import type { RestsByDay } from "../types/rest";
-import type { ShiftAssignmentInput, ShiftTemplate } from "../types/shift";
+import type { ShiftAssignmentInput, ShiftAssignmentResult, ShiftTemplate } from "../types/shift";
+import { agentsLabel, agree } from "./format";
+import { formatWeekdayList } from "./shiftAssignmentForm";
 
 /**
  * Qué hay en un agente-día.
@@ -111,59 +113,76 @@ export function buildShiftMatrix(
   return { dates, rows, missingDays, agentsWithGaps };
 }
 
+/** Qué agentes se están viendo en la matriz. */
+export type ShiftView = "all" | "missing" | "hours" | "outside";
+
 /**
- * La misma matriz con otras filas, y sus conteos rehechos sobre esas filas.
+ * Los días marcados que ese turno programa.
  *
- * Es lo que usa el filtro de T-041: recortar las filas sin recalcular dejaría la cabecera contando
- * huecos de agentes que no están en pantalla, que es lo mismo que mentir con un número.
+ * Marcar la semana entera y tocar "Mañana (lunes a viernes)" no tiene que poner turno el domingo. Pero
+ * si el turno no programa **ninguno** de los marcados, se respetan los marcados: ahí la persona eligió
+ * ese día a propósito, y el backend lo acepta.
  */
-export function matrixWithRows(
-  matrix: ShiftMatrix,
-  rows: readonly ShiftMatrixRow[],
-): ShiftMatrix {
-  return {
-    dates: matrix.dates,
-    rows: [...rows],
-    missingDays: rows.reduce((total, row) => total + row.missingDays, 0),
-    agentsWithGaps: rows.filter((row) => row.missingDays > 0).length,
-  };
+export function datesForTemplate(
+  template: ShiftTemplate,
+  dates: readonly IsoDate[],
+): readonly IsoDate[] {
+  const covered = dates.filter((date) => template.weekdays.includes(weekdayOf(date)));
+  return covered.length === 0 ? dates : covered;
 }
 
 /**
- * El cuerpo que corrige un solo agente-día.
+ * El cuerpo que asigna un turno a varios agentes en unos días de la semana.
  *
- * Es la misma llamada de la asignación individual y la masiva, con el rango reducido a un día: el
- * endpoint busca los `weekdays` dentro del rango, así que un día suelto es ese día como inicio y
- * como fin, y su propio día de la semana como único `weekdays`. Sin eso —mandando los `weekdays` de
- * la plantilla— la corrección de un martes alcanzaría también al resto de los días del turno.
+ * Es una sola llamada para todo el rectángulo: el endpoint busca los `weekdays` dentro del rango, y
+ * dentro de una semana cada día de la semana es una sola fecha.
  *
- * `template_id` siempre viaja: la celda solo ofrece turnos de la biblioteca, así que la corrección
- * queda trazada y la cuenta `agents_using` de la biblioteca la ve.
+ * `template_id` siempre viaja: la matriz solo ofrece turnos de la biblioteca, así que la asignación
+ * queda trazada y la cuenta `agents_using` la ve.
  */
 export function buildMatrixAssignmentInput(
-  agentId: string,
-  date: IsoDate,
+  agentIds: readonly string[],
+  dates: readonly IsoDate[],
   template: ShiftTemplate,
 ): ShiftAssignmentInput {
+  const sorted = [...dates].sort();
   return {
-    agent_ids: [agentId],
+    agent_ids: [...agentIds],
     template_id: template.id,
     start: template.start,
     end: template.end,
-    weekdays: [weekdayOf(date)],
-    start_date: date,
-    end_date: date,
+    weekdays: sorted.map((date) => weekdayOf(date)),
+    start_date: sorted[0]!,
+    end_date: sorted[sorted.length - 1]!,
   };
 }
 
-/**
- * Si ese turno programa el día que se está corrigiendo.
- *
- * La plantilla trae sus días (`weekdays`) y la celda es un día concreto: ofrecer "Mañana (lun a
- * vie)" en un domingo sería ofrecer algo que el backend acepta pero que contradice para qué se
- * configuró el turno. No lo bloquea el servidor —`assign_shift` mira el rango, no los días de la
- * plantilla—, así que la decisión de mostrarlo o no es de la pantalla.
- */
-export function templateCoversDate(template: ShiftTemplate, date: IsoDate): boolean {
-  return template.weekdays.includes(weekdayOf(date));
+/** Cómo salió la asignación, en una línea: a cuántos alcanzó y qué quedó igual. */
+export function matrixAssignmentLabel(
+  template: ShiftTemplate,
+  chosen: readonly IsoDate[],
+  result: ShiftAssignmentResult,
+): string {
+  const resting = result.skipped.filter((it) => it.skipped_date !== null).length;
+  const rejected = result.skipped.filter((it) => it.skipped_date === null);
+  const applied = datesForTemplate(template, chosen);
+  // El backend da por asignado también a quien descansaba todos los días pedidos, y a ese no le
+  // escribió ninguno: contarlo diría que quedó con un turno que no tiene.
+  const assigned = result.assigned_agent_ids.filter(
+    (agentId) =>
+      result.skipped.filter((it) => it.agent_id === agentId && it.skipped_date !== null).length <
+      applied.length,
+  ).length;
+  const uncovered = chosen.filter((date) => !applied.includes(date)).map((date) => weekdayOf(date));
+
+  return [
+    assigned === 0
+      ? `${template.name} no se asignó a nadie`
+      : `${template.name} para ${agentsLabel(assigned)}`,
+    resting > 0 && `${resting} ${agree(resting, "día de descanso quedó igual", "días de descanso quedaron igual")}`,
+    uncovered.length > 0 && `no se programa ${formatWeekdayList(uncovered)}`,
+    rejected.length > 0 && `${agentsLabel(rejected.length)} sin asignar: ${rejected[0]!.reason}`,
+  ]
+    .filter((it) => it !== false)
+    .join(" · ");
 }

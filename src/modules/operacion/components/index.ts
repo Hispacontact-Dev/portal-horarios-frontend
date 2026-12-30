@@ -1,5 +1,6 @@
 // Componentes del módulo.
 export { OpsSidebar } from "./layout/OpsSidebar";
+export { ScopedLink } from "./layout/ScopedLink";
 export { OpsPageHeader } from "./layout/OpsPageHeader";
 export { OpsCampaignSelector } from "./layout/OpsCampaignSelector";
 export { OpsSectionAccess } from "./layout/OpsSectionAccess";
@@ -23,6 +24,8 @@ export { AgentBulkTemplate } from "./agents/AgentBulkTemplate";
 export { AgentActivitiesField } from "./agents/AgentActivitiesField";
 export { ActivityChip, resolveCellLabel } from "./shared/ActivityChip";
 export type { CellLabel } from "./shared/ActivityChip";
+export { ViewTabs } from "./shared/ViewTabs";
+export type { ViewTab } from "./shared/ViewTabs";
 export { OpsToast } from "./shared/OpsToast";
 export { FloatingMenu } from "./shared/FloatingMenu";
 export type { FloatingMenuItem } from "./shared/FloatingMenu";
@@ -51,4 +54,5 @@ export { ShiftAssignmentForm } from "./shifts/ShiftAssignmentForm";
 export { ShiftBulkAssignmentForm } from "./shifts/ShiftBulkAssignmentForm";
 export { ShiftBulkAssignmentReview } from "./shifts/ShiftBulkAssignmentReview";
 export { ShiftMatrixTable } from "./shifts/ShiftMatrixTable";
-export { ShiftWeekIssuesPanel } from "./shifts/ShiftWeekIssuesPanel";
+export { ShiftPalette } from "./shifts/ShiftPalette";
+export { ShiftSectionTabs } from "./shifts/ShiftSectionTabs";

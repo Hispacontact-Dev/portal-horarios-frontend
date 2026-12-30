@@ -24,7 +24,7 @@ import { weekdayOf } from "@/lib/utils/week";
 
 import { minutesOf } from "../engine/time";
 import type { IsoDate, TimeRange } from "../types/primitives";
-import { agentsLabel, agree, formatTimeRangeLabel } from "./format";
+import { formatTimeRangeLabel } from "./format";
 import { formatHours, formatWeekdayList } from "./shiftAssignmentForm";
 import { formatHoursDifference, type AgentHoursSummary } from "./shiftHoursSummary";
 import type { ShiftMatrix, ShiftMatrixRow } from "./shiftMatrix";
@@ -225,34 +225,4 @@ export function buildShiftWeekIssues(
     // ven, que es por donde quien corrige las va a recorrer.
     agentIds: matrix.rows.filter((row) => withIssues.has(row.agentId)).map((row) => row.agentId),
   };
-}
-
-/**
- * Lo que el panel encontró, en una línea.
- *
- * Está acá y no en el componente por el mismo motivo que el resto del texto derivado del módulo: es
- * una regla de redacción sobre conteos —qué se dice con cero, con uno y con varios—, y probarla no
- * tiene que obligar a montar la pantalla.
- *
- * **Sin hallazgos no dice lo mismo según se haya podido mirar todo**: "ninguna regla encontró
- * problemas" con una regla sin evaluar sería afirmar más de lo que se sabe.
- */
-export function shiftWeekIssuesLabel(issues: ShiftWeekIssues): string {
-  const { errors, warnings, unavailable, agentIds } = issues;
-
-  if (errors.length === 0 && warnings.length === 0) {
-    return unavailable.length === 0
-      ? "Ninguna regla encontró problemas en esta semana."
-      : "Las reglas que se pudieron evaluar no encontraron problemas.";
-  }
-
-  const parts: string[] = [];
-  if (errors.length > 0) {
-    parts.push(
-      `${errors.length} ${agree(errors.length, "cosa que corregir", "cosas que corregir")}`,
-    );
-  }
-  if (warnings.length > 0) parts.push(`${warnings.length} para revisar`);
-
-  return `${parts.join(" · ")}, en ${agentsLabel(agentIds.length)}.`;
 }

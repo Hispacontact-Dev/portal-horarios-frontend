@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 import { Badge } from "@/components/ui/Badge";
 import { Table, Th, TheadRow } from "@/components/ui/Table";
 import { WEEKDAY_LABELS } from "@/lib/utils/constants";
@@ -11,6 +13,7 @@ import {
   shiftTemplateDurationMinutes,
   shiftWeekdaysInOrder,
 } from "../../utils/shiftTemplatesFilters";
+import { FloatingMenu, type FloatingMenuItem } from "../shared/FloatingMenu";
 
 /**
  * La biblioteca de turnos, fila por fila (T-031).
@@ -23,8 +26,7 @@ import {
  * **La columna de agentes es un dato del servidor, no una inferencia** (T-034). `agents_using` lo
  * cuenta el backend cruzando el `template_id` de cada agente-día; acá no se podría deducir, porque
  * la asignación guarda horas literales y dos plantillas distintas pueden ser las dos 07:00–15:00.
- * Son agentes distintos y de hoy en adelante: lo dice una vez el panel que envuelve la tabla, que es
- * donde va lo que vale para todas las filas.
+ * Son agentes distintos y de hoy en adelante.
  *
  * **No hay columna de campaña**: el frontend todavía no expone el `campaign_id` de la plantilla, que
  * el backend estrenó con T-032.
@@ -60,12 +62,15 @@ interface ShiftTemplatesTableProps {
 const MUTED_CELL = "text-[12px] text-[var(--neutral-700)]";
 const CELL = "px-3 py-2";
 
-function StatusBadge({ isEnabled }: { isEnabled: boolean }) {
-  return isEnabled ? (
-    <Badge className="border border-[var(--accent)] text-[var(--accent-700)]">Activo</Badge>
-  ) : (
-    <Badge className="border border-[var(--divider)] text-[var(--neutral-700)]">Inactivo</Badge>
-  );
+/** "Break 10:00 (15 min) · Almuerzo 12:00 (60 min)". */
+function breaksLabel(template: ShiftTemplate): string {
+  if (template.breaks.length === 0) return "Sin descansos";
+  return template.breaks
+    .map(
+      (it) =>
+        `${it.kind === "lunch" ? "Almuerzo" : "Break"} ${it.start} (${it.duration_minutes} min)`,
+    )
+    .join(" · ");
 }
 
 /**
@@ -109,6 +114,7 @@ export function ShiftTemplatesTable({
   onEdit,
   onAssign,
 }: ShiftTemplatesTableProps) {
+  const [menu, setMenu] = useState<{ template: ShiftTemplate; anchor: DOMRect } | null>(null);
   // Sin permiso de escritura la columna entera no existe, en vez de quedar vacía: una columna de
   // encabezado sin celdas debajo promete acciones que no hay (matriz de T-008).
   const hasActions =
@@ -117,117 +123,137 @@ export function ShiftTemplatesTable({
     onEdit !== undefined ||
     onAssign !== undefined;
 
+  const menuItems = (template: ShiftTemplate): FloatingMenuItem[] => [
+    ...(onDuplicate === undefined
+      ? []
+      : [{ label: "Duplicar…", onSelect: () => onDuplicate(template) }]),
+    ...(onToggleStatus === undefined
+      ? []
+      : [
+          {
+            label: template.is_enabled ? "Desactivar…" : "Activar…",
+            onSelect: () => onToggleStatus(template),
+          },
+        ]),
+  ];
+
   return (
-    <Table>
-      <thead>
-        <TheadRow>
-          <Th>Turno</Th>
-          <Th>Entrada</Th>
-          <Th>Salida</Th>
-          <Th>Duración</Th>
-          <Th>Días de programación</Th>
-          <Th className="w-[90px] text-right">Agentes</Th>
-          <Th>Disponibilidad</Th>
-          {hasActions && <Th className="w-[290px]">Acciones</Th>}
-        </TheadRow>
-      </thead>
-      <tbody>
-        {rows.map((template) => (
-          <tr key={template.id} className="border-b border-[var(--divider)]">
-            <td className={`${CELL} font-medium`}>{template.name}</td>
-
-            {/* Entrada y salida en columnas propias y no como "07:00–15:00": así se pueden comparar
-                de arriba abajo, que es lo que se hace al elegir un turno para asignar. */}
-            <td className={CELL}>{template.start}</td>
-            <td className={CELL}>{template.end}</td>
-
-            <td className={CELL}>
-              <DurationCell template={template} />
-            </td>
-
-            {/* Las iniciales entran en una columna angosta; el nombre completo va en el `title`,
-                que es donde una "M" sola no alcanza para saber si es martes o miércoles. */}
-            <td className={CELL}>
-              <span
-                title={shiftWeekdaysInOrder(template.weekdays)
-                  .map((day) => WEEKDAY_LABELS[day])
-                  .join(", ")}
-              >
-                {formatShiftWeekdayInitials(template.weekdays)}
-              </span>
-            </td>
-
-            {/* El número pelado y no "3 agentes": la columna ya lo rotula, y repetir el sustantivo
-                en cada fila impide comparar de arriba abajo, que es para lo que está la columna. El
-                cero se escribe igual —no es una celda vacía—, porque "ninguno de hoy en adelante" es
-                un dato y es justo el que decide si un turno se puede retirar. */}
-            <td className={`${CELL} text-right tabular-nums`}>
-              {/* El `title` dice la ventana que el número no puede: un "0" pelado se lee como "no lo
-                  usa nadie", y lo que el conteo sabe es "ninguno de hoy en adelante". El párrafo de
-                  la cabecera lo explica una vez; esto lo deja al alcance de la fila. */}
-              <span title={agentsUsingLabel(template.agents_using)}>{template.agents_using}</span>
-            </td>
-
-            <td className={CELL}>
-              <StatusBadge isEnabled={template.is_enabled} />
-            </td>
-
-            {hasActions && (
-              <td className={CELL}>
-                {/* El nombre accesible lleva el turno: una columna de botones que dicen todos
-                    "Desactivar" no se distingue con un lector de pantalla. */}
-                <div className="flex flex-wrap items-center gap-3">
-                  {/* Primero asignar: es lo que se viene a hacer con un turno ya configurado, y las
-                      otras tres acciones son sobre la plantilla y no sobre la programación. */}
-                  {onAssign !== undefined && template.is_enabled && (
-                    <button
-                      type="button"
-                      onClick={() => onAssign(template)}
-                      aria-label={`Asignar ${template.name} a varios agentes`}
-                      className="text-[13px] font-medium text-[var(--accent-700)] hover:underline"
-                    >
-                      Asignar
-                    </button>
-                  )}
-
-                  {onEdit !== undefined && (
-                    <button
-                      type="button"
-                      onClick={() => onEdit(template)}
-                      aria-label={`Editar ${template.name}`}
-                      className="text-[13px] font-medium text-[var(--accent-700)] hover:underline"
-                    >
-                      Editar
-                    </button>
-                  )}
-
-                  {onDuplicate !== undefined && (
-                    <button
-                      type="button"
-                      onClick={() => onDuplicate(template)}
-                      aria-label={`Duplicar ${template.name}`}
-                      className="text-[13px] font-medium text-[var(--accent-700)] hover:underline"
-                    >
-                      Duplicar
-                    </button>
-                  )}
-
-                  {onToggleStatus !== undefined && (
-                    <button
-                      type="button"
-                      onClick={() => onToggleStatus(template)}
-                      aria-label={`${template.is_enabled ? "Desactivar" : "Activar"} ${template.name}`}
-                      className="text-[13px] font-medium text-[var(--accent-700)] hover:underline"
-                    >
-                      {template.is_enabled ? "Desactivar" : "Activar"}
-                    </button>
-                  )}
-                </div>
+    <>
+      <Table>
+        <thead>
+          <TheadRow>
+            <Th>Turno</Th>
+            <Th>Horario</Th>
+            <Th>Duración</Th>
+            <Th>Días</Th>
+            <Th>Break y almuerzo</Th>
+            <Th className="w-[90px] text-right" title="Con este turno asignado de hoy en adelante">
+              Agentes
+            </Th>
+            {hasActions && <Th className="w-[190px]">Acciones</Th>}
+          </TheadRow>
+        </thead>
+        <tbody>
+          {rows.map((template) => (
+            <tr key={template.id} className="border-b border-[var(--divider)]">
+              <td className={`${CELL} font-medium`}>
+                {template.name}
+                {!template.is_enabled && (
+                  <Badge className="ml-2 border border-[var(--divider)] text-[var(--neutral-700)]">
+                    Inactivo
+                  </Badge>
+                )}
               </td>
-            )}
-          </tr>
-        ))}
-      </tbody>
-    </Table>
+
+              <td className={`${CELL} tabular-nums`}>
+                {template.start}–{template.end}
+              </td>
+
+              <td className={CELL}>
+                <DurationCell template={template} />
+              </td>
+
+              {/* Las iniciales entran en una columna angosta; el nombre completo va en el `title`,
+                  que es donde una "M" sola no alcanza para saber si es martes o miércoles. */}
+              <td className={CELL}>
+                <span
+                  title={shiftWeekdaysInOrder(template.weekdays)
+                    .map((day) => WEEKDAY_LABELS[day])
+                    .join(", ")}
+                >
+                  {formatShiftWeekdayInitials(template.weekdays)}
+                </span>
+              </td>
+
+              <td className={`${CELL} ${template.breaks.length === 0 ? MUTED_CELL : "text-[13px]"}`}>
+                {breaksLabel(template)}
+              </td>
+
+              {/* El número pelado y no "3 agentes": la columna ya lo rotula, y repetir el sustantivo
+                  en cada fila impide comparar de arriba abajo, que es para lo que está la columna. El
+                  cero se escribe igual —no es una celda vacía—, porque "ninguno de hoy en adelante" es
+                  un dato y es justo el que decide si un turno se puede retirar. */}
+              <td className={`${CELL} text-right tabular-nums`}>
+                {/* El `title` dice la ventana que el número no puede: un "0" pelado se lee como "no lo
+                    usa nadie", y lo que el conteo sabe es "ninguno de hoy en adelante". */}
+                <span title={agentsUsingLabel(template.agents_using)}>{template.agents_using}</span>
+              </td>
+
+              {hasActions && (
+                <td className={CELL}>
+                  {/* El nombre accesible lleva el turno: una columna de botones que dicen todos
+                      "Desactivar" no se distingue con un lector de pantalla. */}
+                  <div className="flex flex-wrap items-center gap-3">
+                    {/* A la vista, lo que se viene a hacer; duplicar y desactivar, en el menú. */}
+                    {onAssign !== undefined && template.is_enabled && (
+                      <button
+                        type="button"
+                        onClick={() => onAssign(template)}
+                        aria-label={`Asignar ${template.name} a varios agentes`}
+                        className="text-[13px] font-medium text-[var(--accent-700)] hover:underline"
+                      >
+                        Asignar
+                      </button>
+                    )}
+
+                    {onEdit !== undefined && (
+                      <button
+                        type="button"
+                        onClick={() => onEdit(template)}
+                        aria-label={`Editar ${template.name}`}
+                        className="text-[13px] font-medium text-[var(--accent-700)] hover:underline"
+                      >
+                        Editar
+                      </button>
+                    )}
+
+                    {(onDuplicate !== undefined || onToggleStatus !== undefined) && (
+                      <button
+                        type="button"
+                        aria-label={`Más acciones de ${template.name}`}
+                        onClick={(event) =>
+                          setMenu({ template, anchor: event.currentTarget.getBoundingClientRect() })
+                        }
+                        className="h-[24px] w-[24px] text-[var(--accent-700)] hover:bg-[var(--accent-100)]"
+                      >
+                        ⋮
+                      </button>
+                    )}
+                  </div>
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </Table>
+      {menu !== null && (
+        <FloatingMenu
+          label={`Más acciones de ${menu.template.name}`}
+          anchor={menu.anchor}
+          items={menuItems(menu.template)}
+          onClose={() => setMenu(null)}
+        />
+      )}
+    </>
   );
 }

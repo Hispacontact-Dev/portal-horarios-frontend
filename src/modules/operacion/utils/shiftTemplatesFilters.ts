@@ -36,9 +36,9 @@ export const SHIFT_TEMPLATE_STATUS_FILTERS: readonly ShiftTemplateStatusFilter[]
 ];
 
 export const SHIFT_TEMPLATE_STATUS_FILTER_LABELS: Record<ShiftTemplateStatusFilter, string> = {
-  enabled: "Activas",
-  disabled: "Inactivas",
-  all: "Todas",
+  enabled: "Activos",
+  disabled: "Inactivos",
+  all: "Todos",
 };
 
 export function isShiftTemplateStatusFilter(
