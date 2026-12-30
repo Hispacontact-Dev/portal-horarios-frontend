@@ -25,6 +25,7 @@ export {
   type DayGridCell,
   type ShiftBreakStatusIds,
 } from "./program";
+export { paintRange, sameCellContent } from "./paint";
 export { MINUTES_PER_HOUR, hourLabelOf, minutesOf, timeOf } from "./time";
 export { DAYS_PER_WEEK, weekDatesOf, weekNumberOf, weekStartOf } from "./week";
 export { weekActivityImpact, weekActivityUsage } from "./impact";

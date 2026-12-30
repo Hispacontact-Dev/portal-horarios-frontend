@@ -1,7 +1,7 @@
 import { Suspense, type ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { Spinner } from "@/components/ui/Spinner";
-import { OpsCampaignSelector, OpsSectionAccess, OpsSidebar } from "@ops/components";
+import { OpsSectionAccess, OpsSidebar } from "@ops/components";
 import { OpsCampaignProvider, OpsDataProvider } from "@ops/store";
 import { isOpsModuleEnabled } from "@ops/utils";
 
@@ -25,7 +25,6 @@ export default function OperacionLayout({ children }: { children: ReactNode }) {
               mismo spinner que ya usaba la sub-pestaña de Agentes por el mismo motivo. */}
           <Suspense fallback={<Spinner />}>
             <OpsCampaignProvider>
-              <OpsCampaignSelector />
               <OpsSectionAccess>{children}</OpsSectionAccess>
             </OpsCampaignProvider>
           </Suspense>
