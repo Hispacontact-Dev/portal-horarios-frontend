@@ -41,7 +41,7 @@ Si no está claro en qué fase estás, preguntá antes de arrancar. Ninguna de l
 - Ejecuta `npm run lint` y `npm run build` y confirma en tu respuesta que ambos pasan sin errores.
 
 ## Flujo agéntico (Jira → rama → revisión)
-- Jira (proyecto `SCRUM`, sitio `marinstvvnn.atlassian.net`) es el backlog. El servidor MCP de Atlassian está en `.mcp.json`; la primera vez pide iniciar sesión (OAuth). Por defecto los agentes solo **leen** Jira: transicionar o comentar tareas lo hace el usuario o lo pide explícitamente.
+- Jira (proyecto `SCRUM`, sitio `marinstvvnn.atlassian.net`) es el backlog. El servidor MCP de Atlassian está en `.mcp.json`; la primera vez pide iniciar sesión (OAuth). Los agentes **mueven el estado** de la tarea en la que trabajan: `En curso` al crear la rama, `En pruebas` al verificar, `En revisión` con el PR abierto y `Finalizado` cuando el usuario mergeó (reglas en `/tarea`). Al empezar una tarea también pasan a `Finalizado` las del sprint activo que estén `En revisión` con todos sus PR mergeados; ninguna otra se toca. Comentar o editar tareas sigue siendo a pedido del usuario.
 - `/backlog [BL-NN]`: lista lo pendiente del frontend y recomienda cuál tomar.
 - `/tarea SCRUM-N` (o `T-0NN`): lee la tarea, aplica `story`, muestra el plan y, **sin esperar aprobación**, crea la rama `feature/SCRUM-N-…`, implementa con `pair` en lote, se autorrevisa abre el PR y entrega resumen y verificación manual pendiente. Las paradas obligatorias de `pair` siguen vigentes.
 - `/revisar-rama [base]`: corre `scripts/check-ops-rules.sh`, `npm run lint` y `npm run build`, y lanza revisores en paralelo (`revisor-arquitectura`, `revisor-contrato-api`, `revisor-ui`) sobre el diff, incluido lo no commiteado. Solo informa.
