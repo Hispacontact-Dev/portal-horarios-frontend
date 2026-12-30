@@ -47,8 +47,12 @@ export const ACTIVITY_PALETTE: readonly ActivitySwatch[] = [
  */
 export const NEUTRAL_CELL_BG = "#5d5d60";
 
-/** Franja dentro del turno todavía sin programar: hueco, no celda apagada. */
-export const CELL_EMPTY_BG = "transparent";
+/**
+ * Franja dentro del turno todavía sin programar: el verde claro con el que la herramienta de
+ * Planeación marca lo libre (T-050). Es el lugar donde falta asignar, así que tiene que distinguirse
+ * de la franja fuera de turno. Texto apagado, 5.79:1.
+ */
+export const CELL_EMPTY_BG = "#e4f5e7";
 
 /** Franja fuera del turno del agente (`ProgramCell.content === null`). Texto tinta, 14.66:1. */
 export const CELL_BLOCKED_BG = "#f1f1f2";

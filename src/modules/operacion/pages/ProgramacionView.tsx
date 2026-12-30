@@ -25,8 +25,9 @@ import { listAbsenceStatuses } from "../api/absenceStatuses";
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
 import { ProgramApplyShift } from "../components/program/ProgramApplyShift";
 import { ProgramCellLegend } from "../components/program/ProgramCellLegend";
+import { ProgramGrid } from "../components/program/ProgramGrid";
 import { WeekCopyDialog } from "../components/program/WeekCopyDialog";
-import { RestDayChip } from "../components/shared/RestDayChip";
+import { OpsSkeleton } from "../components/shared/OpsSkeleton";
 import { dayKey } from "../engine";
 import { useCampaignActivities } from "../hooks/useCampaignActivities";
 import { useOpsPermissions } from "../hooks/useOpsPermissions";
@@ -40,14 +41,19 @@ import { useWeekProgram } from "../hooks/useWeekProgram";
 import { useOpsCampaign } from "../store/OpsCampaignProvider";
 import type { CoverageTable } from "../types/coverage";
 import type { Weekday } from "../types/primitives";
+import type { DayProgram } from "../types/program";
 import type { WeekPublicationState } from "../types/publication";
 import { sortActivitiesByOrder } from "../utils/activitiesFilters";
+import { programGridRows } from "../utils/programGrid";
 import { opsSectionByKey } from "../utils/sections";
 
 // El mismo rango que `/horarios` del portal de Junta. El backend no publica límites de navegación
 // (no hay `can_navigate_prev/next` en `WeekProgramOut`) y C-17 —qué rango necesita Planeación para
 // trabajar semanas futuras— sigue abierta, así que el rango lo fija el cliente.
 const WEEK_RANGE = 8;
+
+/** La opción del selector de día que muestra los siete. No puede chocar con una fecha. */
+const WHOLE_WEEK = "week";
 
 // Copy del acuerdo: en pantalla una semana está "En construcción" o "Publicada", nunca "Borrador".
 const WEEK_STATE_LABEL: Record<WeekPublicationState, string> = {
@@ -68,10 +74,6 @@ const WEEKDAY_LABEL: Record<Weekday, string> = {
 function weekLabel(weekStart: string): string {
   const end = toISODate(addDays(parseISODate(weekStart), 6));
   return `${formatDayKey(weekStart)} – ${formatDayKey(end)}`;
-}
-
-function hours(value: number): string {
-  return value.toFixed(1);
 }
 
 interface CoverageBlockProps {
@@ -234,9 +236,76 @@ function WeekPanel({ campaignId, weekStart, weeks, onOpenWeek }: WeekPanelProps)
         : dates[0];
   // El día elegido solo vale si cae en la semana que está en pantalla: al cambiar de semana, el de
   // la anterior no se arrastra.
-  const date = chosenDate !== null && dates.includes(chosenDate) ? chosenDate : defaultDate;
+  // `null` es la semana entera: ahí no hay un día del cual resumir la cobertura ni al que aplicarle un
+  // turno, así que esos dos bloques no se muestran.
+  const showsWholeWeek = chosenDate === WHOLE_WEEK;
+  const date = showsWholeWeek
+    ? null
+    : chosenDate !== null && dates.includes(chosenDate)
+      ? chosenDate
+      : defaultDate;
+  const rows = useMemo(() => (week === null ? [] : programGridRows(week, date)), [week, date]);
 
-  const { hoursByAgent, weeklyByAgent, coverage } = useProgramSelectors(week, activities, date);
+  const { coverage } = useProgramSelectors(week, activities, date);
+
+  /**
+   * Las escrituras de una fila, mientras la grilla no se edita: aplicar el turno, vaciar el día y
+   * guardar el borrador. Pintar celdas es T-057; vaciar no necesita partir tramos, y es además como el
+   * backend borra la programación de un día (`segments: []`). Quien solo consulta no ve la columna.
+   */
+  function renderActions(day: DayProgram) {
+    const isDirty = dirtyDayKeys.has(dayKey(day.agent_id, day.date));
+    return (
+      <span className="flex items-center gap-2">
+        {/* Aplicar el turno a un solo agente-día. Repetirlo agente por agente
+            es el "varios" del desglose de T-039; "toda la campaña" es el botón
+            del panel de arriba. */}
+        <button
+          type="button"
+          onClick={() => shiftApply.applyToDays([day])}
+          disabled={shiftApply.blockedBy !== null || day.shift === null}
+          title={
+            day.shift === null
+              ? "Este agente no tiene jornada ese día: descansa o no tiene turno asignado"
+              : (shiftApply.blockedBy ?? undefined)
+          }
+          className="text-[12px] text-[var(--accent-700)] underline disabled:opacity-45 disabled:no-underline"
+        >
+          Aplicar turno
+        </button>
+        <button
+          type="button"
+          onClick={() => setDaySegments(day, [])}
+          disabled={day.segments.length === 0}
+          className="text-[12px] text-[var(--accent-700)] underline disabled:opacity-45 disabled:no-underline"
+        >
+          Vaciar el día
+        </button>
+        {isDirty && (
+          <>
+            <Badge className="border border-[var(--accent-800)] text-[var(--accent-800)]">
+              sin guardar
+            </Badge>
+            <button
+              type="button"
+              onClick={() => void saveDay(day)}
+              disabled={saveState.status === "submitting"}
+              className="text-[12px] font-semibold text-[var(--accent-700)] underline disabled:opacity-45"
+            >
+              Guardar
+            </button>
+            <button
+              type="button"
+              onClick={() => clearDay(day)}
+              className="text-[12px] text-[var(--accent-700)] underline"
+            >
+              Restaurar
+            </button>
+          </>
+        )}
+      </span>
+    );
+  }
 
   return (
     <>
@@ -307,13 +376,7 @@ function WeekPanel({ campaignId, weekStart, weeks, onOpenWeek }: WeekPanelProps)
         </header>
 
         {state.status === "loading" && (
-          <div
-            role="status"
-            className="flex items-center justify-center gap-2 py-9 text-[13px] text-[var(--neutral-700)]"
-          >
-            <Spinner />
-            <span>Cargando la programación de la semana…</span>
-          </div>
+          <OpsSkeleton rows={10} label="Cargando la programación de la semana…" />
         )}
 
         {state.status === "error" && <ErrorState message={state.error.message} onRetry={refresh} />}
@@ -340,17 +403,21 @@ function WeekPanel({ campaignId, weekStart, weeks, onOpenWeek }: WeekPanelProps)
           </div>
         )}
 
-        {state.status === "empty" && (
+        {(state.status === "empty" || (state.status === "success" && rows.length === 0)) && (
           <EmptyState message="Esta campaña no tiene agentes activos en la semana elegida." />
         )}
 
-        {state.status === "success" && week !== null && date !== null && (
+        {state.status === "success" && week !== null && rows.length > 0 && (
           <>
             <label className="mb-3 flex items-center gap-2">
               <span className="text-[11px] uppercase tracking-[.12em] text-[var(--neutral-700)]">
                 Día
               </span>
-              <Select value={date} onChange={(event) => setChosenDate(event.target.value)}>
+              <Select
+                value={date ?? WHOLE_WEEK}
+                onChange={(event) => setChosenDate(event.target.value)}
+              >
+                <option value={WHOLE_WEEK}>Toda la semana</option>
                 {dates.map((day) => (
                   <option key={day} value={day}>
                     {WEEKDAY_LABEL[weekdayOf(day)]} {formatDayKey(day)}
@@ -360,100 +427,14 @@ function WeekPanel({ campaignId, weekStart, weeks, onOpenWeek }: WeekPanelProps)
               </Select>
             </label>
 
-            <Table>
-              <thead>
-                <TheadRow>
-                  <Th>Agente</Th>
-                  <Th className="text-right">Horas del día</Th>
-                  <Th className="text-right">Acumulado semanal</Th>
-                  {canEdit && <Th>Borrador</Th>}
-                </TheadRow>
-              </thead>
-              <tbody>
-                {week.agents.map((agent) => {
-                  const day = agent.days.find((it) => it.date === date);
-                  const isDirty = dirtyDayKeys.has(dayKey(agent.agent_id, date));
-
-                  return (
-                    <tr key={agent.agent_id} className="border-b border-[rgba(29,31,32,.12)]">
-                      <td className="px-3 py-1.5">
-                        <span className="flex flex-wrap items-center gap-2">
-                          {agent.full_name}
-                          {day !== undefined && <RestDayChip day={day} statuses={statuses} />}
-                        </span>
-                      </td>
-                      <td className="px-3 py-1.5 text-right tabular-nums">
-                        {hours(hoursByAgent[agent.agent_id] ?? 0)}
-                      </td>
-                      <td className="px-3 py-1.5 text-right tabular-nums">
-                        {hours(weeklyByAgent[agent.agent_id] ?? 0)}
-                      </td>
-                      {/* Control de prueba, no la edición del producto: vaciar el día es la única
-                          escritura que no necesita partir tramos, y es además como el backend borra
-                          la programación de un día (`segments: []`). Pintar celdas es T-057. La
-                          columna entera existe para alojar esas escrituras, así que quien solo
-                          consulta no la ve. */}
-                      {canEdit && (
-                        <td className="px-3 py-1.5">
-                          {day === undefined ? (
-                            <span className="text-[12px] text-[var(--neutral-700)]">—</span>
-                          ) : (
-                            <span className="flex items-center gap-2">
-                              {/* Aplicar el turno a un solo agente-día. Repetirlo agente por agente
-                                  es el "varios" del desglose de T-039; "toda la campaña" es el botón
-                                  del panel de arriba. */}
-                              <button
-                                type="button"
-                                onClick={() => shiftApply.applyToDays([day])}
-                                disabled={shiftApply.blockedBy !== null || day.shift === null}
-                                title={
-                                  day.shift === null
-                                    ? "Este agente no tiene jornada ese día: descansa o no tiene turno asignado"
-                                    : (shiftApply.blockedBy ?? undefined)
-                                }
-                                className="text-[12px] text-[var(--accent-700)] underline disabled:opacity-45 disabled:no-underline"
-                              >
-                                Aplicar turno
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setDaySegments(day, [])}
-                                disabled={day.segments.length === 0}
-                                className="text-[12px] text-[var(--accent-700)] underline disabled:opacity-45 disabled:no-underline"
-                              >
-                                Vaciar el día
-                              </button>
-                              {isDirty && (
-                                <>
-                                  <Badge className="border border-[var(--accent-800)] text-[var(--accent-800)]">
-                                    sin guardar
-                                  </Badge>
-                                  <button
-                                    type="button"
-                                    onClick={() => void saveDay(day)}
-                                    disabled={saveState.status === "submitting"}
-                                    className="text-[12px] font-semibold text-[var(--accent-700)] underline disabled:opacity-45"
-                                  >
-                                    Guardar
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => clearDay(day)}
-                                    className="text-[12px] text-[var(--accent-700)] underline"
-                                  >
-                                    Restaurar
-                                  </button>
-                                </>
-                              )}
-                            </span>
-                          )}
-                        </td>
-                      )}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </Table>
+            <ProgramGrid
+              rows={rows}
+              range={{ start: week.operating_start, end: week.operating_end }}
+              slotMinutes={week.slot_minutes}
+              activities={activities}
+              statuses={statuses}
+              {...(canEdit ? { renderActions } : {})}
+            />
           </>
         )}
       </section>
@@ -514,10 +495,8 @@ function WeekPanel({ campaignId, weekStart, weeks, onOpenWeek }: WeekPanelProps)
 /**
  * Vista de la sub-pestaña de Programación.
  *
- * **Andamiaje declarado de T-007**: lo que se verifica acá es la capa de datos —que cambiar de
- * semana o de campaña cargue lo correcto y que los derivados cuenten bien— no la pantalla del
- * producto. La grilla de verdad (agentes en filas, franjas en columnas) es T-050 y reemplaza esta
- * vista.
+ * La grilla es `ProgramGrid` (T-050). Lo que sigue siendo andamiaje de T-007 es la columna de borrador
+ * —la edición por celda es T-057— y el contraste de la cobertura contra `GET /cobertura`.
  */
 export function ProgramacionView() {
   const section = opsSectionByKey("programacion");
