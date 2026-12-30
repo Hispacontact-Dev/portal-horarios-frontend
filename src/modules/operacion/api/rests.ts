@@ -6,7 +6,14 @@
 
 import { z } from "zod";
 
-import { restSchema, restsByDaySchema, type Rest, type RestAssignmentInput, type RestsByDay } from "../types/rest";
+import {
+  restSchema,
+  restsByDaySchema,
+  type Rest,
+  type RestAssignmentInput,
+  type RestMoveInput,
+  type RestsByDay,
+} from "../types/rest";
 import { opsFetch } from "./client";
 import { buildQuery } from "./query";
 
@@ -35,19 +42,34 @@ export async function assignRests(input: RestAssignmentInput): Promise<Rest[]> {
  * Cambia con qué estado queda registrado el descanso de un agente en un día (por ejemplo, de
  * descanso semanal a vacaciones).
  *
- * No sirve para mover el descanso a otro día: la clave es agente + fecha, así que mover es asignar
- * el día nuevo con `assignRests` y quitar el anterior con `deleteRest`.
+ * No sirve para mover el descanso a otro día: para eso está `moveRest`.
  */
 export async function updateRest(input: Rest): Promise<Rest> {
   return opsFetch("/descansos", restSchema, { method: "PUT", body: input });
 }
 
 /**
+ * Pasa el descanso de un agente a otro día, con el estado que ya tenía (T-045).
+ *
+ * Es una transacción del backend: no hay un momento en el que el agente quede con dos descansos o
+ * con ninguno.
+ */
+export async function moveRest(input: RestMoveInput): Promise<Rest> {
+  return opsFetch("/descansos/mover", restSchema, {
+    method: "POST",
+    body: input,
+    errorCopy: {
+      404: "Ese agente ya no tiene un descanso asignado ese día",
+      409: "El agente ya tiene un descanso asignado en el día nuevo",
+    },
+  });
+}
+
+/**
  * Quita el descanso de un agente en un día. Responde 204 sin cuerpo, así que el esquema es
  * `z.void()`: no queda entidad que validar.
  *
- * Es la otra mitad de mover un descanso de día, que el brief §7 pide. Un agente-día sin descanso
- * asignado responde 404, y por eso lleva copy propio: el genérico del chasis habla de "recurso".
+ * Un agente-día sin descanso asignado responde 404, y por eso lleva copy propio: el genérico del chasis habla de "recurso".
  */
 export async function deleteRest(agentId: string, date: string): Promise<void> {
   const query = buildQuery({ agent_id: agentId, date });

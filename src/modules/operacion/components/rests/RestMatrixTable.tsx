@@ -9,7 +9,7 @@ import { weekdayOf } from "@/lib/utils/week";
 import type { AbsenceStatus } from "../../types/absenceStatus";
 import type { IsoDate } from "../../types/primitives";
 import { formatOpsDate, formatOpsDayLabel } from "../../utils/format";
-import { restCellBlock, type RestMatrix } from "../../utils/restMatrix";
+import { restCellBlock, type RestMatrix, type RestMatrixRow } from "../../utils/restMatrix";
 
 /**
  * La matriz semanal de descansos, fila por agente y columna por día (T-042), con la asignación de un
@@ -22,8 +22,8 @@ import { restCellBlock, type RestMatrix } from "../../utils/restMatrix";
  * la vez, igual que en la matriz de turnos: asignarle el descanso a varios agentes es T-044 y tiene
  * su propio camino.
  *
- * **Una celda que ya descansa no se ofrece**: cambiarle el estado o moverla de día es T-045, y las
- * dos cosas son otra llamada. Tampoco se ofrece la que `restCellBlock` frena.
+ * **Una celda que ya descansa no se asigna, se modifica** (T-045): tocarla pide abrir el panel para
+ * moverla o quitarla. La que `restCellBlock` frena no se ofrece.
  *
  * **El descanso se dice con la palabra y no solo con el color**: el fondo resalta la celda para
  * poder barrer la semana de un vistazo, pero quien no distingue ese matiz lee "Descansa" igual.
@@ -42,6 +42,8 @@ interface RestMatrixTableProps {
    * publicada, rol sin permiso de escritura o programación todavía sin leer.
    */
   onAssign?: (agentId: string, date: IsoDate, statusId: string) => void;
+  /** Pide mover o quitar un descanso ya asignado. Sin esto las celdas de descanso son solo texto. */
+  onModify?: (row: RestMatrixRow, date: IsoDate) => void;
   /** Hay un guardado en viaje: ninguna celda acepta otro hasta que termine. */
   isSaving?: boolean;
 }
@@ -70,6 +72,7 @@ export function RestMatrixTable({
   matrix,
   statuses = [],
   onAssign,
+  onModify,
   isSaving = false,
 }: RestMatrixTableProps) {
   /** La celda que tiene el selector abierto, como `agente|fecha`, o `null`. */
@@ -158,6 +161,17 @@ export function RestMatrixTable({
                         </option>
                       ))}
                     </Select>
+                  ) : cell.resting && onModify !== undefined ? (
+                    <button
+                      type="button"
+                      onClick={() => onModify(row, cell.date)}
+                      disabled={isSaving}
+                      aria-label={`Modificar el descanso de ${row.fullName} el ${dayLabel}`}
+                      title="Mover o quitar el descanso"
+                      className="w-full text-left text-[13px] text-[var(--accent-800)] hover:underline disabled:opacity-45"
+                    >
+                      Descansa
+                    </button>
                   ) : cell.resting ? (
                     <span className="text-[13px] text-[var(--accent-800)]">Descansa</span>
                   ) : canEdit && block === null ? (

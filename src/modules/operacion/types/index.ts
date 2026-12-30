@@ -90,8 +90,13 @@ export type {
   ShiftTemplateUpdate,
 } from "./shift";
 
-export { restAssignmentInputSchema, restSchema, restsByDaySchema } from "./rest";
-export type { Rest, RestAssignmentInput, RestsByDay } from "./rest";
+export {
+  restAssignmentInputSchema,
+  restMoveInputSchema,
+  restSchema,
+  restsByDaySchema,
+} from "./rest";
+export type { Rest, RestAssignmentInput, RestMoveInput, RestsByDay } from "./rest";
 
 export {
   agentWeekProgramSchema,

@@ -6,9 +6,12 @@ import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Modal } from "@/components/ui/Modal";
+import { Toast } from "@/components/ui/Toast";
+import { useToast } from "@/lib/hooks/useToast";
 
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
 import { RestBulkAssignmentForm } from "../components/rests/RestBulkAssignmentForm";
+import { RestChangeDialog } from "../components/rests/RestChangeDialog";
 import { RestMatrixTable } from "../components/rests/RestMatrixTable";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
 import { WeekSelector } from "../components/shared/WeekSelector";
@@ -22,8 +25,9 @@ import { useWeekRests } from "../hooks/useWeekRests";
 import { useOpsCampaign } from "../store/OpsCampaignProvider";
 import type { AbsenceStatus } from "../types/absenceStatus";
 import type { IsoDate } from "../types/primitives";
+import type { WeekProgram } from "../types/program";
 import { agentsLabel, agree } from "../utils/format";
-import { buildRestMatrix } from "../utils/restMatrix";
+import { buildRestMatrix, type RestMatrixRow } from "../utils/restMatrix";
 import { opsSectionByKey } from "../utils/sections";
 
 /**
@@ -35,7 +39,7 @@ import { opsSectionByKey } from "../utils/sections";
  * propios: dos selectores de campaña en la misma pantalla serían dos verdades que se contradicen.
  *
  * **Asigna de a un agente-día** (T-043), tocando una celda libre, **o un día a varios agentes**
- * (T-044), desde su propio panel. Lo que no hace: mover un descanso o cambiarle el estado (T-045), el
+ * (T-044), desde su propio panel. **Mueve o quita** un descanso tocándolo (T-045). Lo que no hace: el
  * panel de agentes por día (T-046) y la rotación al copiar una semana (T-047).
  */
 const WEEK_RANGE = 8;
@@ -53,6 +57,14 @@ interface RestBulkRequest {
   reloadWeek: () => void;
 }
 
+/** El descanso que se está modificando, con la semana contra la que se valida (T-045). */
+interface RestChangeRequest {
+  week: WeekProgram;
+  row: RestMatrixRow;
+  date: IsoDate;
+  reloadWeek: () => void;
+}
+
 interface RestsPanelProps {
   campaignId: string;
   weekStart: IsoDate;
@@ -65,6 +77,8 @@ interface RestsPanelProps {
    * ancla a la sección en vez de a la ventana.
    */
   onBulkAssign: (request: RestBulkRequest) => void;
+  /** Pide abrir el panel para mover o quitar un descanso. Lo abre la vista, por lo mismo. */
+  onModify: (request: RestChangeRequest) => void;
 }
 
 /**
@@ -73,7 +87,7 @@ interface RestsPanelProps {
  * Se monta recién con campaña y semana resueltas, así que los hooks nunca arrancan con una clave a
  * medio armar. Mismo recurso que `MatrixPanel` en la matriz de turnos.
  */
-function RestsPanel({ campaignId, weekStart, canWrite, onBulkAssign }: RestsPanelProps) {
+function RestsPanel({ campaignId, weekStart, canWrite, onBulkAssign, onModify }: RestsPanelProps) {
   const rests = useWeekRests(campaignId, weekStart);
   // El maestro de la campaña: de acá salen las filas y los nombres, que la respuesta de descansos no
   // trae (viaja con ids). Solo los activos: a quien está de baja no se le reparte la rotación.
@@ -124,6 +138,8 @@ function RestsPanel({ campaignId, weekStart, canWrite, onBulkAssign }: RestsPane
   // leída tampoco se ofrece: `restCellBlock` ya frena cada celda, pero sin esto la tabla mostraría
   // controles que ninguna celda va a aceptar.
   const canAssign = canWrite && !isPublished && weekProgram !== null && statuses.length > 0;
+  // Mover o quitar no usa el catálogo de estados: el descanso conserva el que tenía.
+  const canModify = canWrite && !isPublished && weekProgram !== null;
   // El catálogo llegó y no tiene ningún estado en circulación. `isLoading` incluido: mientras viaja,
   // `statuses` está vacío y el aviso diría que no hay estados sin haberlos pedido todavía.
   const catalogIsEmpty =
@@ -173,9 +189,8 @@ function RestsPanel({ campaignId, weekStart, canWrite, onBulkAssign }: RestsPane
             Las dos reglas van acá y no celda por celda, que es donde quedan sus motivos. */}
         {canAssign && (
           <p className={MUTED_CLASS}>
-            Tocá un día libre para registrarle el descanso. No se ofrecen los días sin turno
-            asignado ni los que ya tienen uno: por ahora un descanso registrado no se puede cambiar
-            ni mover desde esta pantalla.
+            Tocá un día libre para registrarle el descanso, o uno que diga &quot;Descansa&quot;
+            para moverlo a otro día o quitarlo. No se ofrecen los días sin turno asignado.
           </p>
         )}
         {canAssign && (
@@ -258,6 +273,12 @@ function RestsPanel({ campaignId, weekStart, canWrite, onBulkAssign }: RestsPane
                   void assignment.assign(agentId, date, statusId),
               }
             : {})}
+          {...(canModify
+            ? {
+                onModify: (row: RestMatrixRow, date: IsoDate) =>
+                  onModify({ week: weekProgram, row, date, reloadWeek }),
+              }
+            : {})}
         />
       </div>
     </div>
@@ -271,6 +292,15 @@ export function DescansosView() {
   const week = useWeekNavigation({ range: WEEK_RANGE });
   // La asignación masiva abierta, o `null`.
   const [bulk, setBulk] = useState<RestBulkRequest | null>(null);
+  // El descanso que se está moviendo o quitando, o `null`.
+  const [change, setChange] = useState<RestChangeRequest | null>(null);
+  const toast = useToast();
+
+  function handleChanged(request: RestChangeRequest, message: string) {
+    setChange(null);
+    request.reloadWeek();
+    toast.show(message);
+  }
 
   return (
     <div className="flex flex-col gap-[22px]">
@@ -299,6 +329,7 @@ export function DescansosView() {
             weekStart={week.weekStart}
             canWrite={canWrite("descansos")}
             onBulkAssign={setBulk}
+            onModify={setChange}
           />
         )}
       </section>
@@ -314,6 +345,20 @@ export function DescansosView() {
           />
         )}
       </Modal>
+
+      <Modal isOpen={change !== null} onClose={() => setChange(null)}>
+        {change !== null && (
+          <RestChangeDialog
+            week={change.week}
+            row={change.row}
+            date={change.date}
+            onSaved={(message) => handleChanged(change, message)}
+            onClose={() => setChange(null)}
+          />
+        )}
+      </Modal>
+
+      {toast.message !== null && <Toast message={toast.message} />}
     </div>
   );
 }

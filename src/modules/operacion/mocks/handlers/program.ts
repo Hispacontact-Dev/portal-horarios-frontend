@@ -59,12 +59,14 @@ function dayOf(
   date: string,
   programs: readonly DayProgram[],
   shift: TimeRange | null,
+  isRest: boolean,
 ): DayProgram {
   const found = programs.find((it) => it.agent_id === agentId && it.date === date);
   return {
     agent_id: agentId,
     date,
     shift,
+    is_rest: isRest,
     segments: found?.segments ?? [],
     updated_at: found?.updated_at ?? null,
   };
@@ -127,7 +129,13 @@ function readWeek(request: OpsMockRequest): WeekProgram {
       agent_id: agent.id,
       full_name: agent.full_name,
       days: visibleDates.map((date) =>
-        dayOf(agent.id, date, dayPrograms, shiftOf(agent.id, date, shiftAssignments, resting)),
+        dayOf(
+          agent.id,
+          date,
+          dayPrograms,
+          shiftOf(agent.id, date, shiftAssignments, resting),
+          resting.has(`${agent.id}|${date}`),
+        ),
       ),
     }))
     // El filtro por actividad recorta las FILAS, no los tramos: la pregunta del brief §8 es quién
@@ -222,7 +230,7 @@ function saveRejection(
  */
 function saveDay(body: unknown): DayProgram {
   const input = parseMockBody(dayProgramSaveInputSchema, body);
-  const { agents, campaigns, dayPrograms, shiftAssignments } = store();
+  const { agents, campaigns, dayPrograms, shiftAssignments, rests } = store();
 
   const agent = agents.find((it) => it.id === input.agent_id);
   if (agent === undefined) throw mockError(422, `El agente ${input.agent_id} no existe`);
@@ -255,6 +263,7 @@ function saveDay(body: unknown): DayProgram {
     agent_id: input.agent_id,
     date: input.date,
     shift,
+    is_rest: rests.some((it) => it.agent_id === input.agent_id && it.date === input.date),
     segments: input.segments,
     updated_at: auditOnUpdate().updated_at,
   };

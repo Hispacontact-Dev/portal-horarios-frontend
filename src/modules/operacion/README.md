@@ -459,7 +459,7 @@ Un archivo por recurso, con funciones sueltas tipadas, igual que `src/lib/api/` 
 | Estados de ausencia | `absenceStatuses.ts` | `/estados-programacion` |
 | Agentes | `agents.ts` | `/agentes`, `/agentes/carga-masiva` |
 | Turnos | `shifts.ts` | `/turnos`, `/turnos/{id}/disable` y `/enable`, `/asignaciones-turno` |
-| Descansos | `rests.ts` | `/descansos` (GET, POST, PUT y DELETE) |
+| Descansos | `rests.ts` | `/descansos` (GET, POST, PUT y DELETE), `/descansos/mover` |
 | Programación | `program.ts` | `/programacion`, `/programacion/guardar` |
 | Publicación | `publications.ts` | `/semanas`, `/semanas/publicar` |
 | Cobertura | `coverage.ts` | `/cobertura` |
@@ -470,9 +470,9 @@ Un archivo por recurso, con funciones sueltas tipadas, igual que `src/lib/api/` 
 
 Los cuatro están. Se anotan porque cada uno cerró una decisión, no solo una función:
 
-1. **`deleteRest`** (`DELETE /descansos?agent_id=&date=`, 204 sin cuerpo) es lo que habilita mover
-   un descanso de día: la clave es agente + fecha, así que mover es asignar el día nuevo y quitar
-   el anterior.
+1. **`deleteRest`** (`DELETE /descansos?agent_id=&date=`, 204 sin cuerpo) quita un descanso. Moverlo
+   de día es `moveRest` (`POST /descansos/mover`, T-045): una sola transacción que conserva el estado
+   y deja un único movimiento en el historial.
 2. **`disableShiftTemplate` / `enableShiftTemplate`** (`PATCH /turnos/{id}/disable` y `/enable`,
    sin cuerpo, devolviendo la entidad) cierran **C-11**. Pedir el estado que la plantilla ya tiene
    no es error y no mueve `updated_at`.
@@ -587,7 +587,7 @@ el módulo funciona completo" sería falso.
 
 ### El auto-chequeo
 
-Cincuenta y dos filas repartidas en las ocho sub-pestañas (`OpsMockSelfCheck`). Existe porque el
+Cincuenta y siete filas repartidas en las ocho sub-pestañas (`OpsMockSelfCheck`). Existe porque el
 módulo todavía no tiene pantallas: es la única forma de ver si una ruta mockeada contesta lo que el
 contrato pide. Cada fila llama a **la función de servicio de verdad**, no al mock por abajo, así que
 pasa por `opsFetch`, por `normalizeOpsPayload` y por el esquema de T-004.

@@ -5,11 +5,12 @@
 // queda como contraste —las dos cuentas tienen que coincidir— y es lo que la vista muestra lado a
 // lado.
 //
-// Las tres reglas que el cálculo respeta:
+// Las cuatro reglas que el cálculo respeta:
 //   1. Solo actividades habilitadas con `counts_for_coverage`: las ausencias nunca suman.
 //   2. Se cuenta por CRUCE, no por contención: un tramo que arranca 09:30 cubre parte de las 09:00.
 //   3. El total cuenta AGENTES, no asignaciones: quien cambió de actividad dentro de la hora suma
 //      una sola vez.
+//   4. Quien descansa ese día no suma, aunque el día conserve la programación que tenía.
 
 import type { Activity } from "../types/activity";
 import type { CoverageCountsByHour, CoverageRow, CoverageTable } from "../types/coverage";
@@ -77,7 +78,7 @@ export function buildCoverageTable(
 
   const days = week.agents
     .map((agent) => agent.days.find((day) => day.date === date))
-    .filter((day): day is DayProgram => day !== undefined);
+    .filter((day): day is DayProgram => day !== undefined && !day.is_rest);
 
   const hours = operatingHours(week);
   const counts = new Map<string, CoverageCountsByHour>(

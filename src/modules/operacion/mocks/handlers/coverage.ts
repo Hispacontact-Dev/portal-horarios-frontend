@@ -67,7 +67,7 @@ function buildTable(request: OpsMockRequest): CoverageTable {
   const campaignId = requireQuery(request, "campaign_id");
   const date = requireQuery(request, "date");
 
-  const { agents, activities, dayPrograms } = store();
+  const { agents, activities, dayPrograms, rests } = store();
   const campaign: Campaign = requireUsableCampaign(campaignId);
 
   // Solo las que suman: `counts_for_coverage` en `false` (capacitación, reunión) se programa y se
@@ -83,7 +83,11 @@ function buildTable(request: OpsMockRequest): CoverageTable {
       .filter((agent) => agent.campaign_id === campaignId && agent.status === "active")
       .map((agent) => agent.id),
   );
-  const days = dayPrograms.filter((day) => day.date === date && agentIds.has(day.agent_id));
+  // Quien descansa ese día no suma, aunque el día conserve sus tramos.
+  const resting = new Set(rests.filter((it) => it.date === date).map((it) => it.agent_id));
+  const days = dayPrograms.filter(
+    (day) => day.date === date && agentIds.has(day.agent_id) && !resting.has(day.agent_id),
+  );
 
   const hours = hoursOf(campaign);
   const counts = new Map<string, CoverageCountsByHour>(
