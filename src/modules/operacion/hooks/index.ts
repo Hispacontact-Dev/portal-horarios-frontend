@@ -47,6 +47,8 @@ export { useWeekProgram } from "./useWeekProgram";
 export { useMySchedule } from "./useMySchedule";
 export { useWeekNavigation } from "./useWeekNavigation";
 export type { WeekNavigation } from "./useWeekNavigation";
+export { useGridSelection } from "./useGridSelection";
+export type { GridSelectionHandlers } from "./useGridSelection";
 export { useProgramFilters } from "./useProgramFilters";
 export type { ProgramFiltersState } from "./useProgramFilters";
 export { useProgramDraft } from "./useProgramDraft";

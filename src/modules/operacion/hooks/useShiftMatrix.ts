@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 
 import type { ClassifiedError } from "@/lib/api/errors";
 import { useAsyncAction } from "@/lib/hooks/useAsyncAction";
@@ -10,12 +10,17 @@ import { listRests } from "../api/rests";
 import { assignShift } from "../api/shifts";
 import type { IsoDate } from "../types/primitives";
 import type { WeekPublicationState } from "../types/publication";
-import type { ShiftTemplate } from "../types/shift";
-import { buildMatrixAssignmentInput, buildShiftMatrix, type ShiftMatrix } from "../utils/shiftMatrix";
+import type { ShiftAssignmentResult, ShiftTemplate } from "../types/shift";
+import {
+  buildMatrixAssignmentInput,
+  buildShiftMatrix,
+  datesForTemplate,
+  type ShiftMatrix,
+} from "../utils/shiftMatrix";
 import { useWeekProgram } from "./useWeekProgram";
 
 /**
- * La matriz semanal de turnos y la corrección de una celda (T-038).
+ * La matriz semanal de turnos y la asignación sobre ella (T-038).
  *
  * **Dos lecturas por semana.** La programación trae la jornada de cada agente-día y los descansos
  * vienen de `GET /descansos`, porque un día de descanso llega con `shift: null`, igual que un día sin
@@ -27,7 +32,7 @@ import { useWeekProgram } from "./useWeekProgram";
  *
  * ```tsx
  * const matrix = useShiftMatrix(campaignId, weekStart);
- * await matrix.assignCell(agentId, date, template);
+ * await matrix.assign(agentIds, dates, template);
  * ```
  */
 export interface ShiftMatrixState {
@@ -49,20 +54,16 @@ export interface ShiftMatrixState {
    * que capaz no existe.
    */
   restsError: ClassifiedError | null;
-  /** Hay una corrección de celda en viaje. */
+  /** Hay una asignación en viaje. */
   isAssigning: boolean;
-  /** El error de la última corrección, o `null`. */
+  /** El error de la última asignación, o `null`. */
   assignError: ClassifiedError | null;
-  /**
-   * El motivo por el que el servidor no escribió la última corrección, o `null`.
-   *
-   * No es un error de red: el lote contesta 200 y cuenta en `skipped` a quien saltó —el agente
-   * inactivo, el día de descanso—. Sin esto, la celda se quedaría igual después de un guardado que
-   * la pantalla habría dado por bueno.
-   */
-  assignSkippedReason: string | null;
-  /** Corrige un agente-día con un turno de la biblioteca. `true` si quedó guardado. */
-  assignCell: (agentId: string, date: IsoDate, template: ShiftTemplate) => Promise<boolean>;
+  /** Asigna un turno a esos agentes en esos días. Devuelve qué alcanzó, o `null` si falló. */
+  assign: (
+    agentIds: readonly string[],
+    dates: readonly IsoDate[],
+    template: ShiftTemplate,
+  ) => Promise<ShiftAssignmentResult | null>;
   /** Vuelve a pedir la semana y los descansos. */
   reload: () => void;
 }
@@ -81,8 +82,7 @@ export function useShiftMatrix(campaignId: string, weekStart: string): ShiftMatr
   );
 
   const { state: assignState, submit } = useAsyncAction(assignShift);
-  const [assignSkippedReason, setAssignSkippedReason] = useState<string | null>(null);
-  // `refresh` sale del hook de la semana ya memorizado: se guarda aparte para que `assignCell` no
+  // `refresh` sale del hook de la semana ya memorizado: se guarda aparte para que `assign` no
   // dependa del objeto entero, que es nuevo en cada render.
   const refreshWeek = week.refresh;
 
@@ -107,31 +107,20 @@ export function useShiftMatrix(campaignId: string, weekStart: string): ShiftMatr
     [weekData, weekRests],
   );
 
-  const assignCell = useCallback(
-    async (agentId: string, date: IsoDate, template: ShiftTemplate): Promise<boolean> => {
-      setAssignSkippedReason(null);
-      const result = await submit(buildMatrixAssignmentInput(agentId, date, template));
-      // `undefined` es el envío que falló o se canceló: el error ya quedó en el estado de la acción.
-      if (result === undefined) return false;
-
-      // El lote de un agente y un día puede volver con el agente saltado —inactivo, o con descanso
-      // ese día—, y eso no es una escritura. El 200 no alcanza para darla por guardada (mismo
-      // motivo que `shiftAssignmentOutcome` en T-036): se relee la semana y se dice el motivo.
-      const skipped = result.skipped.find((it) => it.agent_id === agentId);
-      if (skipped !== undefined || !result.assigned_agent_ids.includes(agentId)) {
-        setAssignSkippedReason(skipped?.reason ?? "El servidor no asignó el turno de ese día");
-        refreshWeek();
-        return false;
-      }
-
+  const assign = useCallback(
+    async (agentIds: readonly string[], dates: readonly IsoDate[], template: ShiftTemplate) => {
+      const result = await submit(
+        buildMatrixAssignmentInput(agentIds, datesForTemplate(template, dates), template),
+      );
+      // Se relee también si falló: el backend escribe agente por agente, así que un corte a mitad de
+      // camino pudo dejar a algunos asignados.
       refreshWeek();
-      return true;
+      return result ?? null;
     },
     [submit, refreshWeek],
   );
 
   function reload() {
-    setAssignSkippedReason(null);
     refreshWeek();
     rests.refresh();
   }
@@ -150,8 +139,7 @@ export function useShiftMatrix(campaignId: string, weekStart: string): ShiftMatr
     restsError: rests.state.status === "error" ? rests.state.error : null,
     isAssigning: assignState.status === "submitting",
     assignError: assignState.status === "error" ? assignState.error : null,
-    assignSkippedReason,
-    assignCell,
+    assign,
     reload,
   };
 }

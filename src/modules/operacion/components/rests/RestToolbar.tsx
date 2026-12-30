@@ -2,17 +2,15 @@
 
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
-import { cn } from "@/lib/utils/cn";
 
 import type { AbsenceStatus } from "../../types/absenceStatus";
 import type { IsoDate } from "../../types/primitives";
 import { agentsLabel } from "../../utils/format";
 import { restColumnLabel, type RestView } from "../../utils/restMatrix";
+import { ViewTabs } from "../shared/ViewTabs";
 
 /**
  * Qué agentes se ven y con qué estado se registran los descansos.
- *
- * Las vistas llevan su conteo: "Sin descanso (12)" es a la vez el aviso y el camino para resolverlo.
  */
 interface RestToolbarProps {
   view: RestView;
@@ -44,26 +42,16 @@ export function RestToolbar({
 }: RestToolbarProps) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <div role="group" aria-label="Qué agentes ver" className="flex">
-        {(Object.keys(VIEW_LABELS) as RestView[]).map((it) => (
-          <button
-            key={it}
-            type="button"
-            aria-pressed={view === it}
-            // La vista puesta no se deshabilita aunque se vacíe: es lo que pasa al resolver el último.
-            disabled={counts[it] === 0 && view !== it}
-            onClick={() => onViewChange(it)}
-            className={cn(
-              "h-[34px] border border-l-0 border-[var(--divider)] px-3 text-[13px] first:border-l disabled:opacity-45",
-              view === it
-                ? "bg-[var(--accent-800)] font-semibold text-[var(--bg)]"
-                : "text-[var(--text)] enabled:hover:bg-[var(--accent-100)]",
-            )}
-          >
-            {VIEW_LABELS[it]} ({counts[it]})
-          </button>
-        ))}
-      </div>
+      <ViewTabs
+        label="Qué agentes ver"
+        tabs={(Object.keys(VIEW_LABELS) as RestView[]).map((id) => ({
+          id,
+          label: VIEW_LABELS[id],
+          count: counts[id],
+        }))}
+        value={view}
+        onChange={onViewChange}
+      />
 
       <Input
         type="search"

@@ -278,11 +278,12 @@ export type {
 export {
   buildMatrixAssignmentInput,
   buildShiftMatrix,
-  matrixWithRows,
-  templateCoversDate,
+  datesForTemplate,
+  matrixAssignmentLabel,
 } from "./shiftMatrix";
 export type {
   ShiftMatrix,
+  ShiftView,
   ShiftMatrixCell,
   ShiftMatrixCellKind,
   ShiftMatrixRow,
@@ -297,7 +298,7 @@ export {
   rowsWithHoursDifference,
 } from "./shiftHoursSummary";
 export type { AgentHoursSummary, HoursDifferenceKind } from "./shiftHoursSummary";
-export { buildShiftWeekIssues, shiftWeekIssuesLabel } from "./shiftWeekIssues";
+export { buildShiftWeekIssues } from "./shiftWeekIssues";
 export type {
   ShiftIssueRule,
   ShiftIssueSeverity,

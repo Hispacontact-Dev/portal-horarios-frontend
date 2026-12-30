@@ -1,16 +1,6 @@
 "use client";
 
-import {
-  Fragment,
-  memo,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type MouseEvent,
-  type ReactNode,
-} from "react";
+import { Fragment, memo, useMemo, useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils/cn";
 import { weekdayOf } from "@/lib/utils/week";
@@ -18,6 +8,7 @@ import { weekdayOf } from "@/lib/utils/week";
 import { buildDayCells, type DayGridCell } from "../../engine/program";
 import { dayKey } from "../../engine/draft";
 import { buildSlots } from "../../engine/slots";
+import { useGridSelection } from "../../hooks/useGridSelection";
 import { opsCellVisual, type OpsCellStyle } from "../../theme/cell";
 import type { AbsenceStatus } from "../../types/absenceStatus";
 import type { Activity } from "../../types/activity";
@@ -25,12 +16,7 @@ import type { CoverageCountsByHour, CoverageTable } from "../../types/coverage";
 import type { Slot, SlotMinutes, TimeRange, Weekday } from "../../types/primitives";
 import type { DayProgram, ProgramCellContent } from "../../types/program";
 import { formatOpsDate, formatSlotLabel } from "../../utils/format";
-import {
-  moveSelection,
-  selectionBounds,
-  type GridCellPosition,
-  type GridSelection,
-} from "../../utils/gridSelection";
+import { selectionBounds, type GridSelection } from "../../utils/gridSelection";
 import {
   fitsSlots,
   slotHourGroups,
@@ -301,14 +287,6 @@ const GridRow = memo(function GridRow({
   );
 });
 
-/** La celda de la grilla debajo del puntero, o `null` si no es una franja. */
-function cellPosition(target: EventTarget): GridCellPosition | null {
-  if (!(target instanceof Element)) return null;
-  const slot = target.closest<HTMLElement>("[data-slot]")?.dataset.slot;
-  const row = target.closest<HTMLElement>("[data-row]")?.dataset.row;
-  return slot === undefined || row === undefined ? null : { row: Number(row), slot: Number(slot) };
-}
-
 export function ProgramGrid({
   rows,
   range,
@@ -339,61 +317,13 @@ export function ProgramGrid({
   const paint = useMemo(() => createPainter(activities, statuses), [activities, statuses]);
   const [showsCoverageDetail, setShowsCoverageDetail] = useState(false);
 
-  const regionRef = useRef<HTMLDivElement>(null);
-  const isDraggingRef = useRef(false);
-  // El botón se puede soltar fuera de la grilla, y ahí también termina el arrastre.
-  useEffect(() => {
-    function stop() {
-      isDraggingRef.current = false;
-    }
-    window.addEventListener("mouseup", stop);
-    return () => window.removeEventListener("mouseup", stop);
-  }, []);
-
-  function handleMouseDown(event: MouseEvent) {
-    if (onSelect === undefined || event.button !== 0) return;
-    const cell = cellPosition(event.target);
-    if (cell === null) return;
-    // Sin esto el arrastre selecciona el texto de la página.
-    event.preventDefault();
-    regionRef.current?.focus({ preventScroll: true });
-    isDraggingRef.current = true;
-    onSelect({
-      anchor: event.shiftKey && selection !== null ? selection.anchor : cell,
-      focus: cell,
-    });
-  }
-
-  function handleMouseOver(event: MouseEvent) {
-    if (!isDraggingRef.current || onSelect === undefined || selection === null) return;
-    const cell = cellPosition(event.target);
-    if (cell !== null) onSelect({ anchor: selection.anchor, focus: cell });
-  }
-
-  function handleKeyDown(event: KeyboardEvent) {
-    // Solo con el foco en la grilla: las teclas de sus botones son de ellos.
-    if (onSelect === undefined || event.target !== event.currentTarget) return;
-    if (event.key === "Escape") {
-      onSelect(null);
-      return;
-    }
-    if ((event.key === "Delete" || event.key === "Backspace") && selection !== null) {
-      event.preventDefault();
-      onErase?.();
-      return;
-    }
-    const next = moveSelection(selection, event.key, event.shiftKey, {
-      rows: rows.length,
-      slots: slots.length,
-    });
-    if (next === null) return;
-    event.preventDefault();
-    onSelect(next);
-    regionRef.current
-      ?.querySelector(`[data-row="${next.focus.row}"] [data-slot="${next.focus.slot}"]`)
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }
-
+  const grid = useGridSelection({
+    rowCount: rows.length,
+    slotCount: slots.length,
+    selection,
+    onSelect,
+    onErase,
+  });
   const bounds = selection === null ? null : selectionBounds(selection);
   const pinnedWidth = AGENT_WIDTH + (showsDate ? DAY_WIDTH + DATE_WIDTH : 0);
   const pinnedColumns = showsDate ? 3 : 1;
@@ -403,11 +333,11 @@ export function ProgramGrid({
     // Con foco propio para poder recorrerla con el teclado. `isolate` encierra los `z-index` de las
     // columnas quietas: sin él se le montarían encima a un diálogo.
     <div
-      ref={regionRef}
+      ref={grid.regionRef}
       role="region"
       aria-label="Grilla de programación"
       tabIndex={0}
-      onKeyDown={handleKeyDown}
+      onKeyDown={grid.onKeyDown}
       className="relative isolate min-h-[180px] overflow-auto border-l border-t border-[var(--divider)]"
     >
       <table
@@ -513,8 +443,8 @@ export function ProgramGrid({
           )}
         </thead>
         <tbody
-          onMouseDown={handleMouseDown}
-          onMouseOver={handleMouseOver}
+          onMouseDown={grid.onMouseDown}
+          onMouseOver={grid.onMouseOver}
           className={onSelect === undefined ? undefined : "[&_[data-slot]]:cursor-cell"}
         >
           {rows.map((row, index) => {

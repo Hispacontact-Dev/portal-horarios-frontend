@@ -1,7 +1,6 @@
 import { TurnosMatrizView } from "@ops/pages";
 
 export default function TurnosMatrizPage() {
-  // Sin `Suspense`: a diferencia de la biblioteca, esta pantalla no lee filtros de la URL. La semana
-  // la resuelve `useWeekNavigation` después de montar.
+  // La semana sale de la URL, y el `Suspense` que eso exige ya lo pone el layout del módulo.
   return <TurnosMatrizView />;
 }

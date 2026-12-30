@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/Button";
@@ -12,6 +11,7 @@ import { useToast } from "@/lib/hooks/useToast";
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
 import { OpsToast } from "../components/shared/OpsToast";
+import { ShiftSectionTabs } from "../components/shifts/ShiftSectionTabs";
 import { ShiftBulkAssignmentForm } from "../components/shifts/ShiftBulkAssignmentForm";
 import { ShiftTemplateForm } from "../components/shifts/ShiftTemplateForm";
 import { ShiftTemplateStatusConfirmation } from "../components/shifts/ShiftTemplateStatusConfirmation";
@@ -48,7 +48,7 @@ import {
  */
 
 // El adjetivo en singular, que es como entra en el copy del vacío. Las etiquetas del control están
-// en plural —"Activas", porque rotulan una lista— y pegarlas acá daría "ningún turno activas".
+// en plural —"Activos", porque rotulan una lista— y pegarlas acá daría "ningún turno activos".
 const STATUS_ADJECTIVE: Record<ShiftTemplateStatusFilter, string> = {
   enabled: "turno activo",
   disabled: "turno inactivo",
@@ -148,11 +148,11 @@ export function TurnosView() {
       return;
     }
 
-    // Nace activo, así que con el filtro en "Inactivas" la tabla no lo va a mostrar aunque se haya
+    // Nace activo, así que con el filtro en "Inactivos" la tabla no lo va a mostrar aunque se haya
     // creado bien. Se avisa en vez de dejar a alguien buscándolo. Mismo criterio que el alta de una
     // actividad.
     if (filters.filters.status === "disabled") {
-      toast.show(`${template.name} se creó y está activo: no aparece con el estado "Inactivas"`);
+      toast.show(`${template.name} se creó y está activo: no aparece en "Inactivos"`);
       return;
     }
 
@@ -196,86 +196,63 @@ export function TurnosView() {
   }
 
   return (
-    <div className="flex flex-col gap-[22px]">
+    <div className="flex flex-col gap-3">
       <OpsPageHeader
         section={section}
         action={
           <div className="flex flex-wrap items-center gap-4">
-            {/* La matriz es la otra mitad de Turnos: la biblioteca configura y la matriz muestra qué
-                quedó asignado (T-038). Se ofrece también a quien solo puede consultar. */}
-            <Link
-              href={`${section.path}/matriz`}
-              className="text-[13px] font-medium text-[var(--accent-700)] hover:underline"
-            >
-              Ver la matriz semanal
-            </Link>
+            <ShiftSectionTabs current="library" />
             {canToggle && <Button onClick={() => setCreateOpen(true)}>Nuevo turno</Button>}
           </div>
         }
       />
 
-      <section className="panel anim-up px-[22px] py-5" style={{ animationDelay: ".1s" }}>
-        <ShiftTemplatesFilters
-          status={filters.filters.status}
-          onStatusChange={filters.setStatus}
-          draftQuery={filters.draftQuery}
-          onDraftQueryChange={filters.setDraftQuery}
-          hasFilters={filters.hasFilters}
-          onClear={filters.clear}
-        />
-      </section>
+      <ShiftTemplatesFilters
+        status={filters.filters.status}
+        onStatusChange={filters.setStatus}
+        counts={{
+          enabled: templates.filter((it) => it.is_enabled).length,
+          disabled: templates.filter((it) => !it.is_enabled).length,
+          all: templates.length,
+        }}
+        draftQuery={filters.draftQuery}
+        onDraftQueryChange={filters.setDraftQuery}
+      />
 
-      <section className="panel anim-up px-[22px] py-5" style={{ animationDelay: ".15s" }}>
-        <header className="mb-3">
-          <h2 className="font-heading text-[15px] font-semibold uppercase tracking-[.04em]">
-            Turnos configurados
-          </h2>
-          {/* El alcance, dicho una vez para todas las filas: es constante, no una propiedad que cada
-              plantilla pueda tener distinta. Y es lo que explica por qué no hay filtro de campaña. */}
-          <p className="text-[12px] text-[var(--neutral-700)]">
-            Los turnos son reutilizables y valen para todas las campañas. La duración se calcula a
-            partir de la entrada y la salida, y la columna de agentes cuenta a quiénes lo tienen
-            asignado de hoy en adelante.
-          </p>
-        </header>
+      {isLoading && <OpsSkeleton rows={6} label="Cargando turnos…" />}
 
-        {isLoading && <OpsSkeleton rows={6} label="Cargando turnos…" />}
+      {error !== null && <ErrorState message={error.message} onRetry={reload} />}
 
-        {error !== null && <ErrorState message={error.message} onRetry={reload} />}
+      {emptyLibrary && (
+        <div className="flex flex-col items-center gap-3">
+          <EmptyState message="Todavía no hay turnos configurados en la biblioteca." />
+          {/* El vacío es donde se descubre que falta el primer turno, así que el clic va acá
+              además de en la cabecera. */}
+          {canToggle && <Button onClick={() => setCreateOpen(true)}>Crear el primer turno</Button>}
+        </div>
+      )}
 
-        {emptyLibrary && (
-          <div className="flex flex-col items-center gap-3">
-            <EmptyState message="Todavía no hay turnos configurados en la biblioteca." />
-            {/* El vacío es donde se descubre que falta el primer turno, así que el clic va acá
-                además de en la cabecera. */}
-            {canToggle && <Button onClick={() => setCreateOpen(true)}>Crear el primer turno</Button>}
-          </div>
-        )}
-
-        {!isLoading && error === null && templates.length > 0 && (
-          <>
-            {rows.length === 0 ? (
-              <EmptyState message={buildFilteredEmptyMessage(filters.filters)} />
-            ) : (
-              // Con ocho columnas la tabla ya no entra a ancho de laptop, así que se desplaza en vez
-              // de desbordar el panel. Mismo recurso que el maestro de agentes.
-              <div className="overflow-x-auto">
-                <ShiftTemplatesTable
-                  rows={rows}
-                  {...(canToggle
-                    ? {
-                        onToggleStatus: setTogglingStatus,
-                        onDuplicate: setDuplicating,
-                        onEdit: setEditing,
-                        onAssign: setAssigning,
-                      }
-                    : {})}
-                />
-              </div>
-            )}
-          </>
-        )}
-      </section>
+      {!isLoading && error === null && templates.length > 0 && (
+        <>
+          {rows.length === 0 ? (
+            <EmptyState message={buildFilteredEmptyMessage(filters.filters)} />
+          ) : (
+            <div className="overflow-x-auto">
+              <ShiftTemplatesTable
+                rows={rows}
+                {...(canToggle
+                  ? {
+                      onToggleStatus: setTogglingStatus,
+                      onDuplicate: setDuplicating,
+                      onEdit: setEditing,
+                      onAssign: setAssigning,
+                    }
+                  : {})}
+              />
+            </div>
+          )}
+        </>
+      )}
 
       {/* El formulario se monta recién al abrirse —`Modal` no renderiza nada cerrado—, así que cada
           alta arranca vacía sin tener que limpiar nada a mano. */}
