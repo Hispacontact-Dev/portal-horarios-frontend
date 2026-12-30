@@ -146,7 +146,9 @@ export function WeekCopyDialog({
               >
                 {weekOptions(values.source)}
               </Select>
-              <span className={HINT_CLASS}>Esta semana no se modifica.</span>
+              <span className={HINT_CLASS}>
+                No se modifica. Se copia lo que tiene guardado, sin los cambios sin guardar.
+              </span>
             </label>
             <label className={LABEL_CLASS}>
               A la semana
