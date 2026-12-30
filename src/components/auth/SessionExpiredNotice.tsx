@@ -17,7 +17,7 @@ export function SessionExpiredNotice() {
   return (
     <div
       role="status"
-      className="anim-up flex w-full max-w-[420px] flex-col gap-1.5 border border-[var(--accent-800)] bg-[var(--accent-100)] px-5 py-3.5"
+      className="anim-up flex w-full flex-col gap-1.5 border border-[var(--accent-800)] bg-[var(--accent-100)] px-5 py-3.5"
     >
       <b className="font-heading text-lg font-semibold uppercase tracking-[.04em] text-[var(--accent-800)]">
         {title}

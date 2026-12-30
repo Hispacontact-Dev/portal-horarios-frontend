@@ -5,6 +5,13 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/hooks/useAuth";
 import { ApiError } from "@/lib/api/client";
 import { NEXT_QUERY_PARAM } from "@/lib/session/constants";
+import { Corners } from "@/components/dashboard/Corners";
+import {
+  LOGIN_MODULE_COPY,
+  destinationAfterLogin,
+  redirectedModule,
+  type LoginModule,
+} from "@/lib/utils/login-module";
 
 const GENERIC_ERROR_MESSAGE = "Correo o contraseña incorrectos.";
 const LOCKED_ERROR_MESSAGE = "Tu cuenta está bloqueada temporalmente. Intenta más tarde.";
@@ -13,20 +20,18 @@ const CONNECTION_ERROR_MESSAGE = "No se pudo conectar con el servidor. Intenta d
 // Deja correr la animación de éxito antes de redirigir (coincide con la barra `fill`).
 const SUCCESS_REDIRECT_DELAY_MS = 1600;
 
-const Corners = () => (
-  <>
-    <i className="corner -left-[6px] -top-[6px]" />
-    <i className="corner -right-[6px] -top-[6px]" />
-    <i className="corner -bottom-[6px] -left-[6px]" />
-    <i className="corner -bottom-[6px] -right-[6px]" />
-  </>
-);
-
 const inputCls =
-  "w-full min-h-[42px] border border-[var(--divider)] bg-[#e9e9ea] px-2.5 text-sm text-[var(--text)] caret-[var(--accent)] outline-none transition-colors hover:border-[rgba(29,31,32,.45)] focus-visible:border-[var(--accent)]";
+  "w-full min-h-[46px] border border-[var(--divider)] bg-[#e9e9ea] px-2.5 text-sm text-[var(--text)] caret-[var(--accent)] outline-none transition-colors hover:border-[rgba(29,31,32,.45)] focus-visible:border-[var(--accent)]";
 
-export function LoginForm() {
-  const { login, isLoading } = useAuth();
+interface LoginFormProps {
+  module: LoginModule;
+  /** Avisa cuándo hay un inicio de sesión en curso o recién hecho. */
+  onEnteringChange: (isEntering: boolean) => void;
+}
+
+export function LoginForm({ module, onEnteringChange }: LoginFormProps) {
+  const { login, isLoading, session } = useAuth();
+  const { audience, submitLabel, openingMessage } = LOGIN_MODULE_COPY[module];
   const router = useRouter();
   const searchParams = useSearchParams();
   const [showPassword, setShowPassword] = useState(false);
@@ -38,14 +43,16 @@ export function LoginForm() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorMessage(null);
+    onEnteringChange(true);
     try {
       await login({ email, password });
       setDone(true);
-      const next = searchParams.get(NEXT_QUERY_PARAM);
+      const destination = destinationAfterLogin(module, searchParams.get(NEXT_QUERY_PARAM));
       setTimeout(() => {
-        router.replace(next || "/dashboard");
+        router.replace(destination);
       }, SUCCESS_REDIRECT_DELAY_MS);
     } catch (error) {
+      onEnteringChange(false);
       if (error instanceof ApiError) {
         if (error.status === 423) {
           setErrorMessage(LOCKED_ERROR_MESSAGE);
@@ -62,31 +69,32 @@ export function LoginForm() {
     }
   }
 
-  return (
-    <div
-      className="anim-up relative w-full max-w-[420px] border border-[var(--divider)] bg-[var(--bg)] px-8 py-[30px]"
-      style={{ animationDelay: ".2s" }}
-    >
-      <Corners />
+  // Quien eligió el acceso que no es el suyo entra igual: se le dice a dónde va.
+  const otherModule = session === null ? null : redirectedModule(module, session.role);
+  const successMessage =
+    otherModule === null
+      ? openingMessage
+      : `Tu cuenta es de ${LOGIN_MODULE_COPY[otherModule].label}. Te llevamos allá…`;
 
+  return (
+    <div className="flex min-h-[352px] flex-col">
       {!done ? (
         <>
-          <div className="mb-[18px] flex flex-wrap items-baseline justify-between gap-3">
-            <h1 className="font-heading text-[30px] font-semibold leading-tight">Iniciar sesión</h1>
-            <span className="bg-[var(--accent-100)] px-2.5 py-[3px] text-[11px] text-[var(--accent-800)]">
-              Junta Directiva · Líderes
-            </span>
+          <div className="mb-5 flex flex-col gap-1">
+            <h1 className="font-heading text-[38px] font-semibold leading-tight">Iniciar sesión</h1>
+            <p className="text-sm text-[var(--neutral-700)]">{audience}</p>
           </div>
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
             <div className="anim-up" style={{ animationDelay: ".4s" }}>
-              <label htmlFor="email" className="mb-[5px] block text-xs text-[rgba(29,31,32,.7)]">
+              <label htmlFor="email" className="mb-1.5 block text-[13px] text-[var(--neutral-700)]">
                 Correo electrónico
               </label>
               <input
                 id="email"
                 name="email"
                 type="email"
+                autoComplete="username"
                 required
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
@@ -96,13 +104,14 @@ export function LoginForm() {
             </div>
 
             <div className="anim-up" style={{ animationDelay: ".5s" }}>
-              <label htmlFor="password" className="mb-[5px] block text-xs text-[rgba(29,31,32,.7)]">
+              <label htmlFor="password" className="mb-1.5 block text-[13px] text-[var(--neutral-700)]">
                 Contraseña
               </label>
               <div className="relative">
                 <input
                   id="password"
                   name="password"
+                  autoComplete="current-password"
                   required
                   type={showPassword ? "text" : "password"}
                   value={password}
@@ -113,7 +122,7 @@ export function LoginForm() {
                 <button
                   type="button"
                   onClick={() => setShowPassword((show) => !show)}
-                  className="font-heading absolute right-1 top-1/2 h-8 -translate-y-1/2 px-2 text-xs font-semibold uppercase tracking-[.08em] text-[var(--accent)] hover:bg-[var(--accent-ghost)] active:bg-[var(--accent-ghost-strong)]"
+                  className="font-heading absolute right-1 top-1/2 h-9 -translate-y-1/2 px-2 text-xs font-semibold uppercase tracking-[.08em] text-[var(--accent)] hover:bg-[var(--accent-ghost)] active:bg-[var(--accent-ghost-strong)]"
                 >
                   {showPassword ? "Ocultar" : "Ver"}
                 </button>
@@ -121,13 +130,13 @@ export function LoginForm() {
             </div>
 
             {errorMessage && (
-              <p className="anim-up text-[13px] text-[var(--accent-800)]">{errorMessage}</p>
+              <p role="alert" className="anim-up text-[13px] text-[var(--accent-800)]">{errorMessage}</p>
             )}
 
             <button
               type="submit"
               disabled={isLoading}
-              className="font-heading anim-up relative mt-1 flex h-[46px] w-full items-center justify-center gap-2 border border-[var(--accent)] bg-[var(--accent)] text-[17px] font-semibold tracking-[.03em] text-[var(--bg)] transition-colors hover:bg-[var(--accent-600)] active:bg-[var(--accent-700)] disabled:cursor-wait"
+              className="font-heading anim-up relative mt-1 flex h-[50px] w-full items-center justify-center gap-2 border border-[var(--accent)] bg-[var(--accent)] text-[19px] font-semibold tracking-[.03em] text-[var(--bg)] transition-colors hover:bg-[var(--accent-600)] active:bg-[var(--accent-700)] disabled:cursor-wait"
               style={{ animationDelay: ".6s" }}
             >
               <Corners />
@@ -148,13 +157,16 @@ export function LoginForm() {
                   Verificando…
                 </>
               ) : (
-                "Entrar al portal"
+                submitLabel
               )}
             </button>
           </form>
         </>
       ) : (
-        <div className="anim-up flex flex-col items-center gap-3 py-2.5 text-center">
+        <div
+          role="status"
+          className="anim-up flex flex-1 flex-col items-center justify-center gap-3 text-center"
+        >
           <svg
             width="40"
             height="40"
@@ -169,7 +181,7 @@ export function LoginForm() {
             <path d="M20 6 9 17l-5-5" />
           </svg>
           <h2 className="font-heading text-[30px] font-semibold">Sesión iniciada</h2>
-          <p className="text-sm text-[rgba(29,31,32,.55)]">Cargando tu turno de hoy…</p>
+          <p className="text-sm text-[var(--neutral-700)]">{successMessage}</p>
           <div className="h-[3px] w-full bg-[var(--accent-100)]">
             <div
               className="h-full origin-left bg-[var(--accent)]"
