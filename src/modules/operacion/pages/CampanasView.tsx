@@ -88,7 +88,11 @@ export function CampanasView() {
             >
               Horario de {editing.name}
             </h2>
-            <CampaignSlotsForm campaign={editing} onSaved={handleSaved} />
+            <CampaignSlotsForm
+              campaign={editing}
+              onSaved={handleSaved}
+              onCancel={() => setEditing(null)}
+            />
           </div>
         )}
       </OpsModal>
