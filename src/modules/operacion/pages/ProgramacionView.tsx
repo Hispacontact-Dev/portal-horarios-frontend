@@ -250,6 +250,11 @@ function WeekPanel({
     () => filterProgramRows(allRows, filters, dirtyDayKeys),
     [allRows, filters, dirtyDayKeys],
   );
+  // Los cambios sin guardar que los filtros dejan fuera de la vista: siguen bloqueando la publicación,
+  // así que se cuentan aparte para que se sepa dónde buscarlos.
+  const hiddenDirtyCount =
+    dirtyDayKeys.size -
+    rows.filter(({ day }) => dirtyDayKeys.has(dayKey(day.agent_id, day.date))).length;
   const agentOptions = useMemo(
     () => (week?.agents ?? []).map((agent) => ({ id: agent.agent_id, label: agent.full_name })),
     [week?.agents],
@@ -366,6 +371,7 @@ function WeekPanel({
                 <>
                   <Badge className="border border-[var(--accent-800)] text-[var(--accent-800)]">
                     {dirtyDayKeys.size} {dirtyDayKeys.size === 1 ? "día" : "días"} sin guardar
+                    {hiddenDirtyCount > 0 && ` · ${hiddenDirtyCount} fuera de la vista`}
                   </Badge>
                   <button
                     type="button"

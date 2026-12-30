@@ -55,6 +55,12 @@ export function FilterMultiSelect({ label, options, value, onToggle }: FilterMul
     <div
       ref={rootRef}
       className="relative"
+      onBlur={(event) => {
+        // Salir con Tab la cierra. Sin destino es un clic en algo que no toma foco, y de eso se ocupa
+        // el `mousedown`.
+        const target = event.relatedTarget;
+        if (target !== null && !event.currentTarget.contains(target)) setOpen(false);
+      }}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || !isOpen) return;
         setOpen(false);
