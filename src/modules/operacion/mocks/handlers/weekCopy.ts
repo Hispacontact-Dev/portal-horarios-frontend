@@ -119,6 +119,28 @@ function copyWeek(body: unknown): WeekCopyResult {
     });
   }
 
+  // El día que deja de descansar recibe el turno del nuevo día de descanso, si no tenía uno: así
+  // correr el descanso no le quita horas a nadie. Se copia y no se mueve, igual que el backend.
+  const filledShifts: WeekCopyResult["filled_shifts"] = [];
+  for (const move of includes.has("shifts") ? restMoves : []) {
+    const freed = moved(move.source_date);
+    const key = `${move.agent_id}|${freed}`;
+    const shift = shifts.find(
+      (it) => it.agent_id === move.agent_id && it.date === move.target_date,
+    );
+    if (shift === undefined || withShift.has(key) || resting.has(key)) continue;
+    shifts.push({ ...shift, date: freed });
+    withShift.add(key);
+    filledShifts.push({
+      agent_id: move.agent_id,
+      full_name: move.full_name,
+      date: freed,
+      from_date: move.target_date,
+      start: shift.start,
+      end: shift.end,
+    });
+  }
+
   const enabledActivities = new Set(
     state.activities
       .filter((it) => it.campaign_id === input.campaign_id && it.is_enabled)
@@ -201,6 +223,7 @@ function copyWeek(body: unknown): WeekCopyResult {
     day_programs: programs.length,
     replaced,
     rest_moves: restMoves.sort((a, b) => a.full_name.localeCompare(b.full_name, "es")),
+    filled_shifts: filledShifts,
     days_without_shift: sourceRests
       .map((it) => ({ agent_id: it.agent_id, full_name: nameOf(it.agent_id), date: moved(it.date) }))
       .filter((it) => {

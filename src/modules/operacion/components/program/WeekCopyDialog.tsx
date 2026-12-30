@@ -190,8 +190,9 @@ export function WeekCopyDialog({
               <span className="text-[13px] text-[var(--text)]">Rotar los descansos un día</span>
             </div>
             <span className={HINT_CLASS}>
-              Quien descansó el martes descansa el miércoles, y el del domingo pasa al lunes. En la
-              revisión se puede cambiar el día de cada uno.
+              Quien descansó el martes descansa el miércoles y trabaja el martes con el turno del
+              miércoles. El del domingo pasa al lunes. En la revisión se puede cambiar el día de cada
+              uno.
             </span>
           </div>
 

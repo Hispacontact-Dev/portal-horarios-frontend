@@ -10,7 +10,7 @@ import type { ClassifiedError } from "@/lib/api/errors";
 
 import { weekDatesOf } from "../../engine/week";
 import type { RestDateAdjustment, WeekCopyResult } from "../../types/weekCopy";
-import { formatOpsDayLabel, formatOpsWeekday } from "../../utils/format";
+import { formatOpsDayLabel, formatOpsWeekday, formatTimeRangeLabel } from "../../utils/format";
 import { weekCopyCountsLabel } from "../../utils/weekCopy";
 
 /**
@@ -19,8 +19,9 @@ import { weekCopyCountsLabel } from "../../utils/weekCopy";
  * Presentacional: lo calculó el backend. Lo único que se decide acá es el día de cada descanso y si
  * se reemplaza lo que el destino ya tenía.
  *
- * **Los huecos se muestran y no se resuelven solos.** Rotar un descanso no mueve turnos: el día que
- * dejó de descansar puede quedar sin jornada, y ponerle una es una decisión de Planeación.
+ * **Correr un descanso conserva las horas**: el día que deja de descansar recibe el turno del nuevo día
+ * de descanso, y se muestra acá porque es un turno que la semana de origen no tenía. Los que no hay
+ * con qué cubrir se muestran como huecos.
  */
 interface WeekCopyReviewProps {
   review: WeekCopyResult;
@@ -124,13 +125,33 @@ export function WeekCopyReview({
         </section>
       )}
 
+      {review.filled_shifts.length > 0 && (
+        <section className="flex flex-col gap-1.5">
+          <h3 className={SECTION_TITLE_CLASS}>
+            Días que reciben turno ({review.filled_shifts.length})
+          </h3>
+          <p className={MUTED_CLASS}>
+            Dejan de ser descanso y toman el turno del nuevo día de descanso, para que el agente
+            conserve sus horas.
+          </p>
+          <ul className={LIST_CLASS}>
+            {review.filled_shifts.map((shift) => (
+              <li key={`${shift.agent_id}|${shift.date}`}>
+                {shift.full_name} · {formatOpsDayLabel(shift.date)} · {formatTimeRangeLabel(shift)}
+                <span className={MUTED_CLASS}> · el del {formatOpsWeekday(shift.from_date)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {review.days_without_shift.length > 0 && (
         <section className="flex flex-col gap-1.5">
           <h3 className={SECTION_TITLE_CLASS}>
             Días que quedan sin turno ni descanso ({review.days_without_shift.length})
           </h3>
           <p className={MUTED_CLASS}>
-            Dejaron de ser descanso y no tenían un turno guardado. Se pueden completar después en la
+            Dejan de ser descanso y no hay un turno que pasarles. Se pueden completar después en la
             matriz de turnos.
           </p>
           <ul className={LIST_CLASS}>
