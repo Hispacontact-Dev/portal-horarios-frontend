@@ -12,6 +12,7 @@ import { useToast } from "@/lib/hooks/useToast";
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
 import { RestBulkAssignmentForm } from "../components/rests/RestBulkAssignmentForm";
 import { RestChangeDialog } from "../components/rests/RestChangeDialog";
+import { RestDayPanel } from "../components/rests/RestDayPanel";
 import { RestMatrixTable } from "../components/rests/RestMatrixTable";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
 import { WeekSelector } from "../components/shared/WeekSelector";
@@ -39,8 +40,9 @@ import { opsSectionByKey } from "../utils/sections";
  * propios: dos selectores de campaña en la misma pantalla serían dos verdades que se contradicen.
  *
  * **Asigna de a un agente-día** (T-043), tocando una celda libre, **o un día a varios agentes**
- * (T-044), desde su propio panel. **Mueve o quita** un descanso tocándolo (T-045). Lo que no hace: el
- * panel de agentes por día (T-046) y la rotación al copiar una semana (T-047).
+ * (T-044), desde su propio panel. **Mueve o quita** un descanso tocándolo (T-045). Arriba de la matriz,
+ * **quién descansa cada día** con nombre y conteo (T-046). Lo que no hace: la rotación al copiar una
+ * semana (T-047).
  */
 const WEEK_RANGE = 8;
 
@@ -132,6 +134,7 @@ function RestsPanel({ campaignId, weekStart, canWrite, onBulkAssign, onModify }:
     refreshWeek();
   }, [reloadRests, refreshWeek]);
   const assignment = useRestAssignment({ onSaved: reloadWeek });
+  const [chosenDate, setChosenDate] = useState<IsoDate | null>(null);
 
   const isPublished = weekProgram?.state === "published";
   // La semana publicada no se corrige desde acá, igual que en la matriz de turnos. Sin programación
@@ -140,6 +143,12 @@ function RestsPanel({ campaignId, weekStart, canWrite, onBulkAssign, onModify }:
   const canAssign = canWrite && !isPublished && weekProgram !== null && statuses.length > 0;
   // Mover o quitar no usa el catálogo de estados: el descanso conserva el que tenía.
   const canModify = canWrite && !isPublished && weekProgram !== null;
+  const modifyProps = canModify
+    ? {
+        onModify: (row: RestMatrixRow, date: IsoDate) =>
+          onModify({ week: weekProgram, row, date, reloadWeek }),
+      }
+    : {};
   // El catálogo llegó y no tiene ningún estado en circulación. `isLoading` incluido: mientras viaja,
   // `statuses` está vacío y el aviso diría que no hay estados sin haberlos pedido todavía.
   const catalogIsEmpty =
@@ -162,6 +171,13 @@ function RestsPanel({ campaignId, weekStart, canWrite, onBulkAssign, onModify }:
   if (matrix.rows.length === 0) {
     return <EmptyState message="La campaña no tiene agentes activos." />;
   }
+
+  // Arranca en el día en curso según el servidor, o en el lunes si la semana no lo contiene. El
+  // elegido no se arrastra a otra semana. Mismo criterio que la pantalla de programación.
+  const today = weekProgram?.server_today;
+  const defaultDate = today !== undefined && matrix.dates.includes(today) ? today : matrix.dates[0];
+  const panelDate =
+    chosenDate !== null && matrix.dates.includes(chosenDate) ? chosenDate : defaultDate;
 
   return (
     <div className="flex flex-col gap-3">
@@ -260,6 +276,13 @@ function RestsPanel({ campaignId, weekStart, canWrite, onBulkAssign, onModify }:
         </p>
       )}
 
+      <RestDayPanel
+        matrix={matrix}
+        date={panelDate}
+        onSelectDate={setChosenDate}
+        {...modifyProps}
+      />
+
       {/* Nueve columnas no entran a ancho de laptop: la tabla se desplaza en vez de desbordar el
           panel. Mismo recurso que la matriz de turnos y el maestro de agentes. */}
       <div className="overflow-x-auto">
@@ -273,12 +296,7 @@ function RestsPanel({ campaignId, weekStart, canWrite, onBulkAssign, onModify }:
                   void assignment.assign(agentId, date, statusId),
               }
             : {})}
-          {...(canModify
-            ? {
-                onModify: (row: RestMatrixRow, date: IsoDate) =>
-                  onModify({ week: weekProgram, row, date, reloadWeek }),
-              }
-            : {})}
+          {...modifyProps}
         />
       </div>
     </div>

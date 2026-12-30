@@ -4,12 +4,16 @@ import { useState } from "react";
 
 import { Select } from "@/components/ui/Select";
 import { Table, Th, TheadRow } from "@/components/ui/Table";
-import { weekdayOf } from "@/lib/utils/week";
 
 import type { AbsenceStatus } from "../../types/absenceStatus";
 import type { IsoDate } from "../../types/primitives";
-import { formatOpsDate, formatOpsDayLabel } from "../../utils/format";
-import { restCellBlock, type RestMatrix, type RestMatrixRow } from "../../utils/restMatrix";
+import { formatOpsDayLabel } from "../../utils/format";
+import {
+  restCellBlock,
+  restColumnLabel,
+  type RestMatrix,
+  type RestMatrixRow,
+} from "../../utils/restMatrix";
 
 /**
  * La matriz semanal de descansos, fila por agente y columna por día (T-042), con la asignación de un
@@ -50,23 +54,6 @@ interface RestMatrixTableProps {
 
 const CELL = "px-3 py-2";
 const MUTED = "text-[12px] text-[var(--neutral-700)]";
-
-// Los días de la semana abreviados, que es lo que entra en siete columnas. Mismo criterio que la
-// matriz de turnos y que la cabecera de la grilla.
-const SHORT_WEEKDAY: Record<string, string> = {
-  monday: "Lun",
-  tuesday: "Mar",
-  wednesday: "Mié",
-  thursday: "Jue",
-  friday: "Vie",
-  saturday: "Sáb",
-  sunday: "Dom",
-};
-
-/** La cabecera de una columna: "Lun 22/12". El año queda afuera: la semana entera es del mismo. */
-function columnLabel(date: IsoDate): string {
-  return `${SHORT_WEEKDAY[weekdayOf(date)]} ${formatOpsDate(date).slice(0, 5)}`;
-}
 
 export function RestMatrixTable({
   matrix,
@@ -109,7 +96,7 @@ export function RestMatrixTable({
           <Th className="sticky left-0 z-10 w-[220px] bg-[var(--bg)]">Agente</Th>
           {matrix.dates.map((date) => (
             <Th key={date} className="w-[120px]">
-              {columnLabel(date)}
+              {restColumnLabel(date)}
             </Th>
           ))}
           <Th className="w-[120px] text-right">Descansos</Th>

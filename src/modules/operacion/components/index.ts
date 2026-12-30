@@ -31,6 +31,7 @@ export { RestMatrixTable } from "./rests/RestMatrixTable";
 export { RestBulkAssignmentForm } from "./rests/RestBulkAssignmentForm";
 export { RestBulkAssignmentReview } from "./rests/RestBulkAssignmentReview";
 export { RestChangeDialog } from "./rests/RestChangeDialog";
+export { RestDayPanel } from "./rests/RestDayPanel";
 export { ProgramCellLegend } from "./program/ProgramCellLegend";
 export { AgentBulkReview } from "./agents/AgentBulkReview";
 export { ShiftTemplatesFilters } from "./shifts/ShiftTemplatesFilters";
