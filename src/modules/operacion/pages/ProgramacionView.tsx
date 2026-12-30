@@ -403,7 +403,7 @@ function WeekPanel({ campaignId, weekStart, weeks, onOpenWeek }: WeekPanelProps)
           </div>
         )}
 
-        {state.status === "empty" && (
+        {(state.status === "empty" || (state.status === "success" && rows.length === 0)) && (
           <EmptyState message="Esta campaña no tiene agentes activos en la semana elegida." />
         )}
 
