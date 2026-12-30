@@ -4,7 +4,7 @@
 
 import { z } from "zod";
 
-import { isoDateSchema } from "./primitives";
+import { isoDateSchema, timeOfDaySchema } from "./primitives";
 
 /** Lo que se puede elegir copiar: turnos, descansos y la programación por franjas. */
 export const weekCopyPartSchema = z.enum(["shifts", "rests", "activities"]);
@@ -64,7 +64,18 @@ export const weekCopyResultSchema = weekCopyCountsSchema.extend({
   /** Lo que ya había en el destino y se reemplaza. */
   replaced: weekCopyCountsSchema,
   rest_moves: z.array(weekCopyRestMoveSchema),
-  /** Días que dejaron de descansar y no tienen turno. */
+  /** Días que dejaron de descansar y reciben el turno del nuevo día de descanso (`from_date`). */
+  filled_shifts: z.array(
+    z.object({
+      agent_id: z.string(),
+      full_name: z.string(),
+      date: isoDateSchema,
+      from_date: isoDateSchema,
+      start: timeOfDaySchema,
+      end: timeOfDaySchema,
+    }),
+  ),
+  /** Días que dejaron de descansar y quedan sin turno. */
   days_without_shift: z.array(
     z.object({ agent_id: z.string(), full_name: z.string(), date: isoDateSchema }),
   ),
