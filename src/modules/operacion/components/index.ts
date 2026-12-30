@@ -28,6 +28,7 @@ export { RestDayChip } from "./shared/RestDayChip";
 export { WeekSelector } from "./shared/WeekSelector";
 export { WeekStateBadge } from "./shared/WeekStateBadge";
 export { ProgramApplyShift } from "./program/ProgramApplyShift";
+export { ProgramGrid } from "./program/ProgramGrid";
 export { WeekCopyDialog } from "./program/WeekCopyDialog";
 export { WeekCopyReview } from "./program/WeekCopyReview";
 export { RestMatrixTable } from "./rests/RestMatrixTable";
