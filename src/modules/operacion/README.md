@@ -725,8 +725,8 @@ lunes después de montar, que evita el desajuste de hidratación— y el selecto
 hook resolvió.
 
 Hoy el hook y el selector los usa sólo `MiHorarioView`. **`ProgramacionView` todavía tiene su propia
-copia** de la navegación —`weekLabel` local con `formatDayKey` del chasis, su `useState` del lunes y
-sus propios límites—, así que los límites de semana están definidos en dos lugares. Migrarla es
+copia** de la navegación —`weekLabel` local con `formatDayKey` del chasis, el lunes en la URL
+(`useProgramFilters`, T-052) y sus propios límites—, así que los límites de semana están definidos en dos lugares. Migrarla es
 trabajo aparte: es la pantalla de la grilla y la toca BL-06.
 
 ### Lo que T-011 no construyó, y por qué

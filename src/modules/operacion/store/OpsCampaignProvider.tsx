@@ -24,12 +24,12 @@ export const CAMPAIGN_PARAM = "campana";
 /**
  * Los filtros que no sobreviven a un cambio de campaña.
  *
- * Hoy es uno solo: la actividad pertenece a una campaña (no hay actividad sin campaña), así que la
- * elegida no existe en la siguiente y dejaría la lista vacía con el control en blanco. Lo que vale
+ * La actividad y el agente pertenecen a una campaña, así que los elegidos no existen en la siguiente
+ * y dejarían la lista vacía con el control en blanco. Lo que vale
  * en cualquier campaña —el estado, la búsqueda, la semana elegida— sigue puesto. La lista está acá
  * y no repartida por las vistas para que una sub-pestaña nueva no tenga que acordarse de limpiar.
  */
-const CAMPAIGN_DEPENDENT_PARAMS = ["actividad"] as const;
+const CAMPAIGN_DEPENDENT_PARAMS = ["actividad", "agente"] as const;
 
 // Identidad estable mientras no hay catálogo: un `[]` nuevo por render invalidaría los `useMemo`
 // de quien lo consume.

@@ -23,6 +23,8 @@ export { AgentBulkTemplate } from "./agents/AgentBulkTemplate";
 export { AgentActivitiesField } from "./agents/AgentActivitiesField";
 export { ActivityChip, resolveCellLabel } from "./shared/ActivityChip";
 export type { CellLabel } from "./shared/ActivityChip";
+export { FilterMultiSelect } from "./shared/FilterMultiSelect";
+export type { FilterOption } from "./shared/FilterMultiSelect";
 export { OpsSkeleton } from "./shared/OpsSkeleton";
 export { RestDayChip } from "./shared/RestDayChip";
 export { WeekSelector } from "./shared/WeekSelector";
