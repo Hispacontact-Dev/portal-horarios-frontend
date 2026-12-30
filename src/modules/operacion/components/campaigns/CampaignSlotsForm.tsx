@@ -35,13 +35,14 @@ interface CampaignSlotsFormProps {
   campaign: Campaign;
   /** Se llama con la campaña que contestó el backend, ya con la configuración nueva. */
   onSaved: (campaign: Campaign) => void;
+  onCancel: () => void;
 }
 
 const LABEL_CLASS = "flex flex-col gap-1.5 text-[13px] text-[var(--text)]";
 const HINT_CLASS = "text-[12px] text-[var(--neutral-700)]";
 const FIELD_ERROR_CLASS = "text-xs text-[var(--accent-800)]";
 
-export function CampaignSlotsForm({ campaign, onSaved }: CampaignSlotsFormProps) {
+export function CampaignSlotsForm({ campaign, onSaved, onCancel }: CampaignSlotsFormProps) {
   const form = useCampaignSlotsForm({ campaign, onSaved });
   const baseId = useId();
 
@@ -159,14 +160,19 @@ export function CampaignSlotsForm({ campaign, onSaved }: CampaignSlotsFormProps)
 
       <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--divider)] pt-4">
         <span className={HINT_CLASS}>
-          El valor por omisión de la operación es {DEFAULT_CAMPAIGN_SLOTS.operating_start}–
+          Lo habitual es {DEFAULT_CAMPAIGN_SLOTS.operating_start}–
           {DEFAULT_CAMPAIGN_SLOTS.operating_end} cada {DEFAULT_CAMPAIGN_SLOTS.slot_minutes} minutos.
         </span>
         {/* Sin cambios queda deshabilitado: un `PUT` que no cambia nada es una escritura y una
             entrada de auditoría de más. */}
-        <Button type="submit" disabled={form.isSubmitting || !form.hasChanges}>
-          Revisar cambios
-        </Button>
+        <div className="flex gap-2">
+          <Button type="button" variant="secondary" onClick={onCancel}>
+            Cancelar
+          </Button>
+          <Button type="submit" disabled={form.isSubmitting || !form.hasChanges}>
+            Revisar cambios
+          </Button>
+        </div>
       </div>
     </form>
   );

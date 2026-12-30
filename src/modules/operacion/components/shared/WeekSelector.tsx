@@ -45,7 +45,7 @@ export function WeekSelector({ navigation, className }: WeekSelectorProps) {
 
       {/* `aria-live`: quien navega con lector de pantalla mueve el foco en la flecha y necesita que
           el cambio de semana se anuncie solo, porque la etiqueta no está dentro del botón. */}
-      <span aria-live="polite" className="min-w-[180px] text-center text-sm">
+      <span aria-live="polite" className="min-w-[150px] text-center text-sm sm:min-w-[180px]">
         {label}
       </span>
 
