@@ -33,9 +33,8 @@ export interface UseProgramShiftApplyResult {
   template: ShiftTemplate | null;
   /** Qué falta para poder aplicar, o `null` cuando no falta nada. */
   blockedBy: string | null;
-  /** El resultado de la última aplicación, para poder contar qué se perdió. */
-  lastResult: ApplyShiftToDaysResult | null;
-  applyToDays: (days: readonly DayProgram[]) => void;
+  /** Devuelve qué cambió, para poder contar qué se perdió, o `null` si no había qué aplicar. */
+  applyToDays: (days: readonly DayProgram[]) => ApplyShiftToDaysResult | null;
 }
 
 /**
@@ -58,7 +57,6 @@ export function useProgramShiftApply(
 ): UseProgramShiftApplyResult {
   const { templates: allTemplates, isLoading, error } = useShiftTemplates();
   const [choices, setChoices] = useState<ProgramShiftApplyChoices>(NO_CHOICES);
-  const [lastResult, setLastResult] = useState<ApplyShiftToDaysResult | null>(null);
 
   const templates = useMemo(
     () => allTemplates.filter((it) => it.is_enabled),
@@ -72,9 +70,6 @@ export function useProgramShiftApply(
 
   const setChoice = useCallback((field: keyof ProgramShiftApplyChoices, value: string) => {
     setChoices((current) => ({ ...current, [field]: value }));
-    // El resultado anterior deja de describir lo que se va a aplicar, así que se retira en vez de
-    // quedar colgado debajo de otros valores.
-    setLastResult(null);
   }, []);
 
   const needsBreak = template?.breaks.some((it) => it.kind === "break") ?? false;
@@ -91,7 +86,7 @@ export function useProgramShiftApply(
 
   const applyToDays = useCallback(
     (days: readonly DayProgram[]) => {
-      if (week === null || template === null) return;
+      if (week === null || template === null) return null;
 
       const result = applyShiftToDays(days, {
         breaks: template.breaks,
@@ -103,7 +98,7 @@ export function useProgramShiftApply(
       for (const applied of result.applied) {
         setDaySegments(applied.day, applied.segments);
       }
-      setLastResult(result);
+      return result;
     },
     [week, template, choices.breakStatusId, choices.lunchStatusId, setDaySegments],
   );
@@ -116,7 +111,6 @@ export function useProgramShiftApply(
     templatesError: error?.message ?? null,
     template,
     blockedBy,
-    lastResult,
     applyToDays,
   };
 }

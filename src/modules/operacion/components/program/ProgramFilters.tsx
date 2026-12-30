@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 import { formatDayKey } from "@/lib/utils/date";
 import { cn } from "@/lib/utils/cn";
 import { weekdayOf } from "@/lib/utils/week";
@@ -25,6 +27,8 @@ interface ProgramFiltersProps {
   agents: readonly FilterOption[];
   activities: readonly FilterOption[];
   weekdayLabels: Record<Weekday, string>;
+  /** Lo que va al final de la fila: el estado de la semana. */
+  trailing?: ReactNode;
 }
 
 // Más etiquetas que estas ocupan varias filas y tapan la grilla: se resumen en una sola.
@@ -86,6 +90,7 @@ export function ProgramFilters({
   agents,
   activities,
   weekdayLabels,
+  trailing,
 }: ProgramFiltersProps) {
   const { filters, setDays, toggleDay, toggleAgent, toggleActivity, hasFilters, clear } = state;
   const hasChips = filters.agentIds.length > 0 || filters.activityIds.length > 0;
@@ -101,7 +106,7 @@ export function ProgramFilters({
   }
 
   return (
-    <div className="mb-3 flex flex-col gap-2">
+    <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <div role="group" aria-label="Días" className="flex">
           {dates.map((date) => {
@@ -155,6 +160,8 @@ export function ProgramFilters({
         >
           Limpiar
         </button>
+
+        {trailing !== undefined && <div className="ml-auto flex items-center gap-2">{trailing}</div>}
       </div>
 
       {hasChips && (

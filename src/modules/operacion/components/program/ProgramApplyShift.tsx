@@ -1,5 +1,8 @@
 "use client";
 
+import { useId } from "react";
+
+import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 
 import type { ApplyShiftToDaysResult } from "../../engine/program";
@@ -8,7 +11,7 @@ import type { ShiftTemplate } from "../../types/shift";
 import type { ProgramShiftApplyChoices } from "../../hooks/useProgramShiftApply";
 
 /**
- * Elegir el turno con el que se genera el día y aplicarlo a toda la campaña.
+ * Elegir el turno con el que se genera el día y aplicarlo, en un diálogo.
  *
  * Lo que se elige acá es **de dónde salen el break y el almuerzo**, no la jornada: la jornada de cada
  * agente-día es la que ya tiene asignada. El copy lo dice porque es lo que evita la lectura de que
@@ -25,10 +28,10 @@ interface ProgramApplyShiftProps {
   template: ShiftTemplate | null;
   statuses: readonly AbsenceStatus[];
   blockedBy: string | null;
-  lastResult: ApplyShiftToDaysResult | null;
-  /** Cuántos agentes tiene la semana en pantalla, para nombrar el alcance del botón. */
-  agentCount: number;
-  onApplyAll: () => void;
+  /** A quién se le aplica, en palabras: "136 agentes · Mié 30/12/2026". */
+  scopeLabel: string;
+  onApply: () => void;
+  onClose: () => void;
 }
 
 const LABEL_CLASS = "mb-1 block text-[11px] uppercase tracking-[.12em] text-[var(--neutral-700)]";
@@ -46,7 +49,7 @@ function breaksLabel(template: ShiftTemplate): string {
 }
 
 /** Qué pasó al aplicar, en una línea. Sin tramos perdidos no dice nada de tramos perdidos. */
-function resultLabel(result: ApplyShiftToDaysResult): string {
+export function applyResultLabel(result: ApplyShiftToDaysResult): string {
   const parts = [
     `${result.applied.length} ${result.applied.length === 1 ? "día generado" : "días generados"}`,
   ];
@@ -68,26 +71,31 @@ export function ProgramApplyShift({
   template,
   statuses,
   blockedBy,
-  lastResult,
-  agentCount,
-  onApplyAll,
+  scopeLabel,
+  onApply,
+  onClose,
 }: ProgramApplyShiftProps) {
+  const titleId = useId();
   // Solo se piden los estados que el turno elegido va a usar: pedir el del almuerzo para un turno
   // que no almuerza sería pedir una decisión que no se va a aplicar a nada.
   const needsBreak = template?.breaks.some((it) => it.kind === "break") ?? false;
   const needsLunch = template?.breaks.some((it) => it.kind === "lunch") ?? false;
 
   return (
-    <section className="panel anim-up px-[22px] py-5" style={{ animationDelay: ".13s" }}>
-      <header className="mb-3">
-        <h2 className="text-[13px] font-semibold tracking-wide text-[var(--text)]">
-          Aplicar un turno a la grilla
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      className="panel w-[min(92vw,560px)] bg-[var(--bg)] px-[22px] py-5"
+    >
+      <header className="mb-4">
+        <h2 id={titleId} className="font-heading text-[22px] font-semibold uppercase leading-none">
+          Poner breaks y almuerzos
         </h2>
+        <p className="mt-3 text-[13px] text-[var(--text)]">{scopeLabel}</p>
         <p className="mt-1 text-[12px] text-[var(--neutral-700)]">
-          Genera el día de cada agente sobre la jornada que ya tiene asignada: del turno elegido se
-          toman solo el break y el almuerzo. Lo que ya estaba asignado se conserva, salvo lo que
-          quede fuera de la jornada o debajo de un descanso. Queda en el borrador hasta que lo
-          guardes.
+          Se toman del turno que elijas. La jornada de cada agente y lo ya programado no cambian,
+          salvo donde caiga un descanso.
         </p>
       </header>
 
@@ -153,15 +161,6 @@ export function ProgramApplyShift({
             </Select>
           </label>
         )}
-
-        <button
-          type="button"
-          onClick={onApplyAll}
-          disabled={blockedBy !== null || agentCount === 0}
-          className="h-[38px] border border-[var(--accent)] px-4 text-sm text-[var(--accent-700)] hover:bg-[var(--accent-100)] disabled:opacity-45"
-        >
-          Aplicar al día de los {agentCount} agentes
-        </button>
       </div>
 
       {template !== null && (
@@ -174,11 +173,14 @@ export function ProgramApplyShift({
         <p className="mt-3 text-[12px] text-[var(--neutral-700)]">{blockedBy}</p>
       )}
 
-      {lastResult !== null && (
-        <p role="status" className="mt-3 text-[12px] text-[var(--accent-700)]">
-          {resultLabel(lastResult)}
-        </p>
-      )}
-    </section>
+      <footer className="mt-5 flex justify-end gap-2">
+        <Button variant="secondary" onClick={onClose}>
+          Cancelar
+        </Button>
+        <Button onClick={onApply} disabled={blockedBy !== null}>
+          Aplicar
+        </Button>
+      </footer>
+    </div>
   );
 }

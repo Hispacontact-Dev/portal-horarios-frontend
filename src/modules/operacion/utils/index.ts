@@ -337,6 +337,8 @@ export type {
   RestIssueRule,
   RestWeekIssues,
 } from "./restWeekIssues";
+export { moveSelection, selectionBounds } from "./gridSelection";
+export type { GridCellPosition, GridSelection, GridSelectionBounds } from "./gridSelection";
 export {
   daysFromParams,
   daysToParams,

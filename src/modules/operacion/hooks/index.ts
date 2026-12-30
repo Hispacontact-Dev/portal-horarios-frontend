@@ -58,7 +58,6 @@ export type {
   UseProgramShiftApplyResult,
 } from "./useProgramShiftApply";
 export { usePublishWeek } from "./usePublishWeek";
-export { useCoverageCheck } from "./useCoverageCheck";
 export { useAgentBulkFile } from "./useAgentBulkFile";
 export type { AgentBulkFileState, UseAgentBulkFileOptions } from "./useAgentBulkFile";
 export { useAgentBulkSubmit, AGENT_BULK_BATCH_SIZE } from "./useAgentBulkSubmit";

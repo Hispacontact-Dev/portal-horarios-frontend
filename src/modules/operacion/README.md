@@ -171,7 +171,7 @@ un `useState` local—, y cambiarla en una no significaba nada en la otra.
 | Pieza | Dónde | Qué hace |
 |---|---|---|
 | El proveedor | `store/OpsCampaignProvider.tsx` | Lee `?campana`, la resuelve contra el catálogo y la expone con `useOpsCampaign()`. Montado en el layout, envolviendo las sub-pestañas |
-| El selector | `components/layout/OpsCampaignSelector.tsx` | El combo de la cabecera, con los estados reales del catálogo (carga, error con reintento, sin campañas). No decide nada |
+| El selector | `components/layout/OpsCampaignSelector.tsx` | El combo que `OpsPageHeader` pone al lado del título, con los estados reales del catálogo (carga, error con reintento, sin campañas). No decide nada |
 | El alcance | `utils/sections.ts` | `sectionUsesCampaign` y `opsSectionOfPath`: qué sub-pestaña trabaja sobre una campaña |
 
 Tres cosas que se decidieron acá:
@@ -435,12 +435,11 @@ celda se pinta igual: lo que se pierde es el color, no la programación.
 
 | Pantalla | Qué usa |
 |---|---|
-| `components/program/ProgramCellLegend.tsx`, en `/operacion/programacion` | Los seis estilos, con el catálogo real de la campaña |
+| `components/program/ProgramGrid.tsx` y `ProgramPalette.tsx`, en `/operacion/programacion` | Las celdas y su paleta, que es a la vez la leyenda, con el catálogo real de la campaña |
 | `pages/MiHorarioView.tsx`, en `/operacion/mi-horario` | `activity` y `absence`, con el tamaño de una barra de fila |
 
-La leyenda no es un andamio: la herramienta actual tiene la suya y la grilla la va a necesitar igual,
-porque el color de una actividad lo configura cada campaña y no hay forma de deducirlo mirando la
-celda. `ACTIVITY_PALETTE`, en cambio, **todavía no tiene consumidor en pantalla**: su lugar es el
+La grilla necesita la leyenda a la vista: el color de una actividad lo configura cada campaña y no hay
+forma de deducirlo mirando la celda. `ACTIVITY_PALETTE`, en cambio, **todavía no tiene consumidor en pantalla**: su lugar es el
 selector de color del catálogo de actividades, que no está construido.
 
 ## Capa de datos (`api/`)
@@ -586,7 +585,7 @@ el módulo funciona completo" sería falso.
 
 ### El auto-chequeo
 
-Cincuenta y ocho filas repartidas en las ocho sub-pestañas (`OpsMockSelfCheck`). Existe porque el
+Cincuenta y nueve filas repartidas en las ocho sub-pestañas (`OpsMockSelfCheck`). Existe porque el
 módulo todavía no tiene pantallas: es la única forma de ver si una ruta mockeada contesta lo que el
 contrato pide. Cada fila llama a **la función de servicio de verdad**, no al mock por abajo, así que
 pasa por `opsFetch`, por `normalizeOpsPayload` y por el esquema de T-004.
@@ -708,11 +707,12 @@ Acá vive sólo lo que el chasis no tiene o lo que necesita saber del dominio.
 | Componente | Qué es | Quién lo usa hoy |
 |---|---|---|
 | `WeekSelector` | Atrás / adelante / "Esta semana". Markup puro: el estado es de `useWeekNavigation` | `pages/MiHorarioView.tsx` |
-| `ActivityChip` | Lo que hay en una celda, pintado con su color de T-009. Dos tamaños: `row` y `legend` | `MiHorarioView` y `ProgramCellLegend` |
+| `ActivityChip` | Lo que hay en una celda, pintado con su color de T-009. Dos tamaños: `row` y `legend` | `MiHorarioView`; la grilla usa `resolveCellLabel` |
 | `resolveCellLabel` | El nombre y el color de un `ProgramCellContent` resueltos contra los catálogos | igual que `ActivityChip` |
 | `OpsSkeleton` | Placeholder de carga con la forma de lo que viene, en lugar de un spinner centrado | el estado `loading` de `MiHorarioView` |
 | `WeekStateBadge` | En qué estado está una semana: "En construcción" / "Publicada" | **nadie todavía** (ver abajo) |
-| `ProgramCellLegend` | La leyenda de celdas (ya existía con T-009; T-011 la expone en el barril) | `pages/` cuando la grilla llegue |
+| `ProgramPalette` | La leyenda de la grilla y, para quien edita, con qué llenar lo marcado | `ProgramacionView` |
+| `FloatingMenu` | Un menú de acciones pegado al botón que lo abre | `ProgramacionView` |
 
 Cada uno lleva su ejemplo de uso en el TSDoc del archivo. **No hay Storybook** y no se agrega: es una
 dependencia nueva y la decide el usuario (AGENTS.md).

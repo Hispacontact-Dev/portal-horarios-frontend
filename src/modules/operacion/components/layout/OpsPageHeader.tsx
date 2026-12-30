@@ -1,6 +1,8 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 import type { OpsSection } from "../../utils/sections";
+import { OpsCampaignSelector } from "./OpsCampaignSelector";
 
 interface OpsPageHeaderProps {
   section: OpsSection;
@@ -22,32 +24,34 @@ interface OpsPageHeaderProps {
   action?: ReactNode;
 }
 
+/**
+ * El encabezado de una sub-pestaña: el título, la campaña activa y la acción principal.
+ *
+ * **Todo en una línea**, para que la pantalla empiece por su contenido. La campaña va acá y no en una
+ * fila propia porque es parte de qué se está mirando: "Programación de Soporte Claro".
+ */
 export function OpsPageHeader({ section, subsection, action }: OpsPageHeaderProps) {
   return (
-    <header className="anim-up flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <nav aria-label="Ruta de navegación">
-          <ol className="flex items-center gap-2 text-[11px] uppercase tracking-[.12em] text-[var(--neutral-700)]">
-            <li>Operación</li>
-            <li aria-hidden="true">/</li>
-            {subsection === undefined ? (
-              <li aria-current="page" className="text-[var(--accent-700)]">
+    <header className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <div>
+          {/* El camino solo cuando hay uno: "Operación / Agentes" encima de "Agentes" no decía nada. */}
+          {subsection !== undefined && (
+            <nav
+              aria-label="Ruta de navegación"
+              className="text-[11px] uppercase tracking-[.12em] text-[var(--neutral-700)]"
+            >
+              <Link href={section.path} className="hover:text-[var(--accent-700)]">
                 {section.label}
-              </li>
-            ) : (
-              <>
-                <li>{section.label}</li>
-                <li aria-hidden="true">/</li>
-                <li aria-current="page" className="text-[var(--accent-700)]">
-                  {subsection}
-                </li>
-              </>
-            )}
-          </ol>
-        </nav>
-        <h1 className="font-heading mt-0.5 text-[42px] font-semibold uppercase leading-none">
-          {subsection ?? section.label}
-        </h1>
+              </Link>{" "}
+              <span aria-hidden="true">/</span>
+            </nav>
+          )}
+          <h1 className="font-heading text-[28px] font-semibold uppercase leading-none">
+            {subsection ?? section.label}
+          </h1>
+        </div>
+        <OpsCampaignSelector />
       </div>
 
       {action}

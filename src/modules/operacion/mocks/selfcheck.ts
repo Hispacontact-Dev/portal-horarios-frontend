@@ -12,6 +12,7 @@ import { ApiError } from "@/lib/api/client";
 import { addDays, addWeeks, mondayOf, toISODate } from "@/lib/utils/week";
 
 import { buildCoverageTable } from "../engine/coverage";
+import { paintRange } from "../engine/paint";
 import { dayScheduledHours } from "../engine/hours";
 import { buildDayCells } from "../engine/program";
 import { isAlignedToSlot } from "../engine/slots";
@@ -54,7 +55,12 @@ import {
 import type { Agent } from "../types/agent";
 import type { ShiftTemplate } from "../types/shift";
 import type { Campaign } from "../types/campaign";
-import type { DayProgram, WeekProgram } from "../types/program";
+import type {
+  DayProgram,
+  ProgramCellContent,
+  ProgramSegment,
+  WeekProgram,
+} from "../types/program";
 import type { ProbeableSectionKey } from "../utils/sections";
 import { resetOpsMockStore } from "./store";
 
@@ -984,6 +990,48 @@ const CHECKS_BY_SECTION: Record<ProbeableSectionKey, OpsMockCheck[]> = {
     },
   ],
   cobertura: [
+    {
+      label: "Motor: asignar se recorta a la jornada y une los tramos iguales",
+      run: async () => {
+        const chat: ProgramCellContent = { kind: "activity", activity_id: "chat" };
+        const other: ProgramCellContent = { kind: "activity", activity_id: "otra" };
+        const day: DayProgram = {
+          agent_id: "a",
+          date: currentMonday(),
+          // La jornada arranca a mitad de una franja: esa no se puede asignar.
+          shift: { start: "08:15", end: "12:00" },
+          is_rest: false,
+          rest_status_id: null,
+          segments: [{ start: "09:00", end: "12:00", content: other }],
+          updated_at: null,
+        };
+        const show = (segments: ProgramSegment[] | null) =>
+          segments === null
+            ? "sin cambios"
+            : segments
+                .map(
+                  ({ start, end, content }) =>
+                    `${start}-${end} ${content.kind === "activity" ? content.activity_id : ""}`,
+                )
+                .join(", ");
+        const expected: [string, string][] = [
+          [
+            show(paintRange(day, { start: "07:00", end: "10:00" }, 30, chat)),
+            "08:30-10:00 chat, 10:00-12:00 otra",
+          ],
+          [
+            show(paintRange(day, { start: "10:00", end: "11:00" }, 30, null)),
+            "09:00-10:00 otra, 11:00-12:00 otra",
+          ],
+          [show(paintRange(day, { start: "08:30", end: "09:00" }, 30, other)), "08:30-12:00 otra"],
+          [show(paintRange(day, { start: "13:00", end: "14:00" }, 30, chat)), "sin cambios"],
+          [show(paintRange({ ...day, is_rest: true }, { start: "09:00", end: "10:00" }, 30, null)), "sin cambios"],
+        ];
+        const wrong = expected.find(([got, want]) => got !== want);
+        if (wrong !== undefined) throw new Error(`Dio "${wrong[0]}" y tenía que dar "${wrong[1]}"`);
+        return `${expected.length} casos`;
+      },
+    },
     {
       label: "Motor: el día de descanso no suma y se pinta entero (T-048)",
       run: async (signal) => {

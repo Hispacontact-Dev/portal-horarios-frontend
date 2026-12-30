@@ -1,14 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Modal } from "@/components/ui/Modal";
 import { Spinner } from "@/components/ui/Spinner";
-import { Table, Th, TheadRow } from "@/components/ui/Table";
+import { Toast } from "@/components/ui/Toast";
 import { useAsyncResource } from "@/lib/hooks/useAsyncResource";
+import { useToast } from "@/lib/hooks/useToast";
 import { formatDayKey } from "@/lib/utils/date";
 import {
   addDays,
@@ -21,29 +23,33 @@ import {
 
 import { listAbsenceStatuses } from "../api/absenceStatuses";
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
-import { ProgramApplyShift } from "../components/program/ProgramApplyShift";
-import { ProgramCellLegend } from "../components/program/ProgramCellLegend";
+import { ProgramApplyShift, applyResultLabel } from "../components/program/ProgramApplyShift";
 import { ProgramFilters } from "../components/program/ProgramFilters";
 import { ProgramGrid } from "../components/program/ProgramGrid";
+import { ProgramPalette } from "../components/program/ProgramPalette";
+import { PublishWeekDialog } from "../components/program/PublishWeekDialog";
 import { WeekCopyDialog } from "../components/program/WeekCopyDialog";
+import { FloatingMenu, type FloatingMenuItem } from "../components/shared/FloatingMenu";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
-import { dayKey } from "../engine";
+import { WeekSelector } from "../components/shared/WeekSelector";
+import { buildSlots, dayKey, overlaps, paintRange } from "../engine";
+import { useAgents } from "../hooks/useAgents";
 import { useCampaignActivities } from "../hooks/useCampaignActivities";
 import { useOpsPermissions } from "../hooks/useOpsPermissions";
 import { useProgramDraft } from "../hooks/useProgramDraft";
 import { useProgramFilters, type ProgramFiltersState } from "../hooks/useProgramFilters";
 import { useProgramSave } from "../hooks/useProgramSave";
 import { usePublishWeek } from "../hooks/usePublishWeek";
-import { useCoverageCheck } from "../hooks/useCoverageCheck";
 import { useProgramSelectors } from "../hooks/useProgramSelectors";
 import { useProgramShiftApply } from "../hooks/useProgramShiftApply";
+import type { WeekNavigation } from "../hooks/useWeekNavigation";
 import { useWeekProgram } from "../hooks/useWeekProgram";
 import { useOpsCampaign } from "../store/OpsCampaignProvider";
-import type { CoverageTable } from "../types/coverage";
-import type { Weekday } from "../types/primitives";
-import type { DayProgram } from "../types/program";
+import type { TimeRange, Weekday } from "../types/primitives";
+import type { DayProgram, ProgramCellContent } from "../types/program";
 import type { WeekPublicationState } from "../types/publication";
 import { sortActivitiesByOrder } from "../utils/activitiesFilters";
+import { selectionBounds, type GridSelection } from "../utils/gridSelection";
 import { filterDates, filterProgramRows } from "../utils/programFilters";
 import { fitsSlots, programGridRows } from "../utils/programGrid";
 import { opsSectionByKey } from "../utils/sections";
@@ -74,97 +80,13 @@ function weekLabel(weekStart: string): string {
   return `${formatDayKey(weekStart)} – ${formatDayKey(end)}`;
 }
 
-interface CoverageBlockProps {
-  campaignId: string;
-  date: string;
-  /** La tabla que calculó el motor, la que la grilla va a usar de verdad. */
-  computed: CoverageTable;
-}
+type OpenMenu =
+  | { kind: "week"; anchor: DOMRect }
+  | { kind: "row"; day: DayProgram; anchor: DOMRect };
 
-/**
- * El resumen de cobertura del día, con el contraste contra `GET /cobertura`.
- *
- * El contraste es el punto: el cálculo que usa el producto es el del cliente, y la única forma de
- * saber que cuenta bien es ponerlo al lado del del backend. Si alguna celda no coincide, una de las
- * dos está mal y hay que verlo acá, no cuando la grilla ya dependa del número.
- */
-function CoverageBlock({ campaignId, date, computed }: CoverageBlockProps) {
-  const { state } = useCoverageCheck(campaignId, date);
-  const fromApi = state.status === "success" || state.status === "empty" ? state.data : null;
-
-  // Toda celda, no solo los totales: una fila que cuenta mal y un total que compensa se verían bien.
-  const mismatches =
-    fromApi === null
-      ? null
-      : computed.hours.filter((hour) => {
-          const totalsDiffer = (computed.totals[hour] ?? 0) !== (fromApi.totals[hour] ?? 0);
-          const rowsDiffer = computed.rows.some((row) => {
-              const apiRow = fromApi.rows.find((it) => it.activity_id === row.activity_id);
-              return (row.counts[hour] ?? 0) !== (apiRow?.counts[hour] ?? 0);
-            });
-          return totalsDiffer || rowsDiffer;
-        }).length;
-
-  return (
-    <section className="panel anim-up px-[22px] py-5" style={{ animationDelay: ".15s" }}>
-      <header className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
-        <h2 className="text-[13px] font-semibold tracking-wide text-[var(--text)]">
-          Cobertura del {formatDayKey(date)}
-        </h2>
-        <span className="text-[11px] uppercase tracking-[.12em] text-[var(--neutral-700)]">
-          {state.status === "loading" && "Contrastando con GET /cobertura…"}
-          {state.status === "error" && `GET /cobertura falló: ${state.error.message}`}
-          {mismatches === 0 && "Motor y GET /cobertura coinciden"}
-          {mismatches !== null && mismatches > 0 && `${mismatches} horas no coinciden`}
-        </span>
-      </header>
-
-      <div className="overflow-x-auto">
-        <Table>
-          <thead>
-            <TheadRow>
-              <Th>Actividad</Th>
-              {computed.hours.map((hour) => (
-                <Th key={hour} className="text-right">
-                  {hour}
-                </Th>
-              ))}
-            </TheadRow>
-          </thead>
-          <tbody>
-            {computed.rows.map((row) => (
-              <tr key={row.activity_id} className="border-b border-[rgba(29,31,32,.12)]">
-                <td className="px-3 py-1.5">{row.activity_name}</td>
-                {computed.hours.map((hour) => (
-                  <td key={hour} className="px-3 py-1.5 text-right tabular-nums">
-                    {row.counts[hour] ?? 0}
-                  </td>
-                ))}
-              </tr>
-            ))}
-            <tr className="border-b border-[rgba(29,31,32,.35)] font-semibold">
-              <td className="px-3 py-1.5">Total · motor</td>
-              {computed.hours.map((hour) => (
-                <td key={hour} className="px-3 py-1.5 text-right tabular-nums">
-                  {computed.totals[hour] ?? 0}
-                </td>
-              ))}
-            </tr>
-            {fromApi !== null && (
-              <tr className="text-[var(--neutral-700)]">
-                <td className="px-3 py-1.5">Total · GET /cobertura</td>
-                {computed.hours.map((hour) => (
-                  <td key={hour} className="px-3 py-1.5 text-right tabular-nums">
-                    {fromApi.totals[hour] ?? 0}
-                  </td>
-                ))}
-              </tr>
-            )}
-          </tbody>
-        </Table>
-      </div>
-    </section>
-  );
+/** Si el agente trabaja en algún momento de ese rango: si no, no hay dónde asignarle nada. */
+function isWorkingIn(day: DayProgram, range: TimeRange): boolean {
+  return !day.is_rest && day.shift !== null && overlaps(day.shift, range);
 }
 
 interface WeekPanelProps {
@@ -174,6 +96,8 @@ interface WeekPanelProps {
   weeks: readonly string[];
   onOpenWeek: (weekStart: string) => void;
   filtersState: ProgramFiltersState;
+  /** Arma el encabezado de la pantalla con las acciones de la semana. */
+  renderHeader: (actions: ReactNode) => ReactNode;
 }
 
 /**
@@ -188,6 +112,7 @@ function WeekPanel({
   weeks,
   onOpenWeek,
   filtersState,
+  renderHeader,
 }: WeekPanelProps) {
   const { state, key, isRevalidating, revalidateError, refresh } = useWeekProgram(
     campaignId,
@@ -212,7 +137,7 @@ function WeekPanel({
     statusesState.status === "success" || statusesState.status === "empty"
       ? statusesState.data
       : [];
-  const { state: saveState, saveDay } = useProgramSave(key, draft);
+  const { state: saveState, saveDays } = useProgramSave(key, draft);
   const { state: publishState, publish } = usePublishWeek(campaignId);
   // Quien solo consulta la programación no ve las acciones que la cambian (T-008). Se ocultan y
   // no se deshabilitan: un botón gris sin explicación deja al Líder preguntándose qué le falta.
@@ -226,8 +151,12 @@ function WeekPanel({
   // que se está editando, no de lo último que contestó el servidor.
   const shiftApply = useProgramShiftApply(week, setDaySegments);
 
-  // La copia de una semana (T-047).
-  const [isCopyOpen, setCopyOpen] = useState(false);
+  const toast = useToast();
+  // Qué diálogo está abierto. `applyDays` son los días a los que se les va a aplicar un turno.
+  const [dialog, setDialog] = useState<"copy" | "publish" | null>(null);
+  const [applyDays, setApplyDays] = useState<readonly DayProgram[] | null>(null);
+  const [menu, setMenu] = useState<OpenMenu | null>(null);
+  const [selection, setSelection] = useState<GridSelection | null>(null);
 
   const { filters } = filtersState;
   const dates = useMemo(
@@ -259,6 +188,12 @@ function WeekPanel({
     () => (week?.agents ?? []).map((agent) => ({ id: agent.agent_id, label: agent.full_name })),
     [week?.agents],
   );
+  // Una actividad retirada no se puede asignar. La que siga pintada en una semana vieja se lee al pasar
+  // por la celda.
+  const paletteActivities = useMemo(
+    () => legendActivities.filter((activity) => activity.is_enabled),
+    [legendActivities],
+  );
   const activityOptions = useMemo(
     () => legendActivities.map((activity) => ({ id: activity.id, label: activity.name })),
     [legendActivities],
@@ -282,210 +217,313 @@ function WeekPanel({
 
   const { coverage } = useProgramSelectors(week, activities, date);
 
-  /**
-   * Las escrituras de una fila, mientras la grilla no se edita: aplicar el turno, vaciar el día y
-   * guardar el borrador. Pintar celdas es T-057; vaciar no necesita partir tramos, y es además como el
-   * backend borra la programación de un día (`segments: []`). Quien solo consulta no ve la columna.
-   */
-  function renderActions(day: DayProgram) {
-    const isDirty = dirtyDayKeys.has(dayKey(day.agent_id, day.date));
-    return (
-      <span className="flex items-center gap-2">
-        {/* Aplicar el turno a un solo agente-día. Repetirlo agente por agente
-            es el "varios" del desglose de T-039; "toda la campaña" es el botón
-            del panel de arriba. */}
-        <button
-          type="button"
-          onClick={() => shiftApply.applyToDays([day])}
-          disabled={shiftApply.blockedBy !== null || day.shift === null}
-          title={
-            day.shift === null
-              ? "Este agente no tiene jornada ese día: descansa o no tiene turno asignado"
-              : (shiftApply.blockedBy ?? undefined)
-          }
-          className="text-[12px] text-[var(--accent-700)] underline disabled:opacity-45 disabled:no-underline"
-        >
-          Aplicar turno
-        </button>
-        <button
-          type="button"
-          onClick={() => setDaySegments(day, [])}
-          disabled={day.segments.length === 0}
-          className="text-[12px] text-[var(--accent-700)] underline disabled:opacity-45 disabled:no-underline"
-        >
-          Vaciar el día
-        </button>
-        {isDirty && (
-          <>
-            <Badge className="border border-[var(--accent-800)] text-[var(--accent-800)]">
-              sin guardar
-            </Badge>
-            <button
-              type="button"
-              onClick={() => void saveDay(day)}
-              disabled={saveState.status === "submitting"}
-              className="text-[12px] font-semibold text-[var(--accent-700)] underline disabled:opacity-45"
-            >
-              Guardar
-            </button>
-            <button
-              type="button"
-              onClick={() => clearDay(day)}
-              className="text-[12px] text-[var(--accent-700)] underline"
-            >
-              Restaurar
-            </button>
-          </>
-        )}
-      </span>
-    );
+  // Lo marcado son posiciones en pantalla: si cambian las filas, señalaría a otros agentes.
+  const rowKeys = rows.map((row) => row.key).join();
+  useEffect(() => {
+    setSelection(null);
+  }, [rowKeys]);
+
+  const isDirty = dirtyDayKeys.size > 0;
+  // El borrador vive en memoria (`useProgramDraft`), así que cerrar la pestaña lo pierde.
+  useEffect(() => {
+    if (!isDirty) return;
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault();
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [isDirty]);
+
+  // Qué actividades tiene habilitadas cada agente, que no viaja con la programación. Si esta lectura
+  // falla se deja asignar igual: el backend valida al guardar.
+  const { state: agentsState } = useAgents({ campaignId, status: "active" });
+  const allowedByAgent = useMemo(
+    () =>
+      new Map(
+        agentsState.status === "success"
+          ? agentsState.data.map((agent) => [agent.id, new Set(agent.allowed_activity_ids)])
+          : [],
+      ),
+    [agentsState],
+  );
+
+  const slots = useMemo(
+    () =>
+      week === null
+        ? []
+        : buildSlots({ start: week.operating_start, end: week.operating_end }, week.slot_minutes),
+    [week],
+  );
+  const bounds = selection === null ? null : selectionBounds(selection);
+  const selectedRows = bounds === null ? [] : rows.slice(bounds.firstRow, bounds.lastRow + 1);
+  const selectedRange =
+    bounds === null || slots[bounds.firstSlot] === undefined || slots[bounds.lastSlot] === undefined
+      ? null
+      : { start: slots[bounds.firstSlot].slot_start, end: slots[bounds.lastSlot].slot_end };
+  const selectionLabel =
+    selectedRange === null
+      ? null
+      : `${selectedRows.length === 1 ? selectedRows[0]!.fullName : `${selectedRows.length} filas`} · ${selectedRange.start}–${selectedRange.end}`;
+  const unavailableIds = new Set(
+    selectedRows.length === 0
+      ? []
+      : activities
+          .filter((activity) =>
+            selectedRows.every(
+              ({ day }) => allowedByAgent.get(day.agent_id)?.has(activity.id) === false,
+            ),
+          )
+          .map((activity) => activity.id),
+  );
+
+  /** Pone eso en lo marcado, o lo vacía. Lo marcado queda: corregir es tocar otra actividad. */
+  function assign(content: ProgramCellContent | null, name: string) {
+    if (week === null || selectedRange === null) {
+      toast.show("Primero marcá las franjas en la grilla");
+      return;
+    }
+    let notAllowed = 0;
+    let offShift = 0;
+    for (const { day } of selectedRows) {
+      if (
+        content?.kind === "activity" &&
+        allowedByAgent.get(day.agent_id)?.has(content.activity_id) === false
+      ) {
+        notAllowed += 1;
+        continue;
+      }
+      const segments = paintRange(day, selectedRange, week.slot_minutes, content);
+      if (segments !== null) setDaySegments(day, segments);
+      else if (content !== null && !isWorkingIn(day, selectedRange)) offShift += 1;
+    }
+    // Se dice solo lo que no se hizo: lo que sí, se ve en la grilla.
+    const skipped = [
+      notAllowed > 0 && `${notAllowed} sin ${name} habilitada`,
+      offShift > 0 && `${offShift} fuera de turno o en descanso`,
+    ].filter((it) => it !== false);
+    if (skipped.length > 0) toast.show(`No se asignó a: ${skipped.join(" · ")}`);
   }
+
+  async function saveAll() {
+    if (week === null) return;
+    const saved = await saveDays(
+      week.agents
+        .flatMap((agent) => agent.days)
+        .filter((day) => dirtyDayKeys.has(dayKey(day.agent_id, day.date))),
+    );
+    if (saved > 0) toast.show(saved === 1 ? "1 día guardado" : `${saved} días guardados`);
+  }
+
+  function applyShift() {
+    if (applyDays === null) return;
+    const result = shiftApply.applyToDays(applyDays);
+    setApplyDays(null);
+    if (result !== null) toast.show(applyResultLabel(result));
+  }
+
+  function applyScopeLabel(days: readonly DayProgram[]): string {
+    const row = rows.find(({ day }) => day === days[0]);
+    const who =
+      days.length === 1 && row !== undefined
+        ? row.fullName
+        : date === null
+          ? `Los ${days.length} días que se ven en la grilla`
+          : `Los ${days.length} agentes que se ven en la grilla`;
+    return date === null ? who : `${who} · ${formatDayKey(date)}`;
+  }
+
+  const openRowActions = useCallback(
+    (day: DayProgram, anchor: DOMRect) => setMenu({ kind: "row", day, anchor }),
+    [],
+  );
+
+  function menuItems(open: OpenMenu): FloatingMenuItem[] {
+    if (open.kind === "week") {
+      return [
+        {
+          label: "Poner breaks y almuerzos…",
+          onSelect: () => setApplyDays(rows.map((row) => row.day)),
+          disabled: rows.length === 0,
+        },
+        { label: "Copiar una semana…", onSelect: () => setDialog("copy") },
+        {
+          label: "Descartar los cambios",
+          onSelect: discardWeek,
+          disabled: !isDirty,
+          hint: "No hay cambios sin guardar",
+        },
+      ];
+    }
+    const { day } = open;
+    return [
+      {
+        label: "Poner break y almuerzo…",
+        onSelect: () => setApplyDays([day]),
+        disabled: day.shift === null,
+        hint: "Descansa o no tiene turno ese día",
+      },
+      {
+        label: "Vaciar el día",
+        onSelect: () => setDaySegments(day, []),
+        disabled: day.segments.length === 0,
+        hint: "No tiene nada programado",
+      },
+      {
+        label: "Deshacer sus cambios",
+        onSelect: () => clearDay(day),
+        disabled: !dirtyDayKeys.has(dayKey(day.agent_id, day.date)),
+        hint: "No tiene cambios sin guardar",
+      },
+    ];
+  }
+
+  const actions = canEdit && week !== null && (
+    <div className="flex items-center gap-2">
+      <Button onClick={() => void saveAll()} disabled={!isDirty || saveState.isSaving}>
+        {saveState.isSaving
+          ? `Guardando ${saveState.done}/${saveState.total}`
+          : isDirty
+            ? `Guardar (${dirtyDayKeys.size})`
+            : "Guardar"}
+      </Button>
+      {week.state === "draft" && (
+        <Button
+          variant="secondary"
+          onClick={() => setDialog("publish")}
+          disabled={isDirty || publishState.status === "submitting"}
+          title={isDirty ? "Guardá o descartá los cambios antes de publicar" : undefined}
+        >
+          {publishState.status === "submitting" ? "Publicando…" : "Publicar"}
+        </Button>
+      )}
+      <Button
+        variant="secondary"
+        aria-label="Más acciones de la semana"
+        onClick={(event) =>
+          setMenu({ kind: "week", anchor: event.currentTarget.getBoundingClientRect() })
+        }
+      >
+        Más ▾
+      </Button>
+    </div>
+  );
 
   return (
     <>
-      <section className="panel anim-up px-[22px] py-5" style={{ animationDelay: ".1s" }}>
-        <header className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
-          <h2 className="text-[13px] font-semibold tracking-wide text-[var(--text)]">
-            Semana del {weekLabel(weekStart)}
-          </h2>
-          {week !== null && (
-            <div className="flex items-center gap-2">
-              <Badge className="border border-[var(--accent)] text-[var(--accent-700)]">
-                {WEEK_STATE_LABEL[week.state]}
-              </Badge>
-              <span className="text-[11px] uppercase tracking-[.12em] text-[var(--neutral-700)]">
-                {week.agents.length} agentes · franja de {week.slot_minutes} min ·{" "}
-                {week.operating_start}–{week.operating_end}
-              </span>
-              {/* La semana ya se ve (viene de la caché) y además se está pidiendo la versión nueva. */}
-              {isRevalidating && (
-                <span
-                  role="status"
-                  className="flex items-center gap-1.5 text-[11px] uppercase tracking-[.12em] text-[var(--accent-700)]"
-                >
-                  <Spinner />
-                  Actualizando…
-                </span>
-              )}
-              {canEdit && dirtyDayKeys.size > 0 && (
-                <>
-                  <Badge className="border border-[var(--accent-800)] text-[var(--accent-800)]">
-                    {dirtyDayKeys.size} {dirtyDayKeys.size === 1 ? "día" : "días"} sin guardar
-                    {hiddenDirtyCount > 0 && ` · ${hiddenDirtyCount} fuera de la vista`}
-                  </Badge>
-                  <button
-                    type="button"
-                    onClick={discardWeek}
-                    className="text-[11px] uppercase tracking-[.12em] text-[var(--accent-700)] underline"
-                  >
-                    Descartar borrador
-                  </button>
-                </>
-              )}
-              {canEdit && (
-                <button
-                  type="button"
-                  onClick={() => setCopyOpen(true)}
-                  className="h-[26px] border border-[var(--accent)] px-3 text-[11px] uppercase tracking-[.12em] text-[var(--accent-700)] hover:bg-[var(--accent-100)]"
-                >
-                  Copiar una semana
-                </button>
-              )}
-              {canEdit && week.state === "draft" && (
-                <button
-                  type="button"
-                  onClick={() => void publish(weekStart)}
-                  disabled={dirtyDayKeys.size > 0 || publishState.status === "submitting"}
-                  title={
-                    dirtyDayKeys.size > 0
-                      ? "Guardá o descartá los cambios pendientes antes de publicar: se publica lo que está en el servidor, no lo que estás editando"
-                      : undefined
-                  }
-                  className="h-[26px] border border-[var(--accent)] px-3 text-[11px] uppercase tracking-[.12em] text-[var(--accent-700)] hover:bg-[var(--accent-100)] disabled:opacity-45"
-                >
-                  {publishState.status === "submitting" ? "Publicando…" : "Publicar la semana"}
-                </button>
-              )}
-            </div>
+      {renderHeader(actions)}
+
+      {state.status === "loading" && (
+        <OpsSkeleton rows={10} label="Cargando la programación de la semana…" />
+      )}
+
+      {state.status === "error" && <ErrorState message={state.error.message} onRetry={refresh} />}
+
+      {/* Falló la revalidación, pero lo que está en pantalla sigue siendo válido: se avisa sin
+          tirarlo. */}
+      {revalidateError !== null && (
+        <p className="text-[12px] text-[var(--accent-800)]">
+          No se pudo actualizar la semana: {revalidateError.message}
+        </p>
+      )}
+
+      {/* Errores de escritura: sin "Reintentar". Los días que fallaron siguen marcados sin guardar, y
+          el botón de guardar los vuelve a mandar. */}
+      {saveState.failure !== null && (
+        <ErrorState
+          message={`${saveState.failure.count === 1 ? "1 día no se pudo guardar" : `${saveState.failure.count} días no se pudieron guardar`}: ${saveState.failure.message}`}
+        />
+      )}
+      {publishState.status === "error" && <ErrorState message={publishState.error.message} />}
+
+      {(state.status === "empty" || (state.status === "success" && allRows.length === 0)) && (
+        <EmptyState message="Esta campaña no tiene agentes activos en la semana elegida." />
+      )}
+
+      {state.status === "success" && week !== null && allRows.length > 0 && (
+        <>
+          <ProgramFilters
+            state={filtersState}
+            dates={dates}
+            shownDates={shownDates}
+            today={week.server_today}
+            agents={agentOptions}
+            activities={activityOptions}
+            weekdayLabels={WEEKDAY_LABEL}
+            trailing={
+              <>
+                {/* La semana ya se ve (viene de la caché) y además se está pidiendo la nueva. */}
+                {isRevalidating && (
+                  <span role="status" aria-label="Actualizando la semana">
+                    <Spinner />
+                  </span>
+                )}
+                {hiddenDirtyCount > 0 && (
+                  <span className="text-[12px] text-[var(--accent-800)]">
+                    {hiddenDirtyCount} sin guardar fuera de la vista
+                  </span>
+                )}
+                <Badge className="border border-[var(--accent)] text-[var(--accent-700)]">
+                  {WEEK_STATE_LABEL[week.state]}
+                </Badge>
+              </>
+            }
+          />
+
+          <ProgramPalette
+            activities={paletteActivities}
+            statuses={enabledStatuses}
+            selectionLabel={selectionLabel}
+            unavailableIds={unavailableIds}
+            onClearSelection={() => setSelection(null)}
+            {...(canEdit ? { onAssign: assign } : {})}
+          />
+
+          {misfits > 0 && (
+            <p role="status" className="text-[12px] text-[var(--accent-800)]">
+              {misfits === 1
+                ? "1 fila no calza con las franjas actuales."
+                : `${misfits} filas no calzan con las franjas actuales.`}
+              {canEdit && " Vaciales el día y volvé a programarlo para poder guardarlas."}
+            </p>
           )}
-        </header>
 
-        {state.status === "loading" && (
-          <OpsSkeleton rows={10} label="Cargando la programación de la semana…" />
-        )}
-
-        {state.status === "error" && <ErrorState message={state.error.message} onRetry={refresh} />}
-
-        {/* Falló la revalidación, pero lo que está en pantalla sigue siendo válido: se avisa sin
-            tirarlo. */}
-        {revalidateError !== null && (
-          <p className="mb-3 text-[12px] text-[var(--accent-800)]">
-            No se pudo actualizar la semana: {revalidateError.message}
-          </p>
-        )}
-
-        {/* Errores de escritura: sin "Reintentar", porque reenviar una escritura que pudo haber
-            entrado es riesgo de duplicado. El 409 de concurrencia llega acá con su copy. */}
-        {saveState.status === "error" && (
-          <div className="mb-3">
-            <ErrorState message={saveState.error.message} />
-          </div>
-        )}
-
-        {publishState.status === "error" && (
-          <div className="mb-3">
-            <ErrorState message={publishState.error.message} />
-          </div>
-        )}
-
-        {(state.status === "empty" || (state.status === "success" && allRows.length === 0)) && (
-          <EmptyState message="Esta campaña no tiene agentes activos en la semana elegida." />
-        )}
-
-        {state.status === "success" && week !== null && allRows.length > 0 && (
-          <>
-            <ProgramFilters
-              state={filtersState}
-              dates={dates}
-              shownDates={shownDates}
-              today={week.server_today}
-              agents={agentOptions}
-              activities={activityOptions}
-              weekdayLabels={WEEKDAY_LABEL}
+          {rows.length === 0 ? (
+            <EmptyState message="Nadie cumple con estos filtros." />
+          ) : (
+            <ProgramGrid
+              rows={rows}
+              range={{ start: week.operating_start, end: week.operating_end }}
+              slotMinutes={week.slot_minutes}
+              activities={activities}
+              statuses={statuses}
+              showsDate={date === null}
+              dirtyKeys={dirtyDayKeys}
+              coverage={coverage}
+              selection={selection}
+              {...(canEdit
+                ? {
+                    onSelect: setSelection,
+                    onErase: () => assign(null, ""),
+                    onOpenActions: openRowActions,
+                  }
+                : {})}
             />
+          )}
+        </>
+      )}
 
-            {misfits > 0 && (
-              <p
-                role="status"
-                className="mb-3 border border-[var(--divider)] bg-[var(--accent-100)] px-3 py-2 text-[12px] text-[var(--text)]"
-              >
-                {misfits === 1
-                  ? "1 fila no calza con las franjas actuales."
-                  : `${misfits} filas no calzan con las franjas actuales.`}
-                {canEdit && " Aplicales un turno o vacialas para poder guardarlas."}
-              </p>
-            )}
+      {menu !== null && (
+        <FloatingMenu
+          label={menu.kind === "week" ? "Acciones de la semana" : "Acciones del día"}
+          anchor={menu.anchor}
+          items={menuItems(menu)}
+          onClose={() => setMenu(null)}
+        />
+      )}
 
-            {rows.length === 0 ? (
-              <EmptyState message="Nadie cumple con estos filtros." />
-            ) : (
-              <ProgramGrid
-                rows={rows}
-                range={{ start: week.operating_start, end: week.operating_end }}
-                slotMinutes={week.slot_minutes}
-                activities={activities}
-                statuses={statuses}
-                {...(canEdit ? { renderActions } : {})}
-              />
-            )}
-          </>
-        )}
-      </section>
+      {toast.message !== null && <Toast message={toast.message} />}
 
-      {/* El control de aplicar va debajo de la tabla y solo para quien edita: es una escritura, igual
-          que el resto de la columna de borrador. Necesita el día elegido, así que no aparece hasta
-          que la semana cargó. */}
-      {canEdit && week !== null && date !== null && (
+      <Modal isOpen={applyDays !== null} onClose={() => setApplyDays(null)}>
         <ProgramApplyShift
           choices={shiftApply.choices}
           onChoose={shiftApply.setChoice}
@@ -495,37 +533,38 @@ function WeekPanel({
           template={shiftApply.template}
           statuses={enabledStatuses}
           blockedBy={shiftApply.blockedBy}
-          lastResult={shiftApply.lastResult}
-          // Solo a los que se ven: con un filtro puesto, tocar a los demás sería una sorpresa.
-          agentCount={rows.length}
-          onApplyAll={() => shiftApply.applyToDays(rows.map((row) => row.day))}
+          scopeLabel={applyScopeLabel(applyDays ?? [])}
+          onApply={applyShift}
+          onClose={() => setApplyDays(null)}
         />
-      )}
+      </Modal>
 
-      {/* La leyenda sale en el orden que Planeación configuró en el catálogo (T-026), y no en el que
-          vino la respuesta, que cambia entre pedidos.
-          La paleta (T-057) y la tabla de cobertura (T-073) todavía no existen; cuando se construyan
-          tienen que leer el mismo `sort_order`, porque `engine/coverage.ts` hoy no ordena sus filas
-          por él: solo filtra las que suman. */}
-      {week !== null && (
-        <ProgramCellLegend activities={legendActivities} statuses={statuses} />
-      )}
+      <Modal isOpen={dialog === "publish"} onClose={() => setDialog(null)}>
+        <PublishWeekDialog
+          weekLabel={weekLabel(weekStart)}
+          unprogrammedCount={
+            week?.agents.filter((agent) => agent.days.every((day) => day.segments.length === 0))
+              .length ?? 0
+          }
+          onConfirm={() => {
+            setDialog(null);
+            void publish(weekStart);
+          }}
+          onClose={() => setDialog(null)}
+        />
+      </Modal>
 
-      {coverage !== null && date !== null && (
-        <CoverageBlock campaignId={campaignId} date={date} computed={coverage} />
-      )}
-
-      <Modal isOpen={isCopyOpen} onClose={() => setCopyOpen(false)}>
+      <Modal isOpen={dialog === "copy"} onClose={() => setDialog(null)}>
         <WeekCopyDialog
           campaignId={campaignId}
           weekStart={weekStart}
           isPublished={week?.state === "published"}
           weeks={weeks}
           onOpenWeek={(target) => {
-            setCopyOpen(false);
+            setDialog(null);
             onOpenWeek(target);
           }}
-          onClose={() => setCopyOpen(false)}
+          onClose={() => setDialog(null)}
         />
       </Modal>
     </>
@@ -535,8 +574,9 @@ function WeekPanel({
 /**
  * Vista de la sub-pestaña de Programación.
  *
- * La grilla es `ProgramGrid` (T-050). Lo que sigue siendo andamiaje de T-007 es la columna de borrador
- * —la edición por celda es T-057— y el contraste de la cobertura contra `GET /cobertura`.
+ * **Entra en una pantalla**: el alto es el de la ventana y lo que se desplaza es la grilla por dentro,
+ * así que la paleta y la cobertura están siempre a la vista. El recorrido va de arriba hacia abajo:
+ * qué se mira (campaña, semana, día), con qué se llena, y la grilla con su cobertura al pie.
  */
 export function ProgramacionView() {
   const section = opsSectionByKey("programacion");
@@ -588,43 +628,33 @@ export function ProgramacionView() {
   const canGoPrev = weekStart !== null && minWeek !== null && weekStart > minWeek;
   const canGoNext = weekStart !== null && maxWeek !== null && weekStart < maxWeek;
 
-  return (
-    <div className="flex flex-col gap-[22px]">
-      <OpsPageHeader section={section} />
-
-      <section className="panel anim-up flex flex-wrap items-end gap-4 px-[22px] py-5">
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => shiftWeek(-1)}
-            disabled={!canGoPrev}
-            aria-label="Semana anterior"
-            className="h-[38px] w-[38px] text-[var(--accent-700)] hover:bg-[var(--accent-100)] disabled:opacity-45"
-          >
-            ◀
-          </button>
-          <span className="min-w-[180px] text-center text-sm">
-            {weekStart === null ? "…" : weekLabel(weekStart)}
-          </span>
-          <button
-            type="button"
-            onClick={() => shiftWeek(1)}
-            disabled={!canGoNext}
-            aria-label="Semana siguiente"
-            className="h-[38px] w-[38px] text-[var(--accent-700)] hover:bg-[var(--accent-100)] disabled:opacity-45"
-          >
-            ▶
-          </button>
-          <button
-            type="button"
-            onClick={() => setWeek(null)}
-            disabled={weekStart === null || weekStart === anchorMonday}
-            className="ml-2 h-[38px] border border-[var(--accent)] px-4 text-sm text-[var(--accent-700)] hover:bg-[var(--accent-100)] disabled:opacity-45"
-          >
-            Esta semana
-          </button>
+  const navigation: WeekNavigation = {
+    weekStart,
+    label: weekStart === null ? "…" : weekLabel(weekStart),
+    canGoPrev,
+    canGoNext,
+    canGoToCurrent: weekStart !== null && weekStart !== anchorMonday,
+    goPrev: () => shiftWeek(-1),
+    goNext: () => shiftWeek(1),
+    goToCurrent: () => setWeek(null),
+  };
+  const renderHeader = (actions: ReactNode) => (
+    <OpsPageHeader
+      section={section}
+      action={
+        <div className="flex flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <WeekSelector navigation={navigation} />
+          {actions}
         </div>
-      </section>
+      }
+    />
+  );
+  const showsWeek = campaignId !== null && weekStart !== null;
+
+  return (
+    // El alto de la ventana menos el margen del módulo (`py-7`), arriba y abajo.
+    <div className="flex h-[calc(100vh-56px)] min-h-[460px] flex-col gap-3">
+      {!showsWeek && renderHeader(null)}
 
       {campaignsState.status === "loading" && (
         <div
@@ -632,7 +662,7 @@ export function ProgramacionView() {
           className="flex items-center justify-center gap-2 py-9 text-[13px] text-[var(--neutral-700)]"
         >
           <Spinner />
-          <span>Consultando GET /campanas…</span>
+          <span>Cargando las campañas…</span>
         </div>
       )}
 
@@ -640,13 +670,14 @@ export function ProgramacionView() {
         <EmptyState message="No hay campañas habilitadas: sin eso no hay programación que consultar." />
       )}
 
-      {campaignId !== null && weekStart !== null && (
+      {showsWeek && (
         <WeekPanel
           campaignId={campaignId}
           weekStart={weekStart}
           weeks={weeks}
           onOpenWeek={openWeek}
           filtersState={filtersState}
+          renderHeader={renderHeader}
         />
       )}
     </div>
