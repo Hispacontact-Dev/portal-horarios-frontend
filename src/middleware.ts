@@ -72,8 +72,10 @@ export function middleware(request: NextRequest) {
   // 3. La ruta base del módulo no tiene pantalla propia: aterriza en la primera sub-pestaña que
   //    el rol puede ver. Dentro, la sub-pestaña que no le corresponde no se redirige: muestra el
   //    estado de acceso denegado, que es la decisión de T-008.
+  //    Va por `sections` y no por `landingPathFor`: la casa del Líder es el dashboard, y eso le
+  //    devolvería al portal cuando eligió Operaciones en el login.
   if (pathname === ROUTE_PATHS.operacion && sections.length > 0) {
-    return NextResponse.redirect(new URL(landingPathFor(session), request.url));
+    return NextResponse.redirect(new URL(sections[0].path, request.url));
   }
 
   if (session.role === "lider" && isEditOnlyRoute(pathname)) {
