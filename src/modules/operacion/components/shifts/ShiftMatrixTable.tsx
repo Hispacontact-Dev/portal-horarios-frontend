@@ -1,5 +1,7 @@
 "use client";
 
+import { useRef } from "react";
+
 import { cn } from "@/lib/utils/cn";
 
 import { useGridSelection } from "../../hooks/useGridSelection";
@@ -66,7 +68,9 @@ export function ShiftMatrixTable({
   onSelect,
   onErase,
 }: ShiftMatrixTableProps) {
+  const regionRef = useRef<HTMLDivElement>(null);
   const grid = useGridSelection({
+    regionRef,
     rowCount: rows.length,
     slotCount: dates.length,
     selection,
@@ -77,7 +81,7 @@ export function ShiftMatrixTable({
 
   return (
     <div
-      ref={grid.regionRef}
+      ref={regionRef}
       role="region"
       aria-label="Turnos de la semana"
       tabIndex={0}

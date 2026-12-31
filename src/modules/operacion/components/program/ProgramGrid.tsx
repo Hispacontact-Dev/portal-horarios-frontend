@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, memo, useMemo, useState, type ReactNode } from "react";
+import { Fragment, memo, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils/cn";
 import { weekdayOf } from "@/lib/utils/week";
@@ -10,6 +10,7 @@ import { buildDayCells, type DayGridCell } from "../../engine/program";
 import { dayKey } from "../../engine/draft";
 import { buildSlots } from "../../engine/slots";
 import { useGridSelection } from "../../hooks/useGridSelection";
+import { useRowWindow } from "../../hooks/useRowWindow";
 import { CONFLICT_STYLE, opsCellVisual, type OpsCellStyle } from "../../theme/cell";
 import type { AbsenceStatus } from "../../types/absenceStatus";
 import type { Activity } from "../../types/activity";
@@ -44,7 +45,9 @@ import { resolveCellLabel } from "../shared/ActivityChip";
  * mira a la vez.
  *
  * **No pide ni edita nada.** Recibe las filas ya armadas por `programGridRows` y avisa qué se marcó;
- * qué hacer con lo marcado es de la vista. La virtualización es T-055.
+ * qué hacer con lo marcado es de la vista.
+ *
+ * **Dibuja solo las filas que se ven** (T-055): por eso todas miden lo mismo, `ROW_HEIGHT`.
  */
 interface ProgramGridProps {
   rows: readonly ProgramGridRow[];
@@ -115,6 +118,9 @@ const WEEK_HOURS_WIDTH = 88;
 const PINNED_CELL = cn(CELL, "sticky z-10 bg-[var(--bg)] px-2 text-[12px]");
 // Quietas a la derecha: con la semana entera quedaban fuera de la pantalla.
 const HOURS_CELL = cn(PINNED_CELL, "text-right tabular-nums");
+
+/** El alto de una fila. Fijo: de él sale cuáles se ven (`useRowWindow`). */
+const ROW_HEIGHT = 26;
 
 // El pie va pegado abajo, y con el detalle abierto son varias filas: cada una se apoya en la de abajo.
 const FOOT_HEIGHT = 24;
@@ -206,6 +212,7 @@ interface GridRowProps {
   conflictRules: CellConflictRules;
   contractedHours: number | null;
   index: number;
+  headRows: number;
   showsDate: boolean;
   isDirty: boolean;
   /** Las franjas marcadas de esta fila, las dos inclusive, o `NONE` si no hay. */
@@ -229,6 +236,7 @@ const GridRow = memo(function GridRow({
   conflictRules,
   contractedHours,
   index,
+  headRows,
   showsDate,
   isDirty,
   selectedFrom,
@@ -241,7 +249,7 @@ const GridRow = memo(function GridRow({
   const conflicts = cells.map((cell) => cellConflict(day, cell, conflictRules));
 
   return (
-    <tr data-row={index}>
+    <tr data-row={index} aria-rowindex={index + headRows + 1}>
       {showsDate && (
         <>
           <td className={PINNED_CELL} style={{ left: 0 }}>
@@ -396,7 +404,11 @@ export function ProgramGrid({
   const paint = useMemo(() => createPainter(activities, statuses), [activities, statuses]);
   const [showsCoverageDetail, setShowsCoverageDetail] = useState(false);
 
+  const regionRef = useRef<HTMLDivElement>(null);
+  const { first, end: endRow, revealRow } = useRowWindow(regionRef, rows.length, ROW_HEIGHT);
   const grid = useGridSelection({
+    regionRef,
+    onRevealRow: revealRow,
     rowCount: rows.length,
     slotCount: slots.length,
     selection,
@@ -406,13 +418,14 @@ export function ProgramGrid({
   const bounds = selection === null ? null : selectionBounds(selection);
   const pinnedWidth = AGENT_WIDTH + (showsDate ? DAY_WIDTH + DATE_WIDTH : 0);
   const pinnedColumns = showsDate ? 3 : 1;
+  const columnCount = pinnedColumns + slots.length + 2;
   const coverageRows = coverage !== null && showsCoverageDetail ? coverage.rows : [];
 
   return (
     // Con foco propio para poder recorrerla con el teclado. `isolate` encierra los `z-index` de las
     // columnas quietas: sin él se le montarían encima a un diálogo.
     <div
-      ref={grid.regionRef}
+      ref={regionRef}
       role="region"
       aria-label="Grilla de programación"
       tabIndex={0}
@@ -420,6 +433,8 @@ export function ProgramGrid({
       className="relative isolate min-h-[180px] overflow-auto border-l border-t border-[var(--divider)]"
     >
       <table
+        // Las filas que no están dibujadas también cuentan para un lector de pantalla.
+        aria-rowcount={rows.length + headRows}
         className="w-full table-fixed border-separate border-spacing-0 text-left"
         style={{
           minWidth: pinnedWidth + slots.length * minSlotWidth(slotMinutes) + DAY_HOURS_WIDTH + WEEK_HOURS_WIDTH,
@@ -527,7 +542,9 @@ export function ProgramGrid({
           onMouseOver={grid.onMouseOver}
           className={onSelect === undefined ? undefined : "[&_[data-slot]]:cursor-cell"}
         >
-          {rows.map((row, index) => {
+          <SpacerRow columns={columnCount} height={first * ROW_HEIGHT} />
+          {rows.slice(first, endRow).map((row, offset) => {
+            const index = first + offset;
             const isInside =
               bounds !== null && index >= bounds.firstRow && index <= bounds.lastRow;
             return (
@@ -535,6 +552,7 @@ export function ProgramGrid({
                 key={row.key}
                 row={row}
                 index={index}
+                headRows={headRows}
                 hourEdges={hourEdges}
                 range={stableRange}
                 slotMinutes={slotMinutes}
@@ -549,6 +567,7 @@ export function ProgramGrid({
               />
             );
           })}
+          <SpacerRow columns={columnCount} height={(rows.length - endRow) * ROW_HEIGHT} />
         </tbody>
         {coverage !== null && (
           <tfoot>
@@ -584,6 +603,16 @@ export function ProgramGrid({
         )}
       </table>
     </div>
+  );
+}
+
+/** El lugar de las filas que no se dibujan, para que la barra de desplazamiento sea la de todas. */
+function SpacerRow({ height, columns }: { height: number; columns: number }) {
+  if (height === 0) return null;
+  return (
+    <tr aria-hidden="true">
+      <td colSpan={columns} className="p-0" style={{ height }} />
+    </tr>
   );
 }
 

@@ -503,6 +503,12 @@ function WeekPanel({
             {...(canEdit ? { onAssign: assign } : {})}
           />
 
+          {agentsState.status === "error" && (
+            <p role="status" className="text-[12px] text-[var(--accent-800)]">
+              No se pudieron leer las horas contratadas ni las actividades habilitadas de los agentes.
+            </p>
+          )}
+
           {misfits > 0 && (
             <p role="status" className="text-[12px] text-[var(--accent-800)]">
               {misfits === 1
