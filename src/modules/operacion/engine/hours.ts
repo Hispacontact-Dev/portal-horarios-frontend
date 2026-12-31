@@ -12,7 +12,8 @@ import { MINUTES_PER_HOUR, minutesOf } from "./time";
  * Horas programadas de un día.
  *
  * Cuenta los tramos de **actividad** y deja afuera los de ausencia: break, almuerzo, descanso,
- * vacaciones o permiso aparecen en la programación individual pero no son jornada (brief §9).
+ * vacaciones o permiso aparecen en la programación individual pero no son jornada (brief §9). Que el
+ * break y el almuerzo no cuenten está decidido (T-065, 2026-12-31).
  *
  * Suma todas las actividades, también las que no cuentan en la cobertura (`counts_for_coverage` en
  * `false`, como una capacitación o una reunión): son tiempo trabajado igual. La cobertura es otra
