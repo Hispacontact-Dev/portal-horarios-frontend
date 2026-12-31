@@ -254,7 +254,7 @@ const GridRow = memo(function GridRow({
   const { day } = row;
   const fits = fitsSlots(day, range, slotMinutes);
   const cells = buildDayCells(day, range, slotMinutes);
-  const conflicts = cells.map((cell) => cellConflict(day, cell, conflictRules));
+  const conflicts = cells.map((cell) => cellConflict(day, cell, conflictRules, isDirty));
 
   return (
     <tr data-row={index} aria-rowindex={index + headRows + 1}>

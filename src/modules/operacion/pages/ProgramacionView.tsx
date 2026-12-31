@@ -33,11 +33,11 @@ import { OpsModal } from "../components/shared/OpsModal";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
 import { OpsToast } from "../components/shared/OpsToast";
 import { WeekSelector } from "../components/shared/WeekSelector";
-import { buildSlots, dayKey, overlaps } from "../engine";
+import { buildSlots, dayKey } from "../engine";
 import { useAgents } from "../hooks/useAgents";
 import { useCampaignActivities } from "../hooks/useCampaignActivities";
 import { useOpsPermissions } from "../hooks/useOpsPermissions";
-import { useProgramDraft, type DayEdit } from "../hooks/useProgramDraft";
+import { useProgramDraft } from "../hooks/useProgramDraft";
 import { useProgramFilters, type ProgramFiltersState } from "../hooks/useProgramFilters";
 import { useProgramSave } from "../hooks/useProgramSave";
 import { usePublishWeek } from "../hooks/usePublishWeek";
@@ -47,16 +47,21 @@ import type { WeekNavigation } from "../hooks/useWeekNavigation";
 import { useWeekProgram } from "../hooks/useWeekProgram";
 import { useOpsCampaign } from "../store/OpsCampaignProvider";
 import { opsCellVisual } from "../theme/cell";
-import type { TimeRange, Weekday } from "../types/primitives";
+import type { Weekday } from "../types/primitives";
 import type { DayProgram, ProgramCellContent } from "../types/program";
 import type { WeekPublicationState } from "../types/publication";
 import { sortActivitiesByOrder } from "../utils/activitiesFilters";
 import type { GridSelection } from "../utils/gridSelection";
+import {
+  assignContent,
+  isRejectedDay,
+  rejectedDaysLabel,
+  skippedLabel,
+} from "../utils/programAssign";
 import { filterDates, filterProgramRows } from "../utils/programFilters";
 import { fitsSlots, programGridRows } from "../utils/programGrid";
 import {
   commonContent,
-  paintRanges,
   programSelectionLabel,
   selectedProgramRows,
 } from "../utils/programSelection";
@@ -93,12 +98,6 @@ type ActionsMenu =
   | { kind: "row"; day: DayProgram; anchor: DOMRect };
 
 type OpenMenu = ActionsMenu | { kind: "assign"; anchor: DOMRect };
-
-/** Si el agente trabaja en algo de esos tramos: si no, no hay dónde asignarle nada. */
-function isWorkingIn(day: DayProgram, ranges: readonly TimeRange[]): boolean {
-  const { shift } = day;
-  return !day.is_rest && shift !== null && ranges.some((range) => overlaps(shift, range));
-}
 
 interface WeekPanelProps {
   campaignId: string;
@@ -295,16 +294,19 @@ function WeekPanel({
     [rows, slots, selection],
   );
   const selectionLabel = programSelectionLabel(selected);
+  // Por agente y no por fila: con la semana entera el mismo agente está siete veces.
+  const selectedAgentIds = new Set(selected.map(({ row }) => row.day.agent_id));
+  const missingCounts = new Map(
+    paletteActivities.map((activity) => [
+      activity.id,
+      [...selectedAgentIds].filter((id) => allowedByAgent.get(id)?.has(activity.id) === false)
+        .length,
+    ]),
+  );
   const unavailableIds = new Set(
-    selected.length === 0
+    selectedAgentIds.size === 0
       ? []
-      : activities
-          .filter((activity) =>
-            selected.every(
-              ({ row }) => allowedByAgent.get(row.day.agent_id)?.has(activity.id) === false,
-            ),
-          )
-          .map((activity) => activity.id),
+      : [...missingCounts].flatMap(([id, count]) => (count === selectedAgentIds.size ? [id] : [])),
   );
 
   /** Pone eso en lo marcado, o lo vacía. Lo marcado queda: corregir es tocar otra actividad. */
@@ -313,38 +315,26 @@ function WeekPanel({
       toast.show("Primero marcá las franjas en la grilla");
       return;
     }
-    let notAllowed = 0;
-    let offShift = 0;
-    const edits: DayEdit[] = [];
-    for (const { row, ranges } of selected) {
-      const { day } = row;
-      if (
-        content?.kind === "activity" &&
-        allowedByAgent.get(day.agent_id)?.has(content.activity_id) === false
-      ) {
-        notAllowed += 1;
-        continue;
-      }
-      const segments = paintRanges(day, ranges, week.slot_minutes, content);
-      if (segments !== null) edits.push({ day, segments });
-      else if (content !== null && !isWorkingIn(day, ranges)) offShift += 1;
-    }
-    setDays(edits);
+    const result = assignContent(selected, content, week.slot_minutes, conflictRules);
+    setDays(result.edits);
     // Se dice solo lo que no se hizo: lo que sí, se ve en la grilla.
-    const skipped = [
-      notAllowed > 0 && `${notAllowed} sin ${name} habilitada`,
-      offShift > 0 && `${offShift} fuera de turno o en descanso`,
-    ].filter((it) => it !== false);
-    if (skipped.length > 0) toast.show(`No se asignó a: ${skipped.join(" · ")}`);
+    const skipped = skippedLabel(result, name);
+    if (skipped !== null) toast.show(skipped);
   }
+
+  const dirtyDays = useMemo(
+    () =>
+      (week?.agents ?? [])
+        .flatMap((agent) => agent.days)
+        .filter((day) => dirtyDayKeys.has(dayKey(day.agent_id, day.date))),
+    [week, dirtyDayKeys],
+  );
+  // Los que el backend va a rechazar no se mandan: se dice cuáles son y por qué.
+  const rejectedDays = dirtyDays.filter((day) => isRejectedDay(day, conflictRules));
 
   async function saveAll() {
     if (week === null) return;
-    const saved = await saveDays(
-      week.agents
-        .flatMap((agent) => agent.days)
-        .filter((day) => dirtyDayKeys.has(dayKey(day.agent_id, day.date))),
-    );
+    const saved = await saveDays(dirtyDays.filter((day) => !rejectedDays.includes(day)));
     if (saved > 0) toast.show(saved === 1 ? "1 día guardado" : `${saved} días guardados`);
   }
 
@@ -413,7 +403,7 @@ function WeekPanel({
 
   const actions = canEdit && week !== null && (
     <div className="flex items-center gap-2">
-      <Button onClick={() => void saveAll()} disabled={!isDirty || saveState.isSaving}>
+      <Button onClick={() => void saveAll()} disabled={dirtyDays.length === rejectedDays.length || saveState.isSaving}>
         {saveState.isSaving
           ? `Guardando ${saveState.done}/${saveState.total}`
           : isDirty
@@ -508,6 +498,7 @@ function WeekPanel({
             statuses={enabledStatuses}
             selectionLabel={selectionLabel}
             unavailableIds={unavailableIds}
+            missingCounts={missingCounts}
             onClearSelection={() => setSelection(null)}
             {...(canEdit ? { onAssign: assign } : {})}
           />
@@ -515,6 +506,15 @@ function WeekPanel({
           {agentsState.status === "error" && (
             <p role="status" className="text-[12px] text-[var(--accent-800)]">
               No se pudieron leer las horas contratadas ni las actividades habilitadas de los agentes.
+            </p>
+          )}
+
+          {rejectedDays.length > 0 && (
+            <p role="status" className="text-[12px] text-[var(--accent-800)]">
+              {rejectedDaysLabel(
+                rejectedDays,
+                (id) => agentOptions.find((agent) => agent.id === id)?.label ?? id,
+              )}
             </p>
           )}
 
