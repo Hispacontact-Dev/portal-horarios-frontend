@@ -6,6 +6,7 @@ import { opsCellVisual, type OpsCellVisual } from "../../theme/cell";
 import type { AbsenceStatus } from "../../types/absenceStatus";
 import type { Activity } from "../../types/activity";
 import type { ProgramCellContent } from "../../types/program";
+import { agentsLabel, agree } from "../../utils/format";
 
 /**
  * Qué significa cada color de la grilla y, para quien edita, con qué llenar lo marcado.
@@ -22,6 +23,8 @@ interface ProgramPaletteProps {
   selectionLabel: string | null;
   /** Las actividades que nadie de lo marcado tiene habilitadas: se muestran, pero no se pueden poner. */
   unavailableIds: ReadonlySet<string>;
+  /** Las que solo algunos de lo marcado tienen, con a cuántos les falta: se ponen a los demás. */
+  missingCounts: ReadonlyMap<string, number>;
   /** Sin esto es solo la leyenda: `null` es borrar. */
   onAssign?: (content: ProgramCellContent | null, name: string) => void;
   onClearSelection: () => void;
@@ -33,10 +36,12 @@ interface SwatchProps {
   label: string;
   visual: OpsCellVisual;
   disabled?: boolean;
+  /** A cuántos agentes de lo marcado no se les puede poner. */
+  missingCount?: number;
   onClick?: () => void;
 }
 
-function Swatch({ label, visual, disabled = false, onClick }: SwatchProps) {
+function Swatch({ label, visual, disabled = false, missingCount = 0, onClick }: SwatchProps) {
   const className = cn(SWATCH_CLASS, visual.className);
   if (onClick === undefined) {
     return (
@@ -50,8 +55,18 @@ function Swatch({ label, visual, disabled = false, onClick }: SwatchProps) {
       type="button"
       onClick={onClick}
       disabled={disabled}
-      title={disabled ? "Ninguno de los agentes marcados la tiene habilitada" : undefined}
-      className={cn(className, "hover:brightness-90 disabled:opacity-35 disabled:hover:brightness-100")}
+      title={
+        disabled
+          ? "Ninguno de los agentes marcados la tiene habilitada"
+          : missingCount > 0
+            ? `${agentsLabel(missingCount)} de lo marcado no la ${agree(missingCount, "tiene", "tienen")} habilitada`
+            : undefined
+      }
+      className={cn(
+        className,
+        "hover:brightness-90 disabled:opacity-35 disabled:hover:brightness-100",
+        missingCount > 0 && "opacity-65",
+      )}
       style={visual.style}
     >
       {label}
@@ -64,6 +79,7 @@ export function ProgramPalette({
   statuses,
   selectionLabel,
   unavailableIds,
+  missingCounts,
   onAssign,
   onClearSelection,
 }: ProgramPaletteProps) {
@@ -75,6 +91,7 @@ export function ProgramPalette({
           label={activity.name}
           visual={opsCellVisual({ kind: "activity", color: activity.color })}
           disabled={unavailableIds.has(activity.id)}
+          missingCount={missingCounts.get(activity.id) ?? 0}
           {...(onAssign === undefined
             ? {}
             : {

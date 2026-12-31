@@ -197,14 +197,34 @@ export function useGridSelection({
     );
   }
 
+  /** Hace algo con la celda del teclado, llevándola antes a la vista si no está dibujada. */
+  function withFocusedCell(at: GridSelection, action: (cell: Element) => void) {
+    const cell = focusedCell(at);
+    if (cell !== null) {
+      action(cell);
+      return;
+    }
+    onRevealRow?.(at.focus.row);
+    // La fila se dibuja en la vuelta siguiente a desplazarse.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const drawn = focusedCell(at);
+        if (drawn !== null) action(drawn);
+      }),
+    );
+  }
+
+  function openMenuAt(at: GridSelection) {
+    withFocusedCell(at, (cell) => onOpenMenu?.(cell.getBoundingClientRect()));
+  }
+
   function onContextMenu(event: MouseEvent) {
     if (onSelect === undefined || onOpenMenu === undefined) return;
     // Con la tecla de menú el evento llega al contenedor, que es el que tiene el foco.
     if (event.target === event.currentTarget) {
-      const cell = selection === null ? null : focusedCell(selection);
-      if (cell === null) return;
+      if (selection === null) return;
       event.preventDefault();
-      onOpenMenu(cell.getBoundingClientRect());
+      openMenuAt(selection);
       return;
     }
     const area = areaOf(event.target);
@@ -265,10 +285,9 @@ export function useGridSelection({
       return;
     }
     if ((event.key === "Enter" || event.key === "F2") && selection !== null) {
-      const cell = focusedCell(selection);
-      if (onOpenMenu === undefined || cell === null) return;
+      if (onOpenMenu === undefined) return;
       event.preventDefault();
-      onOpenMenu(cell.getBoundingClientRect());
+      openMenuAt(selection);
       return;
     }
     const chosen = shortcut(event);
@@ -284,18 +303,7 @@ export function useGridSelection({
     if (next === null) return;
     event.preventDefault();
     onSelect(next);
-    const cell = focusedCell(next);
-    if (cell !== null) {
-      cell.scrollIntoView({ block: "nearest", inline: "nearest" });
-      return;
-    }
-    onRevealRow?.(next.focus.row);
-    // La fila se dibuja después de desplazarse: recién ahí se puede acomodar hacia el costado.
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() =>
-        focusedCell(next)?.scrollIntoView({ block: "nearest", inline: "nearest" }),
-      ),
-    );
+    withFocusedCell(next, (cell) => cell.scrollIntoView({ block: "nearest", inline: "nearest" }));
   }
 
   return { onKeyDown, onContextMenu, onDoubleClick, onMouseDown, onMouseOver };
