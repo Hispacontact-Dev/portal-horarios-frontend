@@ -376,7 +376,7 @@ Cuatro contenidos y dos modificadores, que se componen con cualquiera de ellos y
 
 | Celda | `kind` | Fondo | Texto |
 |---|---|---|---|
-| Sin programar, dentro del turno | `empty` | transparente | `--neutral-700` |
+| Sin programar, dentro del turno | `empty` | `#e4f5e7` | `--neutral-700` |
 | Fuera del turno (`content === null`) | `blocked` | `#f1f1f2` + rayas a 45° | `--neutral-700` |
 | Con actividad | `activity` | `activity.color` | calculado |
 | Con estado de ausencia | `absence` | `#e3e3e5` | calculado |
@@ -396,10 +396,11 @@ El **conflicto** es un anillo interior en `currentColor`, o sea el color de text
 calculó para ese fondo. Es la única marca que se garantiza legible sobre un color configurable: un
 morado fijo se perdería sobre una actividad azul oscura. Con dos límites declarados:
 
-1. El color solo no alcanza como indicador (WCAG 1.4.1). Quien use la celda tiene que sumarle texto
-   —un `title`, un glifo—, y la grilla lo hará cuando exista la detección.
-2. **Qué cuenta como conflicto no lo decide esta capa.** T-009 define el estilo; detectarlo es de la
-   edición de la grilla.
+1. El color solo no alcanza como indicador (WCAG 1.4.1). Quien use la celda tiene que sumarle texto:
+   la grilla le pone un "!" y el motivo en el `title`.
+2. **Qué cuenta como conflicto no lo decide esta capa**, sino `utils/cellConflict.ts` (T-054): algo
+   puesto fuera del turno, una actividad que el agente ya no tiene habilitada o algo retirado del
+   catálogo. Los días que ya pasaron no se marcan.
 
 ### La paleta, y por qué dos tonos no son los del backend
 

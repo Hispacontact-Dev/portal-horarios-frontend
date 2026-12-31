@@ -349,5 +349,6 @@ export {
   toggleDay,
 } from "./programFilters";
 export type { ProgramDaysFilter, ProgramGridFilters } from "./programFilters";
+export { cellConflict, type CellConflictRules } from "./cellConflict";
 export { fitsSlots, programGridRows, slotHourGroups } from "./programGrid";
 export type { ProgramGridRow, SlotHourGroup } from "./programGrid";

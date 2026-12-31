@@ -95,7 +95,9 @@ export function ProgramPalette({
             : { onClick: () => onAssign({ kind: "absence", status_id: status.id }, status.name) })}
         />
       ))}
+      <Swatch label="Sin programar" visual={opsCellVisual({ kind: "empty" })} />
       <Swatch label="Fuera de turno" visual={opsCellVisual({ kind: "blocked" })} />
+      <Swatch label="! Conflicto" visual={opsCellVisual({ kind: "empty", conflict: true })} />
 
       {onAssign !== undefined && (
         <span className="ml-1 flex items-center gap-2 text-[12px] text-[var(--neutral-700)]">
