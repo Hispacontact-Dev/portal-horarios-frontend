@@ -3,8 +3,9 @@
 import { useCallback, useMemo, useState } from "react";
 
 import { applyShiftToDays, type ApplyShiftToDaysResult } from "../engine/program";
-import type { DayProgram, ProgramSegment, WeekProgram } from "../types/program";
+import type { DayProgram, WeekProgram } from "../types/program";
 import type { ShiftTemplate } from "../types/shift";
+import type { DayEdit } from "./useProgramDraft";
 import { useShiftTemplates } from "./useShiftTemplates";
 
 /** Lo que hay que elegir antes de poder aplicar un turno a la grilla. */
@@ -53,7 +54,7 @@ export interface UseProgramShiftApplyResult {
  */
 export function useProgramShiftApply(
   week: WeekProgram | null,
-  setDaySegments: (day: DayProgram, segments: ProgramSegment[]) => void,
+  setDays: (edits: readonly DayEdit[]) => void,
 ): UseProgramShiftApplyResult {
   const { templates: allTemplates, isLoading, error } = useShiftTemplates();
   const [choices, setChoices] = useState<ProgramShiftApplyChoices>(NO_CHOICES);
@@ -95,12 +96,10 @@ export function useProgramShiftApply(
         slotMinutes: week.slot_minutes,
       });
 
-      for (const applied of result.applied) {
-        setDaySegments(applied.day, applied.segments);
-      }
+      setDays(result.applied);
       return result;
     },
-    [week, template, choices.breakStatusId, choices.lunchStatusId, setDaySegments],
+    [week, template, choices.breakStatusId, choices.lunchStatusId, setDays],
   );
 
   return {

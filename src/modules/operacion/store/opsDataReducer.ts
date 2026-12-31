@@ -57,6 +57,13 @@ export interface OpsDataState {
   revisions: Record<string, number>;
 }
 
+/** Un día editado, como entra al borrador. */
+export interface DraftDay {
+  dayKey: string;
+  segments: ProgramSegment[];
+  baseUpdatedAt: string | null;
+}
+
 export type OpsDataAction =
   | { type: "week/request"; key: string }
   | { type: "week/resolve"; key: string; data: WeekProgram }
@@ -64,7 +71,7 @@ export type OpsDataAction =
   | { type: "activities/request"; key: string }
   | { type: "activities/resolve"; key: string; data: Activity[] }
   | { type: "activities/reject"; key: string; error: ClassifiedError }
-  | { type: "draft/setDay"; key: string; dayKey: string; segments: ProgramSegment[]; baseUpdatedAt: string | null }
+  | { type: "draft/setDays"; key: string; days: readonly DraftDay[] }
   | { type: "draft/clearDay"; key: string; dayKey: string }
   | { type: "draft/discardWeek"; key: string }
   | { type: "week/patchDay"; key: string; day: DayProgram }
@@ -125,24 +132,18 @@ export function opsDataReducer(state: OpsDataState, action: OpsDataAction): OpsD
       return { ...state, activities: { ...state.activities, [action.key]: entry } };
     }
 
-    case "draft/setDay": {
+    // Todos los días de una edición juntos: asignarle algo a una campaña entera es un solo cambio.
+    case "draft/setDays": {
       const draft = state.drafts[action.key] ?? EMPTY_DRAFT;
-      // `baseUpdatedAt` se escribe solo la primera vez que el día se toca: después, la versión sobre
-      // la que se editó ya está fijada y volver a escribirla perdería el ancla del 409.
-      const alreadyTouched = action.dayKey in draft.days;
-
-      return {
-        ...state,
-        drafts: {
-          ...state.drafts,
-          [action.key]: {
-            days: { ...draft.days, [action.dayKey]: action.segments },
-            baseUpdatedAt: alreadyTouched
-              ? draft.baseUpdatedAt
-              : { ...draft.baseUpdatedAt, [action.dayKey]: action.baseUpdatedAt },
-          },
-        },
-      };
+      const days = { ...draft.days };
+      const baseUpdatedAt = { ...draft.baseUpdatedAt };
+      for (const day of action.days) {
+        // `baseUpdatedAt` se escribe solo la primera vez que el día se toca: después, la versión
+        // sobre la que se editó ya está fijada y volver a escribirla perdería el ancla del 409.
+        if (!(day.dayKey in days)) baseUpdatedAt[day.dayKey] = day.baseUpdatedAt;
+        days[day.dayKey] = day.segments;
+      }
+      return { ...state, drafts: { ...state.drafts, [action.key]: { days, baseUpdatedAt } } };
     }
 
     case "draft/clearDay": {
