@@ -71,6 +71,8 @@ interface ProgramGridProps {
   onSelect?: (selection: GridSelection | null) => void;
   /** Suprimir sobre lo marcado. */
   onErase?: () => void;
+  /** Clic derecho sobre lo marcado: abre qué ponerle. */
+  onOpenMenu?: (anchor: DOMRect) => void;
   /** El botón de acciones de una fila. Sin esto no existe. */
   onOpenActions?: (day: DayProgram, anchor: DOMRect) => void;
 }
@@ -403,6 +405,7 @@ export function ProgramGrid({
   selection,
   onSelect,
   onErase,
+  onOpenMenu,
   onOpenActions,
 }: ProgramGridProps) {
   // Por sus valores y no por el objeto: quien lo pasa puede armarlo en cada render, y una identidad
@@ -431,6 +434,7 @@ export function ProgramGrid({
     selection,
     onSelect,
     onErase,
+    onOpenMenu,
     isMultiple: true,
     // Las filas van por día, así que las de uno son seguidas.
     rowGroupOf: (index) => {
@@ -454,6 +458,7 @@ export function ProgramGrid({
       aria-label="Grilla de programación"
       tabIndex={0}
       onKeyDown={grid.onKeyDown}
+      onContextMenu={grid.onContextMenu}
       className="relative isolate min-h-[180px] overflow-auto border-l border-t border-[var(--divider)]"
     >
       <table

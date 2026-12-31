@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useFloatingPanel } from "../../hooks/useFloatingPanel";
 
 export interface FloatingMenuItem {
   label: string;
@@ -29,37 +29,7 @@ const WIDTH = 220;
 const ITEM_HEIGHT = 34;
 
 export function FloatingMenu({ label, anchor, items, onClose }: FloatingMenuProps) {
-  const ref = useRef<HTMLDivElement>(null);
-  // El que cierra en una referencia: quien lo pasa puede armarlo en cada render, y volver a correr el
-  // efecto le sacaría el foco a la opción elegida.
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
-
-  useEffect(() => {
-    const opener = document.activeElement;
-    ref.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
-
-    function handlePointer(event: MouseEvent) {
-      if (!ref.current?.contains(event.target as Node)) closeRef.current();
-    }
-    function handleKey(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      closeRef.current();
-      if (opener instanceof HTMLElement) opener.focus();
-    }
-    // Con la página o la grilla desplazadas, el botón ya no está donde se lo midió.
-    function handleScroll() {
-      closeRef.current();
-    }
-    document.addEventListener("mousedown", handlePointer);
-    document.addEventListener("keydown", handleKey);
-    window.addEventListener("scroll", handleScroll, true);
-    return () => {
-      document.removeEventListener("mousedown", handlePointer);
-      document.removeEventListener("keydown", handleKey);
-      window.removeEventListener("scroll", handleScroll, true);
-    };
-  }, []);
+  const { ref } = useFloatingPanel(onClose);
 
   const height = items.length * ITEM_HEIGHT + 10;
   const opensUp = anchor.bottom + height > window.innerHeight;

@@ -21,6 +21,7 @@ import {
 
 import { listAbsenceStatuses } from "../api/absenceStatuses";
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
+import { AssignMenu } from "../components/program/AssignMenu";
 import { ProgramApplyShift, applyResultLabel } from "../components/program/ProgramApplyShift";
 import { ProgramFilters } from "../components/program/ProgramFilters";
 import { ProgramGrid } from "../components/program/ProgramGrid";
@@ -45,6 +46,7 @@ import { useProgramShiftApply } from "../hooks/useProgramShiftApply";
 import type { WeekNavigation } from "../hooks/useWeekNavigation";
 import { useWeekProgram } from "../hooks/useWeekProgram";
 import { useOpsCampaign } from "../store/OpsCampaignProvider";
+import { opsCellVisual } from "../theme/cell";
 import type { TimeRange, Weekday } from "../types/primitives";
 import type { DayProgram, ProgramCellContent } from "../types/program";
 import type { WeekPublicationState } from "../types/publication";
@@ -85,9 +87,11 @@ function weekLabel(weekStart: string): string {
   return `${formatDayKey(weekStart)} – ${formatDayKey(end)}`;
 }
 
-type OpenMenu =
+type ActionsMenu =
   | { kind: "week"; anchor: DOMRect }
   | { kind: "row"; day: DayProgram; anchor: DOMRect };
+
+type OpenMenu = ActionsMenu | { kind: "assign"; anchor: DOMRect };
 
 /** Si el agente trabaja en algo de esos tramos: si no, no hay dónde asignarle nada. */
 function isWorkingIn(day: DayProgram, ranges: readonly TimeRange[]): boolean {
@@ -366,7 +370,7 @@ function WeekPanel({
     [],
   );
 
-  function menuItems(open: OpenMenu): FloatingMenuItem[] {
+  function menuItems(open: ActionsMenu): FloatingMenuItem[] {
     if (open.kind === "week") {
       return [
         {
@@ -541,6 +545,7 @@ function WeekPanel({
                 ? {
                     onSelect: setSelection,
                     onErase: () => assign(null, ""),
+                    onOpenMenu: (anchor: DOMRect) => setMenu({ kind: "assign", anchor }),
                     onOpenActions: openRowActions,
                   }
                 : {})}
@@ -549,7 +554,30 @@ function WeekPanel({
         </>
       )}
 
-      {menu !== null && (
+      {menu?.kind === "assign" && selectionLabel !== null && (
+        <AssignMenu
+          title={selectionLabel}
+          anchor={menu.anchor}
+          activities={paletteActivities
+            .filter((activity) => !unavailableIds.has(activity.id))
+            .map((activity) => ({
+              id: activity.id,
+              label: activity.name,
+              visual: opsCellVisual({ kind: "activity", color: activity.color }),
+              content: { kind: "activity", activity_id: activity.id },
+            }))}
+          statuses={enabledStatuses.map((status) => ({
+            id: status.id,
+            label: status.name,
+            visual: opsCellVisual({ kind: "absence" }),
+            content: { kind: "absence", status_id: status.id },
+          }))}
+          onAssign={assign}
+          onClose={() => setMenu(null)}
+        />
+      )}
+
+      {menu !== null && menu.kind !== "assign" && (
         <FloatingMenu
           label={menu.kind === "week" ? "Acciones de la semana" : "Acciones del día"}
           anchor={menu.anchor}
