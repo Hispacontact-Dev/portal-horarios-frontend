@@ -6,13 +6,20 @@ import { applyDraft, dayKey, draftDayKeys, type WeekDraft } from "../engine/draf
 import { useOpsData } from "../store/OpsDataProvider";
 import type { DayProgram, ProgramSegment, WeekProgram } from "../types/program";
 
+/** Los tramos con los que queda un día. */
+export interface DayEdit {
+  day: DayProgram;
+  segments: ProgramSegment[];
+}
+
 export interface UseProgramDraftResult {
   /** La semana con el borrador puesto encima: lo que hay que mostrar y de lo que salen los derivados. */
   week: WeekProgram | null;
   draft: WeekDraft | null;
   /** Los agente-día tocados y sin guardar, para marcarlos en pantalla. */
   dirtyDayKeys: Set<string>;
-  setDaySegments: (day: DayProgram, segments: ProgramSegment[]) => void;
+  /** Pone esos tramos en esos días, en un solo cambio. */
+  setDays: (edits: readonly DayEdit[]) => void;
   clearDay: (day: DayProgram) => void;
   discardWeek: () => void;
 }
@@ -36,14 +43,17 @@ export function useProgramDraft(weekKey: string, week: WeekProgram | null): UseP
 
   // El día llega entero porque trae las tres cosas que hacen falta: de quién es, de cuándo, y sobre
   // qué versión se está editando (`updated_at` → `expected_updated_at` al guardar).
-  const setDaySegments = useCallback(
-    (day: DayProgram, segments: ProgramSegment[]) => {
+  const setDays = useCallback(
+    (edits: readonly DayEdit[]) => {
+      if (edits.length === 0) return;
       dispatch({
-        type: "draft/setDay",
+        type: "draft/setDays",
         key: weekKey,
-        dayKey: dayKey(day.agent_id, day.date),
-        segments,
-        baseUpdatedAt: day.updated_at,
+        days: edits.map(({ day, segments }) => ({
+          dayKey: dayKey(day.agent_id, day.date),
+          segments,
+          baseUpdatedAt: day.updated_at,
+        })),
       });
     },
     [dispatch, weekKey],
@@ -60,5 +70,5 @@ export function useProgramDraft(weekKey: string, week: WeekProgram | null): UseP
     dispatch({ type: "draft/discardWeek", key: weekKey });
   }, [dispatch, weekKey]);
 
-  return { week: merged, draft, dirtyDayKeys, setDaySegments, clearDay, discardWeek };
+  return { week: merged, draft, dirtyDayKeys, setDays, clearDay, discardWeek };
 }

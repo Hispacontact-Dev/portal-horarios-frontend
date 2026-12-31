@@ -32,11 +32,11 @@ import { OpsModal } from "../components/shared/OpsModal";
 import { OpsSkeleton } from "../components/shared/OpsSkeleton";
 import { OpsToast } from "../components/shared/OpsToast";
 import { WeekSelector } from "../components/shared/WeekSelector";
-import { buildSlots, dayKey, overlaps, paintRange } from "../engine";
+import { buildSlots, dayKey, overlaps } from "../engine";
 import { useAgents } from "../hooks/useAgents";
 import { useCampaignActivities } from "../hooks/useCampaignActivities";
 import { useOpsPermissions } from "../hooks/useOpsPermissions";
-import { useProgramDraft } from "../hooks/useProgramDraft";
+import { useProgramDraft, type DayEdit } from "../hooks/useProgramDraft";
 import { useProgramFilters, type ProgramFiltersState } from "../hooks/useProgramFilters";
 import { useProgramSave } from "../hooks/useProgramSave";
 import { usePublishWeek } from "../hooks/usePublishWeek";
@@ -49,9 +49,14 @@ import type { TimeRange, Weekday } from "../types/primitives";
 import type { DayProgram, ProgramCellContent } from "../types/program";
 import type { WeekPublicationState } from "../types/publication";
 import { sortActivitiesByOrder } from "../utils/activitiesFilters";
-import { selectionBounds, type GridSelection } from "../utils/gridSelection";
+import type { GridSelection } from "../utils/gridSelection";
 import { filterDates, filterProgramRows } from "../utils/programFilters";
 import { fitsSlots, programGridRows } from "../utils/programGrid";
+import {
+  paintRanges,
+  programSelectionLabel,
+  selectedProgramRows,
+} from "../utils/programSelection";
 import { opsSectionByKey } from "../utils/sections";
 
 // El mismo rango que `/horarios` del portal de Junta. El backend no publica límites de navegación
@@ -84,9 +89,10 @@ type OpenMenu =
   | { kind: "week"; anchor: DOMRect }
   | { kind: "row"; day: DayProgram; anchor: DOMRect };
 
-/** Si el agente trabaja en algún momento de ese rango: si no, no hay dónde asignarle nada. */
-function isWorkingIn(day: DayProgram, range: TimeRange): boolean {
-  return !day.is_rest && day.shift !== null && overlaps(day.shift, range);
+/** Si el agente trabaja en algo de esos tramos: si no, no hay dónde asignarle nada. */
+function isWorkingIn(day: DayProgram, ranges: readonly TimeRange[]): boolean {
+  const { shift } = day;
+  return !day.is_rest && shift !== null && ranges.some((range) => overlaps(shift, range));
 }
 
 interface WeekPanelProps {
@@ -121,7 +127,7 @@ function WeekPanel({
   const loaded = state.status === "success" || state.status === "empty" ? state.data : null;
   // Lo que se pinta es la semana con el borrador encima, no la del servidor: así los derivados
   // (horas, acumulado, cobertura) muestran lo que se está editando.
-  const { week, draft, dirtyDayKeys, setDaySegments, clearDay, discardWeek } = useProgramDraft(
+  const { week, draft, dirtyDayKeys, setDays, clearDay, discardWeek } = useProgramDraft(
     key,
     loaded,
   );
@@ -152,7 +158,7 @@ function WeekPanel({
   const enabledStatuses = statuses.filter((status) => status.is_enabled);
   // Se le pasa la semana **ya mezclada con el borrador**: reaplicar un turno tiene que partir de lo
   // que se está editando, no de lo último que contestó el servidor.
-  const shiftApply = useProgramShiftApply(week, setDaySegments);
+  const shiftApply = useProgramShiftApply(week, setDays);
 
   const toast = useToast();
   // Qué diálogo está abierto. `applyDays` son los días a los que se les va a aplicar un turno.
@@ -279,23 +285,18 @@ function WeekPanel({
         : buildSlots({ start: week.operating_start, end: week.operating_end }, week.slot_minutes),
     [week],
   );
-  const bounds = selection === null ? null : selectionBounds(selection);
-  const selectedRows = bounds === null ? [] : rows.slice(bounds.firstRow, bounds.lastRow + 1);
-  const selectedRange =
-    bounds === null || slots[bounds.firstSlot] === undefined || slots[bounds.lastSlot] === undefined
-      ? null
-      : { start: slots[bounds.firstSlot].slot_start, end: slots[bounds.lastSlot].slot_end };
-  const selectionLabel =
-    selectedRange === null
-      ? null
-      : `${selectedRows.length === 1 ? selectedRows[0]!.fullName : `${selectedRows.length} filas`} · ${selectedRange.start}–${selectedRange.end}`;
+  const selected = useMemo(
+    () => selectedProgramRows(rows, slots, selection),
+    [rows, slots, selection],
+  );
+  const selectionLabel = programSelectionLabel(selected);
   const unavailableIds = new Set(
-    selectedRows.length === 0
+    selected.length === 0
       ? []
       : activities
           .filter((activity) =>
-            selectedRows.every(
-              ({ day }) => allowedByAgent.get(day.agent_id)?.has(activity.id) === false,
+            selected.every(
+              ({ row }) => allowedByAgent.get(row.day.agent_id)?.has(activity.id) === false,
             ),
           )
           .map((activity) => activity.id),
@@ -303,13 +304,15 @@ function WeekPanel({
 
   /** Pone eso en lo marcado, o lo vacía. Lo marcado queda: corregir es tocar otra actividad. */
   function assign(content: ProgramCellContent | null, name: string) {
-    if (week === null || selectedRange === null) {
+    if (week === null || selected.length === 0) {
       toast.show("Primero marcá las franjas en la grilla");
       return;
     }
     let notAllowed = 0;
     let offShift = 0;
-    for (const { day } of selectedRows) {
+    const edits: DayEdit[] = [];
+    for (const { row, ranges } of selected) {
+      const { day } = row;
       if (
         content?.kind === "activity" &&
         allowedByAgent.get(day.agent_id)?.has(content.activity_id) === false
@@ -317,10 +320,11 @@ function WeekPanel({
         notAllowed += 1;
         continue;
       }
-      const segments = paintRange(day, selectedRange, week.slot_minutes, content);
-      if (segments !== null) setDaySegments(day, segments);
-      else if (content !== null && !isWorkingIn(day, selectedRange)) offShift += 1;
+      const segments = paintRanges(day, ranges, week.slot_minutes, content);
+      if (segments !== null) edits.push({ day, segments });
+      else if (content !== null && !isWorkingIn(day, ranges)) offShift += 1;
     }
+    setDays(edits);
     // Se dice solo lo que no se hizo: lo que sí, se ve en la grilla.
     const skipped = [
       notAllowed > 0 && `${notAllowed} sin ${name} habilitada`,
@@ -389,7 +393,7 @@ function WeekPanel({
       },
       {
         label: "Vaciar el día",
-        onSelect: () => setDaySegments(day, []),
+        onSelect: () => setDays([{ day, segments: [] }]),
         disabled: day.segments.length === 0,
         hint: "No tiene nada programado",
       },

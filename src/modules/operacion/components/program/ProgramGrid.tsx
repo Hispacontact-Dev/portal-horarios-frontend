@@ -19,7 +19,7 @@ import type { Slot, SlotMinutes, TimeRange, Weekday } from "../../types/primitiv
 import type { DayProgram, ProgramCellContent } from "../../types/program";
 import { cellConflict, type CellConflictRules } from "../../utils/cellConflict";
 import { formatOpsDate, formatSlotLabel } from "../../utils/format";
-import { selectionBounds, type GridSelection } from "../../utils/gridSelection";
+import { selectedSpans, type GridSelection } from "../../utils/gridSelection";
 import {
   fitsSlots,
   slotHourGroups,
@@ -215,13 +215,17 @@ interface GridRowProps {
   headRows: number;
   showsDate: boolean;
   isDirty: boolean;
-  /** Las franjas marcadas de esta fila, las dos inclusive, o `NONE` si no hay. */
-  selectedFrom: number;
-  selectedTo: number;
+  /** Las franjas marcadas de esta fila, "2-5,8-8". Es texto para que la fila se compare por valor. */
+  selectedKey: string;
+  /** Si se puede marcar: ahí el agente y el día también marcan. */
+  isSelectable: boolean;
   onOpenActions: ((day: DayProgram, anchor: DOMRect) => void) | undefined;
 }
 
-const NONE = -1;
+/** Si la franja está entre las marcadas de `selectedKey`. */
+function isSlotIn(spans: readonly (readonly number[])[], slot: number): boolean {
+  return spans.some(([from, to]) => slot >= from! && slot <= to!);
+}
 
 /**
  * Una fila. Memorizada: marcar o editar un día vuelve a pintar las filas de ese agente y no las cien.
@@ -239,10 +243,12 @@ const GridRow = memo(function GridRow({
   headRows,
   showsDate,
   isDirty,
-  selectedFrom,
-  selectedTo,
+  selectedKey,
+  isSelectable,
   onOpenActions,
 }: GridRowProps) {
+  const selected =
+    selectedKey === "" ? [] : selectedKey.split(",").map((span) => span.split("-").map(Number));
   const { day } = row;
   const fits = fitsSlots(day, range, slotMinutes);
   const cells = buildDayCells(day, range, slotMinutes);
@@ -252,17 +258,28 @@ const GridRow = memo(function GridRow({
     <tr data-row={index} aria-rowindex={index + headRows + 1}>
       {showsDate && (
         <>
-          <td className={PINNED_CELL} style={{ left: 0 }}>
+          <td
+            data-pick="group"
+            title={isSelectable ? "Marcar el día completo" : undefined}
+            className={PINNED_CELL}
+            style={{ left: 0 }}
+          >
             {SHORT_WEEKDAY[weekdayOf(day.date)]}
           </td>
-          <td className={cn(PINNED_CELL, "tabular-nums")} style={{ left: DAY_WIDTH }}>
+          <td
+            data-pick="group"
+            title={isSelectable ? "Marcar el día completo" : undefined}
+            className={cn(PINNED_CELL, "tabular-nums")}
+            style={{ left: DAY_WIDTH }}
+          >
             {formatOpsDate(day.date)}
           </td>
         </>
       )}
       <th
         scope="row"
-        title={row.fullName}
+        data-pick="row"
+        title={isSelectable ? `${row.fullName} · marcar la fila` : row.fullName}
         className={cn(PINNED_CELL, "text-left font-medium")}
         style={{ left: showsDate ? DAY_WIDTH + DATE_WIDTH : 0 }}
       >
@@ -302,7 +319,7 @@ const GridRow = memo(function GridRow({
         const conflict = conflicts[slot] ?? null;
         const description = `${formatSlotLabel(cell)} · ${label}${conflict === null ? "" : ` · Conflicto: ${conflict}`}`;
         const absenceRun = absenceRunAt(cells, conflicts, slot);
-        const isSelected = slot >= selectedFrom && slot <= selectedTo;
+        const isSelected = isSlotIn(selected, slot);
         return (
           <td
             key={cell.slot_start}
@@ -414,8 +431,15 @@ export function ProgramGrid({
     selection,
     onSelect,
     onErase,
+    isMultiple: true,
+    // Las filas van por día, así que las de uno son seguidas.
+    rowGroupOf: (index) => {
+      const date = rows[index]?.day.date;
+      const from = rows.findIndex((row) => row.day.date === date);
+      const next = rows.findIndex((row, at) => at > from && row.day.date !== date);
+      return { first: from, last: (next === -1 ? rows.length : next) - 1 };
+    },
   });
-  const bounds = selection === null ? null : selectionBounds(selection);
   const pinnedWidth = AGENT_WIDTH + (showsDate ? DAY_WIDTH + DATE_WIDTH : 0);
   const pinnedColumns = showsDate ? 3 : 1;
   const columnCount = pinnedColumns + slots.length + 2;
@@ -435,7 +459,13 @@ export function ProgramGrid({
       <table
         // Las filas que no están dibujadas también cuentan para un lector de pantalla.
         aria-rowcount={rows.length + headRows}
-        className="w-full table-fixed border-separate border-spacing-0 text-left"
+        onMouseDown={grid.onMouseDown}
+        onMouseOver={grid.onMouseOver}
+        className={cn(
+          "w-full table-fixed border-separate border-spacing-0 text-left",
+          onSelect !== undefined &&
+            "[&_[data-pick]]:cursor-pointer [&_[data-slot]]:cursor-cell [&_[data-slots]]:cursor-pointer",
+        )}
         style={{
           minWidth: pinnedWidth + slots.length * minSlotWidth(slotMinutes) + DAY_HOURS_WIDTH + WEEK_HOURS_WIDTH,
         }}
@@ -479,6 +509,8 @@ export function ProgramGrid({
             <th
               scope="col"
               rowSpan={headRows}
+              data-slots={`0-${slots.length - 1}`}
+              title={onSelect === undefined ? undefined : "Marcar todo"}
               className={cn(HEAD, HOUR_HEAD, "z-30")}
               style={{ left: showsDate ? DAY_WIDTH + DATE_WIDTH : 0 }}
             >
@@ -489,6 +521,7 @@ export function ProgramGrid({
                 key={hour.label}
                 scope={hasMinutes ? "colgroup" : "col"}
                 aria-label={hour.label}
+                data-slots={`${slots.indexOf(hour.slots[0]!)}-${slots.indexOf(hour.slots[0]!) + hour.slots.length - 1}`}
                 colSpan={hour.slots.length}
                 className={cn(HEAD, HOUR_HEAD, HOUR_EDGE, "px-0 text-center tabular-nums")}
               >
@@ -523,6 +556,7 @@ export function ProgramGrid({
                       key={slot.slot_start}
                       scope="col"
                       aria-label={slot.slot_start}
+                      data-slots={`${slots.indexOf(slot)}-${slots.indexOf(slot)}`}
                       className={cn(
                         HEAD,
                         MINUTE_HEAD,
@@ -537,16 +571,10 @@ export function ProgramGrid({
             </tr>
           )}
         </thead>
-        <tbody
-          onMouseDown={grid.onMouseDown}
-          onMouseOver={grid.onMouseOver}
-          className={onSelect === undefined ? undefined : "[&_[data-slot]]:cursor-cell"}
-        >
+        <tbody>
           <SpacerRow columns={columnCount} height={first * ROW_HEIGHT} />
           {rows.slice(first, endRow).map((row, offset) => {
             const index = first + offset;
-            const isInside =
-              bounds !== null && index >= bounds.firstRow && index <= bounds.lastRow;
             return (
               <GridRow
                 key={row.key}
@@ -561,8 +589,10 @@ export function ProgramGrid({
                 contractedHours={contractedByAgent.get(row.day.agent_id) ?? null}
                 showsDate={showsDate}
                 isDirty={dirtyKeys.has(dayKey(row.day.agent_id, row.day.date))}
-                selectedFrom={isInside ? bounds.firstSlot : NONE}
-                selectedTo={isInside ? bounds.lastSlot : NONE}
+                selectedKey={selectedSpans(selection, index)
+                  .map(({ first: from, last: to }) => `${from}-${to}`)
+                  .join()}
+                isSelectable={onSelect !== undefined}
                 onOpenActions={onOpenActions}
               />
             );
