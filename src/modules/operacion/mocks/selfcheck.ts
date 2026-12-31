@@ -9,9 +9,10 @@
 // sub-pestaña tenga su vista.
 
 import { ApiError } from "@/lib/api/client";
-import { addDays, addWeeks, mondayOf, toISODate } from "@/lib/utils/week";
+import { addDays, addWeeks, datesInRange, mondayOf, toISODate } from "@/lib/utils/week";
 
 import { buildCoverageTable } from "../engine/coverage";
+import { applyDraft, dayKey } from "../engine/draft";
 import { paintRange } from "../engine/paint";
 import { dayScheduledHours } from "../engine/hours";
 import { buildDayCells } from "../engine/program";
@@ -62,6 +63,7 @@ import type {
   ProgramSegment,
   WeekProgram,
 } from "../types/program";
+import { programGridRows } from "../utils/programGrid";
 import type { ProbeableSectionKey } from "../utils/sections";
 import { resetOpsMockStore } from "./store";
 
@@ -1061,6 +1063,55 @@ const CHECKS_BY_SECTION: Record<ProbeableSectionKey, OpsMockCheck[]> = {
         const wrong = expected.find(([got, want]) => got !== want);
         if (wrong !== undefined) throw new Error(`Dio "${wrong[0]}" y tenía que dar "${wrong[1]}"`);
         return `${expected.length} casos`;
+      },
+    },
+    {
+      label: "Motor: la semana cargada coincide con la respuesta y editar toca un solo agente (T-053)",
+      run: async (signal) => {
+        const campaign = await firstCampaign(signal);
+        const week = await getWeekProgram(
+          {
+            campaign_id: campaign.id,
+            week_start: currentMonday(),
+            date: null,
+            agent_id: null,
+            activity_id: null,
+          },
+          signal,
+        );
+        const dates = datesInRange(week.week_start, week.week_end);
+        const rows = programGridRows(week, dates);
+        if (rows.length !== week.agents.length * 7) {
+          throw new Error(`${rows.length} filas para ${week.agents.length} agentes`);
+        }
+
+        // Franja por franja contra los tramos que mandó el servidor.
+        const range = { start: week.operating_start, end: week.operating_end };
+        for (const { day, key } of rows) {
+          if (day.is_rest) continue;
+          for (const cell of buildDayCells(day, range, week.slot_minutes)) {
+            const sent = day.segments.find(
+              ({ start, end }) => start <= cell.slot_start && cell.slot_end <= end,
+            );
+            if (cell.content !== (sent?.content ?? null)) {
+              throw new Error(`${key} ${cell.slot_start} no es lo que mandó el servidor`);
+            }
+          }
+        }
+
+        const { day: edited } = rows[0]!;
+        const id = dayKey(edited.agent_id, edited.date);
+        const draft = { days: { [id]: [] }, baseUpdatedAt: { [id]: edited.updated_at } };
+        const after = programGridRows(applyDraft(week, draft), dates);
+        const touched = after.filter((row, index) => row !== rows[index]);
+        if (touched.length !== 7 || touched.some(({ day }) => day.agent_id !== edited.agent_id)) {
+          throw new Error(`Editar un día cambió ${touched.length} filas y son las 7 de su agente`);
+        }
+        const again = programGridRows(applyDraft(week, { ...draft }), dates);
+        if (again.some((row, index) => row !== after[index])) {
+          throw new Error("Volver a mezclar el mismo borrador cambió filas");
+        }
+        return `${rows.length} filas · ${rows.filter(({ day }) => day.segments.length === 0).length} sin programación`;
       },
     },
     {

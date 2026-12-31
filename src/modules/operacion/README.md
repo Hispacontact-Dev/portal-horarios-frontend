@@ -312,6 +312,11 @@ Todo lo derivable se calcula en `engine/`, nunca se guarda: la **duración** de 
 **cobertura** (sale de `WeekProgram`). Guardar un derivado al lado de su origen son dos fuentes de
 verdad que terminan contradiciéndose.
 
+Las filas de la grilla (`programGridRows`) sí se recuerdan en memoria, por la referencia del agente:
+`applyDraft` conserva la de todo agente que no cambió, y así editar un día vuelve a pintar las filas de
+ese agente y no las de toda la campaña (T-053). Quien arme una semana nueva a partir de otra tiene que
+respetarlo: copiar los agentes que no cambian vuelve a pintar todo.
+
 ### Primitivos propios, a propósito
 
 `Weekday`, `TimeRange` y las horas se redeclaran en `primitives.ts` en vez de reutilizar
