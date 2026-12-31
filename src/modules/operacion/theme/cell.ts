@@ -92,10 +92,9 @@ const SELECTED_STYLE: CSSProperties = {
  * sobre una actividad azul oscura.
  *
  * **El color no alcanza como único indicador** (WCAG 1.4.1): quien use la celda tiene que sumarle
- * texto —un `title`, un glifo, la fila de la leyenda— y la grilla lo hará cuando exista la
- * detección.
+ * texto: la grilla le pone un "!" y el motivo en el `title`.
  */
-const CONFLICT_STYLE: CSSProperties = {
+export const CONFLICT_STYLE: CSSProperties = {
   boxShadow: "inset 0 0 0 2px currentColor",
 };
 

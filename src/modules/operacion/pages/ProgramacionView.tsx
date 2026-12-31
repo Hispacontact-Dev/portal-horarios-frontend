@@ -133,10 +133,13 @@ function WeekPanel({
   // caché: es la misma lectura que hace la pantalla del agente. Un catálogo que no cargó deja la
   // leyenda sin su grupo de estados, no la pantalla sin programación.
   const { state: statusesState } = useAsyncResource(listAbsenceStatuses, []);
-  const statuses =
-    statusesState.status === "success" || statusesState.status === "empty"
-      ? statusesState.data
-      : [];
+  const statuses = useMemo(
+    () =>
+      statusesState.status === "success" || statusesState.status === "empty"
+        ? statusesState.data
+        : [],
+    [statusesState],
+  );
   const { state: saveState, saveDays } = useProgramSave(key, draft);
   const { state: publishState, publish } = usePublishWeek(campaignId);
   // Quien solo consulta la programación no ve las acciones que la cambian (T-008). Se ocultan y
@@ -245,6 +248,18 @@ function WeekPanel({
           : [],
       ),
     [agentsState],
+  );
+
+  const today = week?.server_today ?? "";
+  const conflictRules = useMemo(
+    () => ({
+      allowedByAgent,
+      retiredIds: new Set(
+        [...activities, ...statuses].filter((it) => !it.is_enabled).map((it) => it.id),
+      ),
+      today,
+    }),
+    [allowedByAgent, activities, statuses, today],
   );
 
   const slots = useMemo(
@@ -497,6 +512,7 @@ function WeekPanel({
               activities={activities}
               statuses={statuses}
               showsDate={date === null}
+              conflictRules={conflictRules}
               dirtyKeys={dirtyDayKeys}
               coverage={coverage}
               selection={selection}

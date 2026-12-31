@@ -9,12 +9,14 @@ import { buildDayCells, type DayGridCell } from "../../engine/program";
 import { dayKey } from "../../engine/draft";
 import { buildSlots } from "../../engine/slots";
 import { useGridSelection } from "../../hooks/useGridSelection";
-import { opsCellVisual, type OpsCellStyle } from "../../theme/cell";
+import { CONFLICT_STYLE, opsCellVisual, type OpsCellStyle } from "../../theme/cell";
 import type { AbsenceStatus } from "../../types/absenceStatus";
 import type { Activity } from "../../types/activity";
 import type { CoverageCountsByHour, CoverageTable } from "../../types/coverage";
 import type { Slot, SlotMinutes, TimeRange, Weekday } from "../../types/primitives";
 import type { DayProgram, ProgramCellContent } from "../../types/program";
+import { sameCellContent } from "../../engine/paint";
+import { cellConflict, type CellConflictRules } from "../../utils/cellConflict";
 import { formatOpsDate, formatSlotLabel } from "../../utils/format";
 import { selectionBounds, type GridSelection } from "../../utils/gridSelection";
 import {
@@ -52,6 +54,8 @@ interface ProgramGridProps {
   statuses: readonly AbsenceStatus[];
   /** Con un solo día en pantalla, el día y la fecha son iguales en todas las filas y sobran. */
   showsDate: boolean;
+  /** Con qué se decide qué celdas marcar en conflicto. Memorizado: si cambia, se pinta todo. */
+  conflictRules: CellConflictRules;
   /** Los agente-día con cambios sin guardar. */
   dirtyKeys: ReadonlySet<string>;
   /** La cobertura del día, o `null` si no hay un solo día del cual contarla. */
@@ -160,6 +164,18 @@ const SELECTED_CELL = {
   boxShadow: "inset 0 0 0 2px var(--accent-800), inset 0 0 0 3px var(--bg)",
 };
 
+/** Cuántas celdas seguidas llevan la misma ausencia desde esa, o 0 si no es donde empieza una. */
+function absenceRunAt(cells: readonly DayGridCell[], index: number): number {
+  const content = cells[index]!.content;
+  if (content?.kind !== "absence") return 0;
+  const isSame = (cell: DayGridCell | undefined) =>
+    cell !== undefined && cell.content !== null && sameCellContent(cell.content, content);
+  if (isSame(cells[index - 1])) return 0;
+  let end = index + 1;
+  while (isSame(cells[end])) end += 1;
+  return end - index;
+}
+
 /** Si la franja empieza en punto. */
 function isOnTheHour(slot: Slot): boolean {
   return slot.slot_start.endsWith(":00");
@@ -172,6 +188,7 @@ interface GridRowProps {
   range: TimeRange;
   slotMinutes: SlotMinutes;
   paint: (cell: DayGridCell) => CellPaint;
+  conflictRules: CellConflictRules;
   index: number;
   showsDate: boolean;
   isDirty: boolean;
@@ -193,6 +210,7 @@ const GridRow = memo(function GridRow({
   range,
   slotMinutes,
   paint,
+  conflictRules,
   index,
   showsDate,
   isDirty,
@@ -202,6 +220,7 @@ const GridRow = memo(function GridRow({
 }: GridRowProps) {
   const { day } = row;
   const fits = fitsSlots(day, range, slotMinutes);
+  const cells = buildDayCells(day, range, slotMinutes);
 
   return (
     <tr data-row={index}>
@@ -252,32 +271,55 @@ const GridRow = memo(function GridRow({
         </span>
       </th>
 
-      {buildDayCells(day, range, slotMinutes).map((cell, slot) => {
+      {cells.map((cell, slot) => {
         const { label, style } = paint(cell);
-        const description = `${formatSlotLabel(cell)} · ${label}`;
+        const conflict = cellConflict(day, cell, conflictRules);
+        const description = `${formatSlotLabel(cell)} · ${label}${conflict === null ? "" : ` · Conflicto: ${conflict}`}`;
+        const absenceRun = conflict === null ? absenceRunAt(cells, slot) : 0;
         const isSelected = slot >= selectedFrom && slot <= selectedTo;
         return (
           <td
             key={cell.slot_start}
-            // La celda no lleva texto a la vista: a este ancho el nombre no entra, y lo que se lee
-            // de un vistazo es el color. Qué es cada color lo dice la leyenda, y a un lector de
-            // pantalla se lo dice la etiqueta.
-            title={description}
+            // La actividad no lleva texto a la vista: a este ancho el nombre no entra, y lo que se
+            // lee de un vistazo es el color. Qué es cada color lo dice la leyenda, y a un lector de
+            // pantalla se lo dice la etiqueta, que no repite el agente porque es el título de la fila.
+            title={`${row.fullName} · ${description}`}
             aria-label={isSelected ? `${description} · marcada` : description}
             data-slot={slot}
             className={cn(
               CELL,
-              "h-[26px] scroll-mb-[30px] scroll-ml-[190px] scroll-mt-[46px] bg-[var(--ops-cell-bg)] p-0",
+              "h-[26px] scroll-mb-[30px] scroll-ml-[190px] scroll-mt-[46px] bg-[var(--ops-cell-bg)] p-0 text-[var(--ops-cell-fg)]",
               hourEdges.has(cell.slot_start) && HOUR_EDGE,
             )}
-            style={isSelected ? { ...style, ...SELECTED_CELL } : style}
+            style={
+              conflict === null && !isSelected
+                ? style
+                : {
+                    ...style,
+                    ...(conflict === null ? null : CONFLICT_STYLE),
+                    ...(isSelected ? SELECTED_CELL : null),
+                  }
+            }
           >
-            {/* La excepción es el descanso: ocupa la fila entera, así que su nombre sí entra —se
-                apoya sobre las celdas de al lado, que son iguales— y sin él se confunde con un
-                break, que lleva el mismo gris. */}
-            {day.is_rest && slot === 0 && (
-              <span aria-hidden="true" className="block w-0 whitespace-nowrap pl-2 text-[11px]">
+            {/* Las ausencias sí llevan su nombre: todas tienen el mismo gris, y sin él un break se
+                confunde con un permiso. Se apoya sobre las celdas de al lado, que son iguales, y se
+                corta donde terminan. */}
+            {(absenceRun > 0 || (day.is_rest && cell.content === null && slot === 0)) && (
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "block overflow-hidden whitespace-nowrap pl-px text-[10px]",
+                  // "Break" en una sola franja de 30 minutos entra justo.
+                  absenceRun === 1 && "tracking-tighter",
+                )}
+                style={{ width: `${(absenceRun || cells.length) * 100}%` }}
+              >
                 {cell.content === null ? "Descanso" : label}
+              </span>
+            )}
+            {conflict !== null && (
+              <span aria-hidden="true" className="block text-center text-[12px] font-bold">
+                !
               </span>
             )}
           </td>
@@ -297,6 +339,7 @@ export function ProgramGrid({
   activities,
   statuses,
   showsDate,
+  conflictRules,
   dirtyKeys,
   coverage,
   selection,
@@ -462,6 +505,7 @@ export function ProgramGrid({
                 range={stableRange}
                 slotMinutes={slotMinutes}
                 paint={paint}
+                conflictRules={conflictRules}
                 showsDate={showsDate}
                 isDirty={dirtyKeys.has(dayKey(row.day.agent_id, row.day.date))}
                 selectedFrom={isInside ? bounds.firstSlot : NONE}
