@@ -37,6 +37,8 @@ interface UseGridSelectionOptions {
   /** Sin esto las celdas no se marcan: es la tabla de quien solo consulta. */
   onSelect: ((selection: GridSelection | null) => void) | undefined;
   onErase?: (() => void) | undefined;
+  /** Clic derecho, o la tecla de menú, sobre lo marcado. Sin esto sale el menú del navegador. */
+  onOpenMenu?: ((anchor: DOMRect) => void) | undefined;
   /**
    * Sumar rectángulos sueltos con Ctrl o Espacio. Sin esto la selección es siempre uno solo, que es
    * lo que entiende la matriz de turnos.
@@ -52,6 +54,8 @@ interface UseGridSelectionOptions {
 export interface GridSelectionHandlers {
   /** En el contenedor de `regionRef`, que es el que tiene el foco. */
   onKeyDown: (event: KeyboardEvent) => void;
+  /** También en el contenedor. */
+  onContextMenu: (event: MouseEvent) => void;
   /** Los dos van en la tabla. */
   onMouseDown: (event: MouseEvent) => void;
   onMouseOver: (event: MouseEvent) => void;
@@ -79,6 +83,7 @@ export function useGridSelection({
   selection,
   onSelect,
   onErase,
+  onOpenMenu,
   isMultiple = false,
   rowGroupOf,
   onRevealRow,
@@ -179,6 +184,35 @@ export function useGridSelection({
     if (area !== null) onSelect({ ...selection, ...spanning(dragRef.current, area) });
   }
 
+  /** La celda donde está el teclado, si está dibujada. */
+  function focusedCell({ focus }: GridSelection): Element | null {
+    return (
+      regionRef.current?.querySelector(
+        `[data-row="${focus.row}"] [data-slot="${focus.slot}"]`,
+      ) ?? null
+    );
+  }
+
+  function onContextMenu(event: MouseEvent) {
+    if (onSelect === undefined || onOpenMenu === undefined) return;
+    // Con la tecla de menú el evento llega al contenedor, que es el que tiene el foco.
+    if (event.target === event.currentTarget) {
+      const cell = selection === null ? null : focusedCell(selection);
+      if (cell === null) return;
+      event.preventDefault();
+      onOpenMenu(cell.getBoundingClientRect());
+      return;
+    }
+    const area = areaOf(event.target);
+    if (area === null) return;
+    event.preventDefault();
+    regionRef.current?.focus({ preventScroll: true });
+    // Sobre lo marcado se conserva; en otro lado, se marca eso.
+    const cell = { row: area.firstRow, slot: area.firstSlot };
+    if (selection === null || !isSelected(selection, cell)) onSelect(spanning(area, area));
+    onOpenMenu(new DOMRect(event.clientX, event.clientY, 0, 0));
+  }
+
   /** Lo que marca un atajo, o `undefined` si la tecla no es uno. */
   function shortcut(event: KeyboardEvent): GridSelection | null | undefined {
     const isCtrl = event.ctrlKey || event.metaKey;
@@ -233,12 +267,19 @@ export function useGridSelection({
     if (next === null) return;
     event.preventDefault();
     onSelect(next);
-    const cell = regionRef.current?.querySelector(
-      `[data-row="${next.focus.row}"] [data-slot="${next.focus.slot}"]`,
+    const cell = focusedCell(next);
+    if (cell !== null) {
+      cell.scrollIntoView({ block: "nearest", inline: "nearest" });
+      return;
+    }
+    onRevealRow?.(next.focus.row);
+    // La fila se dibuja después de desplazarse: recién ahí se puede acomodar hacia el costado.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() =>
+        focusedCell(next)?.scrollIntoView({ block: "nearest", inline: "nearest" }),
+      ),
     );
-    if (cell) cell.scrollIntoView({ block: "nearest", inline: "nearest" });
-    else onRevealRow?.(next.focus.row);
   }
 
-  return { onKeyDown, onMouseDown, onMouseOver };
+  return { onKeyDown, onContextMenu, onMouseDown, onMouseOver };
 }
