@@ -63,6 +63,8 @@ export function FilterMultiSelect({ label, options, value, onToggle }: FilterMul
       }}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || !isOpen) return;
+        // Dentro de un diálogo, este Escape cierra la lista y no el diálogo.
+        event.stopPropagation();
         setOpen(false);
         // El foco estaba en la lista que se va: sin esto cae en el `<body>`.
         buttonRef.current?.focus();
