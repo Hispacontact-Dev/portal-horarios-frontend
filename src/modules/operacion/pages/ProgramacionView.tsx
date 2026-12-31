@@ -250,6 +250,16 @@ function WeekPanel({
     [agentsState],
   );
 
+  const contractedByAgent = useMemo(
+    () =>
+      new Map(
+        agentsState.status === "success"
+          ? agentsState.data.map((agent) => [agent.id, agent.weekly_contracted_hours])
+          : [],
+      ),
+    [agentsState],
+  );
+
   const today = week?.server_today ?? "";
   const conflictRules = useMemo(
     () => ({
@@ -513,6 +523,7 @@ function WeekPanel({
               statuses={statuses}
               showsDate={date === null}
               conflictRules={conflictRules}
+              contractedByAgent={contractedByAgent}
               dirtyKeys={dirtyDayKeys}
               coverage={coverage}
               selection={selection}

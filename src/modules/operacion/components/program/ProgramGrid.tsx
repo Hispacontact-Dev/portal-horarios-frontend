@@ -25,6 +25,7 @@ import {
   type ProgramGridRow,
   type SlotHourGroup,
 } from "../../utils/programGrid";
+import { contractedHoursLabel } from "../../utils/shiftHoursSummary";
 import { resolveCellLabel } from "../shared/ActivityChip";
 
 /**
@@ -56,6 +57,8 @@ interface ProgramGridProps {
   showsDate: boolean;
   /** Con qué se decide qué celdas marcar en conflicto. Memorizado: si cambia, se pinta todo. */
   conflictRules: CellConflictRules;
+  /** Las horas semanales contratadas de cada agente. Del que no está no se sabe, y no se compara. */
+  contractedByAgent: ReadonlyMap<string, number>;
   /** Los agente-día con cambios sin guardar. */
   dirtyKeys: ReadonlySet<string>;
   /** La cobertura del día, o `null` si no hay un solo día del cual contarla. */
@@ -106,10 +109,12 @@ function minSlotWidth(slotMinutes: SlotMinutes): number {
 const DAY_WIDTH = 46;
 const DATE_WIDTH = 84;
 const AGENT_WIDTH = 184;
-const HOURS_WIDTH = 56;
+const DAY_HOURS_WIDTH = 50;
+const WEEK_HOURS_WIDTH = 88;
 
 const PINNED_CELL = cn(CELL, "sticky z-10 bg-[var(--bg)] px-2 text-[12px]");
-const HOURS_CELL = cn(CELL, "px-2 text-right text-[12px] tabular-nums");
+// Quietas a la derecha: con la semana entera quedaban fuera de la pantalla.
+const HOURS_CELL = cn(PINNED_CELL, "text-right tabular-nums");
 
 // El pie va pegado abajo, y con el detalle abierto son varias filas: cada una se apoya en la de abajo.
 const FOOT_HEIGHT = 24;
@@ -199,6 +204,7 @@ interface GridRowProps {
   slotMinutes: SlotMinutes;
   paint: (cell: DayGridCell) => CellPaint;
   conflictRules: CellConflictRules;
+  contractedHours: number | null;
   index: number;
   showsDate: boolean;
   isDirty: boolean;
@@ -221,6 +227,7 @@ const GridRow = memo(function GridRow({
   slotMinutes,
   paint,
   conflictRules,
+  contractedHours,
   index,
   showsDate,
   isDirty,
@@ -299,7 +306,7 @@ const GridRow = memo(function GridRow({
             data-slot={slot}
             className={cn(
               CELL,
-              "h-[26px] scroll-mb-[30px] scroll-ml-[190px] scroll-mt-[46px] bg-[var(--ops-cell-bg)] p-0 text-[var(--ops-cell-fg)]",
+              "h-[26px] scroll-mb-[30px] scroll-ml-[190px] scroll-mr-[144px] scroll-mt-[46px] bg-[var(--ops-cell-bg)] p-0 text-[var(--ops-cell-fg)]",
               hourEdges.has(cell.slot_start) && HOUR_EDGE,
             )}
             style={
@@ -337,8 +344,22 @@ const GridRow = memo(function GridRow({
         );
       })}
 
-      <td className={HOURS_CELL}>{row.dayHours.toFixed(1)}</td>
-      <td className={cn(HOURS_CELL, "font-semibold")}>{row.weekHours.toFixed(1)}</td>
+      <td className={HOURS_CELL} style={{ right: WEEK_HOURS_WIDTH }}>
+        {row.dayHours.toFixed(1)}
+      </td>
+      <td
+        className={cn(HOURS_CELL, "right-0 whitespace-nowrap")}
+        title={
+          contractedHours === null
+            ? undefined
+            : `${row.fullName} · ${contractedHoursLabel(row.weekHours, contractedHours)}`
+        }
+      >
+        <span className="font-semibold">{row.weekHours.toFixed(1)}</span>
+        {contractedHours !== null && (
+          <span className="text-[var(--neutral-700)]"> / {contractedHours.toFixed(1)}</span>
+        )}
+      </td>
     </tr>
   );
 });
@@ -351,6 +372,7 @@ export function ProgramGrid({
   statuses,
   showsDate,
   conflictRules,
+  contractedByAgent,
   dirtyKeys,
   coverage,
   selection,
@@ -400,7 +422,7 @@ export function ProgramGrid({
       <table
         className="w-full table-fixed border-separate border-spacing-0 text-left"
         style={{
-          minWidth: pinnedWidth + slots.length * minSlotWidth(slotMinutes) + HOURS_WIDTH * 2,
+          minWidth: pinnedWidth + slots.length * minSlotWidth(slotMinutes) + DAY_HOURS_WIDTH + WEEK_HOURS_WIDTH,
         }}
       >
         <colgroup>
@@ -414,8 +436,8 @@ export function ProgramGrid({
           {slots.map((slot) => (
             <col key={slot.slot_start} />
           ))}
-          <col style={{ width: HOURS_WIDTH }} />
-          <col style={{ width: HOURS_WIDTH }} />
+          <col style={{ width: DAY_HOURS_WIDTH }} />
+          <col style={{ width: WEEK_HOURS_WIDTH }} />
         </colgroup>
         <thead>
           <tr>
@@ -462,18 +484,19 @@ export function ProgramGrid({
             <th
               scope="col"
               rowSpan={headRows}
-              title="Horas del día"
-              className={cn(HEAD, HOUR_HEAD, "text-right leading-tight")}
+              title="Horas programadas del día, sin break ni almuerzo"
+              className={cn(HEAD, HOUR_HEAD, "z-30 text-right leading-tight")}
+              style={{ right: WEEK_HOURS_WIDTH }}
             >
               Horas día
             </th>
             <th
               scope="col"
               rowSpan={headRows}
-              title="Acumulado semanal"
-              className={cn(HEAD, HOUR_HEAD, "text-right leading-tight")}
+              title="Horas programadas en la semana, sin break ni almuerzo, y las contratadas"
+              className={cn(HEAD, HOUR_HEAD, "right-0 z-30 text-right leading-tight")}
             >
-              Horas sem.
+              Semana / contrato
             </th>
           </tr>
           {hasMinutes && (
@@ -517,6 +540,7 @@ export function ProgramGrid({
                 slotMinutes={slotMinutes}
                 paint={paint}
                 conflictRules={conflictRules}
+                contractedHours={contractedByAgent.get(row.day.agent_id) ?? null}
                 showsDate={showsDate}
                 isDirty={dirtyKeys.has(dayKey(row.day.agent_id, row.day.date))}
                 selectedFrom={isInside ? bounds.firstSlot : NONE}
@@ -613,7 +637,7 @@ function CoverageRowCells({
           </td>
         );
       })}
-      <td colSpan={2} className={cn(FOOT_CELL, weight)} style={{ bottom }} />
+      <td colSpan={2} className={cn(FOOT_CELL, "right-0 z-30", weight)} style={{ bottom }} />
     </tr>
   );
 }
