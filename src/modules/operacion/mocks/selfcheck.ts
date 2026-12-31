@@ -1087,9 +1087,14 @@ const CHECKS_BY_SECTION: Record<ProbeableSectionKey, OpsMockCheck[]> = {
 
         // Franja por franja contra los tramos que mandó el servidor.
         const range = { start: week.operating_start, end: week.operating_end };
-        for (const { day, key } of rows) {
+        for (const { day, key, dayHours } of rows) {
           if (day.is_rest) continue;
-          for (const cell of buildDayCells(day, range, week.slot_minutes)) {
+          const cells = buildDayCells(day, range, week.slot_minutes);
+          const painted = cells.filter(({ content }) => content?.kind === "activity").length;
+          if (painted * week.slot_minutes !== dayHours * 60) {
+            throw new Error(`${key} dice ${dayHours} h y tiene ${painted} franjas de actividad`);
+          }
+          for (const cell of cells) {
             const sent = day.segments.find(
               ({ start, end }) => start <= cell.slot_start && cell.slot_end <= end,
             );
