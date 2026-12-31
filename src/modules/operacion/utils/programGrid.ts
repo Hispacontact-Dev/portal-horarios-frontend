@@ -6,7 +6,7 @@ import { dayScheduledHours, weekScheduledHours } from "../engine/hours";
 import { isAlignedToSlot } from "../engine/slots";
 import { minutesOf } from "../engine/time";
 import type { IsoDate, Slot, SlotMinutes, TimeRange } from "../types/primitives";
-import type { DayProgram, WeekProgram } from "../types/program";
+import type { AgentWeekProgram, DayProgram, WeekProgram } from "../types/program";
 
 export interface ProgramGridRow {
   key: string;
@@ -18,29 +18,49 @@ export interface ProgramGridRow {
   weekHours: number;
 }
 
+// Las filas ya armadas de cada agente, por fecha. La referencia del agente cambia cuando cambia algo
+// de su semana (`applyDraft`), así que no hay que invalidarlas; débil, para que se vayan con él.
+const rowsByAgent = new WeakMap<AgentWeekProgram, ReadonlyMap<IsoDate, ProgramGridRow>>();
+
+/** La semana de un agente indexada por fecha: una fila por día, también en los que no tienen nada. */
+function agentRows(agent: AgentWeekProgram): ReadonlyMap<IsoDate, ProgramGridRow> {
+  const known = rowsByAgent.get(agent);
+  if (known !== undefined) return known;
+
+  const weekHours = weekScheduledHours(agent);
+  const rows = new Map(
+    agent.days.map((day): [IsoDate, ProgramGridRow] => [
+      day.date,
+      {
+        key: `${agent.agent_id}|${day.date}`,
+        fullName: agent.full_name,
+        day,
+        dayHours: dayScheduledHours(day),
+        weekHours,
+      },
+    ]),
+  );
+  rowsByAgent.set(agent, rows);
+  return rows;
+}
+
 /**
  * Las filas de los días pedidos.
  *
  * Con varios días van **por día y después por agente**, que es el orden de las primeras
  * columnas de la tabla: se lee el lunes completo y después el martes. Un agente sin nada programado
  * también tiene su fila, con las horas en cero: es donde se lo va a programar.
+ *
+ * Al editar un día, las filas de los demás agentes son **las mismas** de antes: la grilla las
+ * reconoce y no las vuelve a pintar.
  */
 export function programGridRows(week: WeekProgram, dates: readonly IsoDate[]): ProgramGridRow[] {
-  const agents = week.agents.map((agent) => ({ agent, weekHours: weekScheduledHours(agent) }));
+  const agents = week.agents.map(agentRows);
 
-  return dates.flatMap((current) =>
-    agents.flatMap(({ agent, weekHours }): ProgramGridRow[] => {
-      const day = agent.days.find((it) => it.date === current);
-      if (day === undefined) return [];
-      return [
-        {
-          key: `${agent.agent_id}|${current}`,
-          fullName: agent.full_name,
-          day,
-          dayHours: dayScheduledHours(day),
-          weekHours,
-        },
-      ];
+  return dates.flatMap((date) =>
+    agents.flatMap((rows) => {
+      const row = rows.get(date);
+      return row === undefined ? [] : [row];
     }),
   );
 }

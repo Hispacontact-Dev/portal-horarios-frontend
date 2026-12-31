@@ -183,7 +183,10 @@ interface GridRowProps {
 
 const NONE = -1;
 
-/** Una fila. Memorizada: marcar o editar un día vuelve a pintar esa fila y no las cien. */
+/**
+ * Una fila. Memorizada: marcar o editar un día vuelve a pintar las filas de ese agente y no las cien.
+ * Depende de que `programGridRows` conserve las filas que no cambiaron.
+ */
 const GridRow = memo(function GridRow({
   row,
   hourEdges,
