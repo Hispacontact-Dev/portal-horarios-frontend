@@ -55,6 +55,7 @@ import type { GridSelection } from "../utils/gridSelection";
 import { filterDates, filterProgramRows } from "../utils/programFilters";
 import { fitsSlots, programGridRows } from "../utils/programGrid";
 import {
+  commonContent,
   paintRanges,
   programSelectionLabel,
   selectedProgramRows,
@@ -572,6 +573,7 @@ function WeekPanel({
             visual: opsCellVisual({ kind: "absence" }),
             content: { kind: "absence", status_id: status.id },
           }))}
+          current={commonContent(selected)}
           onAssign={assign}
           onClose={() => setMenu(null)}
         />

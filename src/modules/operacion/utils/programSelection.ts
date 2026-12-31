@@ -3,7 +3,7 @@
 // Lógica pura: la selección son posiciones en pantalla (`gridSelection.ts`) y acá se vuelve lo que se
 // edita y lo que se lee.
 
-import { paintRange } from "../engine/paint";
+import { paintRange, sameCellContent } from "../engine/paint";
 import type { Slot, SlotMinutes, TimeRange } from "../types/primitives";
 import type { DayProgram, ProgramCellContent, ProgramSegment } from "../types/program";
 import { agentsLabel, formatTimeRangeLabel } from "./format";
@@ -64,6 +64,24 @@ export function programSelectionLabel(selected: readonly SelectedProgramRow[]): 
   ]
     .filter((it) => it !== false)
     .join(" · ");
+}
+
+/** Lo que tienen todas las franjas marcadas, o `null` si están vacías o no tienen todas lo mismo. */
+export function commonContent(
+  selected: readonly SelectedProgramRow[],
+): ProgramCellContent | null {
+  let common: ProgramCellContent | null = null;
+  for (const { row, ranges } of selected) {
+    for (const range of ranges) {
+      const content = row.day.segments.find(
+        ({ start, end }) => start <= range.start && range.end <= end,
+      )?.content;
+      if (content === undefined) return null;
+      if (common !== null && !sameCellContent(common, content)) return null;
+      common = content;
+    }
+  }
+  return common;
 }
 
 /** Los tramos del día con `content` en todo lo marcado, o `null` si no cambia nada. */

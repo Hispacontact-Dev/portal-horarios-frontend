@@ -23,7 +23,7 @@ import {
  *
  *   - Ratón: clic, arrastrar, Mayúsculas para extender y Ctrl para sumar o sacar.
  *   - Teclado: flechas, Mayúsculas + flechas para extender, Ctrl + A para todo, Suprimir para vaciar y
- *     Escape para desmarcar. Mayúsculas + Espacio marca la fila y Ctrl + Espacio la columna.
+ *     Escape para desmarcar. Enter abre qué ponerle, igual que el doble clic. Mayúsculas + Espacio marca la fila y Ctrl + Espacio la columna.
  *
  * Lo comparten la grilla de Programación y la matriz de turnos. La tabla dice qué es cada cosa con
  * atributos —un solo escuchador en vez de miles—: `data-row` en cada fila y, donde se toca,
@@ -37,7 +37,10 @@ interface UseGridSelectionOptions {
   /** Sin esto las celdas no se marcan: es la tabla de quien solo consulta. */
   onSelect: ((selection: GridSelection | null) => void) | undefined;
   onErase?: (() => void) | undefined;
-  /** Clic derecho, o la tecla de menú, sobre lo marcado. Sin esto sale el menú del navegador. */
+  /**
+   * Qué hacer con lo marcado: clic derecho o la tecla de menú, doble clic en una celda y Enter. Sin
+   * esto el clic derecho abre el menú del navegador.
+   */
   onOpenMenu?: ((anchor: DOMRect) => void) | undefined;
   /**
    * Sumar rectángulos sueltos con Ctrl o Espacio. Sin esto la selección es siempre uno solo, que es
@@ -56,6 +59,7 @@ export interface GridSelectionHandlers {
   onKeyDown: (event: KeyboardEvent) => void;
   /** También en el contenedor. */
   onContextMenu: (event: MouseEvent) => void;
+  onDoubleClick: (event: MouseEvent) => void;
   /** Los dos van en la tabla. */
   onMouseDown: (event: MouseEvent) => void;
   onMouseOver: (event: MouseEvent) => void;
@@ -213,6 +217,12 @@ export function useGridSelection({
     onOpenMenu(new DOMRect(event.clientX, event.clientY, 0, 0));
   }
 
+  function onDoubleClick(event: MouseEvent) {
+    if (onSelect === undefined || !(event.target instanceof Element)) return;
+    const cell = event.target.closest("[data-slot]");
+    if (cell !== null) onOpenMenu?.(cell.getBoundingClientRect());
+  }
+
   /** Lo que marca un atajo, o `undefined` si la tecla no es uno. */
   function shortcut(event: KeyboardEvent): GridSelection | null | undefined {
     const isCtrl = event.ctrlKey || event.metaKey;
@@ -254,6 +264,13 @@ export function useGridSelection({
       onErase();
       return;
     }
+    if ((event.key === "Enter" || event.key === "F2") && selection !== null) {
+      const cell = focusedCell(selection);
+      if (onOpenMenu === undefined || cell === null) return;
+      event.preventDefault();
+      onOpenMenu(cell.getBoundingClientRect());
+      return;
+    }
     const chosen = shortcut(event);
     if (chosen !== undefined) {
       event.preventDefault();
@@ -281,5 +298,5 @@ export function useGridSelection({
     );
   }
 
-  return { onKeyDown, onContextMenu, onMouseDown, onMouseOver };
+  return { onKeyDown, onContextMenu, onDoubleClick, onMouseDown, onMouseOver };
 }

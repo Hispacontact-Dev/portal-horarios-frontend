@@ -71,7 +71,7 @@ interface ProgramGridProps {
   onSelect?: (selection: GridSelection | null) => void;
   /** Suprimir sobre lo marcado. */
   onErase?: () => void;
-  /** Clic derecho sobre lo marcado: abre qué ponerle. */
+  /** Clic derecho, doble clic o Enter sobre lo marcado: abre qué ponerle. */
   onOpenMenu?: (anchor: DOMRect) => void;
   /** El botón de acciones de una fila. Sin esto no existe. */
   onOpenActions?: (day: DayProgram, anchor: DOMRect) => void;
@@ -459,6 +459,7 @@ export function ProgramGrid({
       tabIndex={0}
       onKeyDown={grid.onKeyDown}
       onContextMenu={grid.onContextMenu}
+      onDoubleClick={grid.onDoubleClick}
       className="relative isolate min-h-[180px] overflow-auto border-l border-t border-[var(--divider)]"
     >
       <table
