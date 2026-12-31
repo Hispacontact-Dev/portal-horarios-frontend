@@ -58,7 +58,12 @@ export function namesLabel(names: readonly string[]): string {
 }
 
 /** Lo que no se asignó y por qué, o `null` si se pudo todo. */
-export function skippedLabel({ notAllowed, offShift }: AssignResult, name: string): string | null {
+export function skippedLabel(
+  { notAllowed, offShift }: AssignResult,
+  name: string,
+  /** Antes de aplicar se dice en presente. */
+  verb: "asignó" | "asigna" = "asignó",
+): string | null {
   const reasons = [
     notAllowed.length > 0 &&
       `${namesLabel(notAllowed)} no ${agree(notAllowed.length, "tiene", "tienen")} ${name} habilitada`,
@@ -69,7 +74,7 @@ export function skippedLabel({ notAllowed, offShift }: AssignResult, name: strin
 
   const total = new Set([...notAllowed, ...offShift]).size;
   const text = reasons.join(". ");
-  return total === 1 ? `No se asignó: ${text}` : `No se asignó a ${agentsLabel(total)}: ${text}`;
+  return total === 1 ? `No se ${verb}: ${text}` : `No se ${verb} a ${agentsLabel(total)}: ${text}`;
 }
 
 /** Si el backend va a rechazar ese día: tiene algo que el agente no puede hacer o que se retiró. */

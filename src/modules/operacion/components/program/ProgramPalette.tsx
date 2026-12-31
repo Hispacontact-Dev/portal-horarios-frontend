@@ -28,6 +28,8 @@ interface ProgramPaletteProps {
   /** Sin esto es solo la leyenda: `null` es borrar. */
   onAssign?: (content: ProgramCellContent | null, name: string) => void;
   onClearSelection: () => void;
+  /** Abre la asignación por horario, que no necesita nada marcado. */
+  onOpenRange: () => void;
 }
 
 const SWATCH_CLASS = "flex h-[24px] items-center px-2 text-[11px] font-medium";
@@ -82,6 +84,7 @@ export function ProgramPalette({
   missingCounts,
   onAssign,
   onClearSelection,
+  onOpenRange,
 }: ProgramPaletteProps) {
   return (
     <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Actividades y estados">
@@ -118,6 +121,13 @@ export function ProgramPalette({
 
       {onAssign !== undefined && (
         <span className="ml-1 flex items-center gap-2 text-[12px] text-[var(--neutral-700)]">
+          <button
+            type="button"
+            onClick={onOpenRange}
+            className="h-[24px] border border-[var(--accent)] px-2 text-[11px] font-semibold text-[var(--accent-700)] hover:bg-[var(--accent-100)]"
+          >
+            Por horario…
+          </button>
           <span role="status">
             {selectionLabel ?? "Marcá franjas en la grilla y tocá qué asignarles."}
           </span>

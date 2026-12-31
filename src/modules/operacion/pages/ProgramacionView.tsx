@@ -22,6 +22,7 @@ import {
 import { listAbsenceStatuses } from "../api/absenceStatuses";
 import { OpsPageHeader } from "../components/layout/OpsPageHeader";
 import { AssignMenu } from "../components/program/AssignMenu";
+import { AssignRangeDialog } from "../components/program/AssignRangeDialog";
 import { ProgramApplyShift, applyResultLabel } from "../components/program/ProgramApplyShift";
 import { ProgramFilters } from "../components/program/ProgramFilters";
 import { ProgramGrid } from "../components/program/ProgramGrid";
@@ -166,7 +167,7 @@ function WeekPanel({
 
   const toast = useToast();
   // Qué diálogo está abierto. `applyDays` son los días a los que se les va a aplicar un turno.
-  const [dialog, setDialog] = useState<"copy" | "publish" | null>(null);
+  const [dialog, setDialog] = useState<"copy" | "publish" | "range" | null>(null);
   const [applyDays, setApplyDays] = useState<readonly DayProgram[] | null>(null);
   const [menu, setMenu] = useState<OpenMenu | null>(null);
   const [selection, setSelection] = useState<GridSelection | null>(null);
@@ -500,6 +501,7 @@ function WeekPanel({
             unavailableIds={unavailableIds}
             missingCounts={missingCounts}
             onClearSelection={() => setSelection(null)}
+            onOpenRange={() => setDialog("range")}
             {...(canEdit ? { onAssign: assign } : {})}
           />
 
@@ -619,6 +621,41 @@ function WeekPanel({
           }}
           onClose={() => setDialog(null)}
         />
+      </OpsModal>
+
+      <OpsModal isOpen={dialog === "range" && week !== null} onClose={() => setDialog(null)}>
+        {week !== null && (
+          <AssignRangeDialog
+            week={week}
+            slots={slots}
+            dates={dates}
+            weekdayLabels={WEEKDAY_LABEL}
+            agents={agentOptions}
+            activities={paletteActivities}
+            statuses={enabledStatuses}
+            rules={conflictRules}
+            initialAgentIds={[
+              ...(selected.length > 0
+                ? selectedAgentIds
+                : new Set(rows.map((row) => row.day.agent_id))),
+            ]}
+            initialDates={
+              selected.length > 0
+                ? dates.filter((it) => selected.some(({ row }) => row.day.date === it))
+                : shownDates
+            }
+            initialRange={selected[0]?.ranges[0] ?? null}
+            onApply={(result, name) => {
+              setDialog(null);
+              setDays(result.edits);
+              const skipped = skippedLabel(result, name);
+              toast.show(
+                `${name}: ${result.edits.length === 1 ? "1 día cambiado" : `${result.edits.length} días cambiados`}${skipped === null ? "" : `. ${skipped}`}`,
+              );
+            }}
+            onClose={() => setDialog(null)}
+          />
+        )}
       </OpsModal>
 
       <OpsModal isOpen={dialog === "copy"} onClose={() => setDialog(null)}>
