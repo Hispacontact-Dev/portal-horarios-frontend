@@ -5,6 +5,7 @@ import { Fragment, memo, useMemo, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils/cn";
 import { weekdayOf } from "@/lib/utils/week";
 
+import { sameCellContent } from "../../engine/paint";
 import { buildDayCells, type DayGridCell } from "../../engine/program";
 import { dayKey } from "../../engine/draft";
 import { buildSlots } from "../../engine/slots";
@@ -15,7 +16,6 @@ import type { Activity } from "../../types/activity";
 import type { CoverageCountsByHour, CoverageTable } from "../../types/coverage";
 import type { Slot, SlotMinutes, TimeRange, Weekday } from "../../types/primitives";
 import type { DayProgram, ProgramCellContent } from "../../types/program";
-import { sameCellContent } from "../../engine/paint";
 import { cellConflict, type CellConflictRules } from "../../utils/cellConflict";
 import { formatOpsDate, formatSlotLabel } from "../../utils/format";
 import { selectionBounds, type GridSelection } from "../../utils/gridSelection";
@@ -164,15 +164,25 @@ const SELECTED_CELL = {
   boxShadow: "inset 0 0 0 2px var(--accent-800), inset 0 0 0 3px var(--bg)",
 };
 
-/** Cuántas celdas seguidas llevan la misma ausencia desde esa, o 0 si no es donde empieza una. */
-function absenceRunAt(cells: readonly DayGridCell[], index: number): number {
+/**
+ * Cuántas celdas seguidas llevan la misma ausencia desde esa, o 0 si no es donde empieza una.
+ *
+ * Una celda en conflicto corta la cuenta: ahí va el "!", y el nombre lo taparía.
+ */
+function absenceRunAt(
+  cells: readonly DayGridCell[],
+  conflicts: readonly (string | null)[],
+  index: number,
+): number {
   const content = cells[index]!.content;
-  if (content?.kind !== "absence") return 0;
-  const isSame = (cell: DayGridCell | undefined) =>
-    cell !== undefined && cell.content !== null && sameCellContent(cell.content, content);
-  if (isSame(cells[index - 1])) return 0;
+  if (content?.kind !== "absence" || conflicts[index] !== null) return 0;
+  const isSame = (at: number) => {
+    const other = cells[at]?.content ?? null;
+    return other !== null && conflicts[at] === null && sameCellContent(other, content);
+  };
+  if (isSame(index - 1)) return 0;
   let end = index + 1;
-  while (isSame(cells[end])) end += 1;
+  while (isSame(end)) end += 1;
   return end - index;
 }
 
@@ -221,6 +231,7 @@ const GridRow = memo(function GridRow({
   const { day } = row;
   const fits = fitsSlots(day, range, slotMinutes);
   const cells = buildDayCells(day, range, slotMinutes);
+  const conflicts = cells.map((cell) => cellConflict(day, cell, conflictRules));
 
   return (
     <tr data-row={index}>
@@ -273,9 +284,9 @@ const GridRow = memo(function GridRow({
 
       {cells.map((cell, slot) => {
         const { label, style } = paint(cell);
-        const conflict = cellConflict(day, cell, conflictRules);
+        const conflict = conflicts[slot] ?? null;
         const description = `${formatSlotLabel(cell)} · ${label}${conflict === null ? "" : ` · Conflicto: ${conflict}`}`;
-        const absenceRun = conflict === null ? absenceRunAt(cells, slot) : 0;
+        const absenceRun = absenceRunAt(cells, conflicts, slot);
         const isSelected = slot >= selectedFrom && slot <= selectedTo;
         return (
           <td
