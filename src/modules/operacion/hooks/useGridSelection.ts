@@ -28,11 +28,13 @@ interface UseGridSelectionOptions {
   /** Sin esto las celdas no se marcan: es la tabla de quien solo consulta. */
   onSelect: ((selection: GridSelection | null) => void) | undefined;
   onErase?: (() => void) | undefined;
+  /** Con la tabla dibujada por partes: lleva a la vista una fila que todavía no está dibujada. */
+  onRevealRow?: ((row: number) => void) | undefined;
+  regionRef: RefObject<HTMLDivElement>;
 }
 
 export interface GridSelectionHandlers {
-  /** El contenedor con el foco, que es quien escucha las teclas. */
-  regionRef: RefObject<HTMLDivElement>;
+  /** En el contenedor de `regionRef`, que es el que tiene el foco. */
   onKeyDown: (event: KeyboardEvent) => void;
   /** Los dos van en el cuerpo de la tabla. */
   onMouseDown: (event: MouseEvent) => void;
@@ -53,8 +55,9 @@ export function useGridSelection({
   selection,
   onSelect,
   onErase,
+  onRevealRow,
+  regionRef,
 }: UseGridSelectionOptions): GridSelectionHandlers {
-  const regionRef = useRef<HTMLDivElement>(null);
   const isDraggingRef = useRef(false);
 
   // El botón se puede soltar fuera de la grilla, y ahí también termina el arrastre.
@@ -106,10 +109,12 @@ export function useGridSelection({
     if (next === null) return;
     event.preventDefault();
     onSelect(next);
-    regionRef.current
-      ?.querySelector(`[data-row="${next.focus.row}"] [data-slot="${next.focus.slot}"]`)
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const cell = regionRef.current?.querySelector(
+      `[data-row="${next.focus.row}"] [data-slot="${next.focus.slot}"]`,
+    );
+    if (cell) cell.scrollIntoView({ block: "nearest", inline: "nearest" });
+    else onRevealRow?.(next.focus.row);
   }
 
-  return { regionRef, onKeyDown, onMouseDown, onMouseOver };
+  return { onKeyDown, onMouseDown, onMouseOver };
 }

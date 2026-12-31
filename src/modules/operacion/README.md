@@ -317,6 +317,11 @@ Las filas de la grilla (`programGridRows`) sí se recuerdan en memoria, por la r
 ese agente y no las de toda la campaña (T-053). Quien arme una semana nueva a partir de otra tiene que
 respetarlo: copiar los agentes que no cambian vuelve a pintar todo.
 
+La grilla además dibuja **solo las filas que se ven** (`useRowWindow`, T-055), así que todas miden lo
+mismo y una fila fuera de la vista no está en el documento: para llegar a ella se usa su índice, nunca
+un `querySelector`. El presupuesto es que editar tarde **menos de 100 ms** con 200 agentes y la semana
+entera (`NEXT_PUBLIC_OPS_MOCKS_AGENTS=200`, «Toda la semana», build de producción).
+
 ### Primitivos propios, a propósito
 
 `Weekday`, `TimeRange` y las horas se redeclaran en `primitives.ts` en vez de reutilizar

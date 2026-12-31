@@ -250,6 +250,16 @@ function WeekPanel({
     [agentsState],
   );
 
+  const contractedByAgent = useMemo(
+    () =>
+      new Map(
+        agentsState.status === "success"
+          ? agentsState.data.map((agent) => [agent.id, agent.weekly_contracted_hours])
+          : [],
+      ),
+    [agentsState],
+  );
+
   const today = week?.server_today ?? "";
   const conflictRules = useMemo(
     () => ({
@@ -493,6 +503,12 @@ function WeekPanel({
             {...(canEdit ? { onAssign: assign } : {})}
           />
 
+          {agentsState.status === "error" && (
+            <p role="status" className="text-[12px] text-[var(--accent-800)]">
+              No se pudieron leer las horas contratadas ni las actividades habilitadas de los agentes.
+            </p>
+          )}
+
           {misfits > 0 && (
             <p role="status" className="text-[12px] text-[var(--accent-800)]">
               {misfits === 1
@@ -513,6 +529,7 @@ function WeekPanel({
               statuses={statuses}
               showsDate={date === null}
               conflictRules={conflictRules}
+              contractedByAgent={contractedByAgent}
               dirtyKeys={dirtyDayKeys}
               coverage={coverage}
               selection={selection}

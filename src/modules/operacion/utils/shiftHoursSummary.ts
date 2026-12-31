@@ -7,13 +7,13 @@
 // **Horas de la jornada asignada, no de las actividades programadas.** Son dos números distintos y
 // acá se cuenta el primero: la suma de las jornadas de la semana, que es lo que la matriz muestra
 // celda por celda y lo único que existe mientras la grilla no esté construida. Las horas de la
-// grilla —los tramos de actividad— las cuenta `engine/hours.ts` y las va a mostrar T-065 en sus
-// propias columnas; con turnos asignados y sin actividades programadas, esa cuenta da cero y este
+// grilla —los tramos de actividad— las cuenta `engine/hours.ts` y las muestran sus dos últimas
+// columnas; con turnos asignados y sin actividades programadas, esa cuenta da cero y este
 // resumen no.
 //
 // **No descuenta break ni almuerzo**, porque no tiene de dónde: el turno asignado guarda `start` y
-// `end` y el módulo no modela descansos intradía. Si se decide descontarlos (la decisión abierta que
-// declara T-065), hay que modelarlos primero.
+// `end`. La grilla de programación sí los deja afuera (T-065, decidido el 2026-12-31): cuenta las
+// actividades programadas, así que sus horas son menos que las de acá.
 //
 // **Contra lo contratado solo a nivel de semana.** `weekly_contracted_hours` es semanal y no hay
 // ninguna referencia diaria en el contrato, así que el día muestra su jornada y no se compara con
@@ -147,4 +147,13 @@ export function formatHoursDifference(difference: number): string {
   if (Math.abs(difference) < HOURS_EPSILON) return formatHours(0);
   const sign = difference > 0 ? "+" : "−";
   return `${sign}${formatHours(Math.abs(difference))}`;
+}
+
+/** Lo programado en la semana contra el contrato, escrito: "39.0 h de 42.5 h contratadas (−3.5 h)". */
+export function contractedHoursLabel(hours: number, contracted: number): string {
+  const text = `${formatHours(hours)} de ${formatHours(contracted)} contratadas`;
+  const difference = hours - contracted;
+  return hoursDifferenceKind(difference) === "match"
+    ? text
+    : `${text} (${formatHoursDifference(difference)})`;
 }
